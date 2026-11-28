@@ -1,0 +1,123 @@
+{
+  "name": "Studio rig",
+  "fixtures": [
+    {
+      "name": "Mover 1",
+      "kind": "moving",
+      "address": 1,
+      "channels": [
+        "Dimmer",
+        "R",
+        "G",
+        "B",
+        "Pan",
+        "Tilt",
+        "Shutter"
+      ],
+      "x": 0.12,
+      "y": 0.08,
+      "note": ""
+    },
+    {
+      "name": "Mover 2",
+      "kind": "moving",
+      "address": 8,
+      "channels": [
+        "Dimmer",
+        "R",
+        "G",
+        "B",
+        "Pan",
+        "Tilt",
+        "Shutter"
+      ],
+      "x": 0.88,
+      "y": 0.08,
+      "note": ""
+    },
+    {
+      "name": "PAR 1",
+      "kind": "par",
+      "address": 25,
+      "channels": [
+        "Dimmer",
+        "R",
+        "G",
+        "B"
+      ],
+      "x": 0.28,
+      "y": 0.21,
+      "note": ""
+    },
+    {
+      "name": "PAR 2",
+      "kind": "par",
+      "address": 29,
+      "channels": [
+        "Dimmer",
+        "R",
+        "G",
+        "B"
+      ],
+      "x": 0.4,
+      "y": 0.21,
+      "note": ""
+    },
+    {
+      "name": "PAR 3",
+      "kind": "par",
+      "address": 33,
+      "channels": [
+        "Dimmer",
+        "R",
+        "G",
+        "B"
+      ],
+      "x": 0.6,
+      "y": 0.21,
+      "note": ""
+    },
+    {
+      "name": "PAR 4",
+      "kind": "par",
+      "address": 37,
+      "channels": [
+        "Dimmer",
+        "R",
+        "G",
+        "B"
+      ],
+      "x": 0.72,
+      "y": 0.21,
+      "note": ""
+    },
+    {
+      "name": "Flood 1",
+      "kind": "flood",
+      "address": 50,
+      "channels": [
+        "Dimmer",
+        "R",
+        "G",
+        "B"
+      ],
+      "x": 0.2,
+      "y": 0.68,
+      "note": ""
+    },
+    {
+      "name": "Flood 2",
+      "kind": "flood",
+      "address": 54,
+      "channels": [
+        "Dimmer",
+        "R",
+        "G",
+        "B"
+      ],
+      "x": 0.8,
+      "y": 0.68,
+      "note": ""
+    }
+  ]
+}
