@@ -46,7 +46,7 @@ console.log("stagelink ok");
 
 // Simulated moving heads land on the floor in front of the booth.
 import { stageArea, moverTarget, aimAt } from "./web/simulate.js";
-import { beamRay } from "./web/scene3d.js";
+import { beamRay, headPoint } from "./web/scene3d.js";
 import { optics } from "./web/fixture.js";
 const venue = {
   structures: [
@@ -60,7 +60,7 @@ for (const lens of [{ x: -3, y: 0, z: 1.25 }, { x: 3, y: 0, z: 1.25 }, { x: 0, y
   const head = { kind: "moving", position: { ...lens, panTravel: 540, tiltTravel: 270 }, channels: ["Pan", "Tilt"] };
   for (let t = 0; t < 60; t += 0.7) {
     const target = moverTarget(area, lens, 1, 0.8, t, 2);
-    const ray = beamRay(venue, head, aimAt(lens, target, optics(head)));
+    const ray = beamRay(venue, head, aimAt(headPoint(venue, head), target, optics(head)));
     assert.ok(ray.hit, "the beam reaches the floor");
     assert.ok(Math.hypot(ray.hit[0] - target.x, ray.hit[1] - target.y) < 0.05, "the beam lands on its target");
     assert.ok(ray.hit[1] > 0.45, "the beam stays in front of the booth");
@@ -165,3 +165,67 @@ import { headingToFloor, wrapHeading } from "./web/layout.js";
   assert.equal(wrapHeading(-185), 175);
 }
 console.log("heading ok");
+
+// A moving head on its side (bracket bolted to the front of a truss) pans around the heading axis,
+// and the simulation still lands its beam on the dance-floor target.
+import { mountAxes } from "./web/fixture.js";
+{
+  const [right, forward, up] = mountAxes(0, "side");
+  assert.deepEqual(up, [0, 1, 0], "the pan axis points to the audience");
+  assert.deepEqual(forward, [0, 0, -1]);
+  const venue = { structures: [], fixtures: [] };
+  for (const orientation of ["upright", "side"]) {
+    const head = { name: "Head", kind: "moving", position: { x: 0, y: 0, z: 1.4, orientation, panTravel: 540, tiltTravel: 270 }, channels: ["Pan", "Tilt"] };
+    const centre = beamRay(venue, head, { pan: 0.5, tilt: 0.5 });
+    assert.ok(centre.d[1] > 0.8 && centre.d[2] < -0.4, orientation + ": midpoint aims forward and 32° down");
+    for (const target of [{ x: 2, y: 3 }, { x: -1.5, y: 1.2 }, { x: 0, y: 5 }]) {
+      const ray = beamRay(venue, head, aimAt(headPoint(venue, head), target, optics(head)));
+      assert.ok(Math.hypot(ray.hit[0] - target.x, ray.hit[1] - target.y) < 0.02, orientation + " lands on target");
+    }
+  }
+  const side = { kind: "moving", position: { x: 0, y: 0, z: 2, orientation: "side", panTravel: 540, tiltTravel: 270 }, channels: ["Pan", "Tilt"] };
+  const a = beamRay(venue, side, { pan: 0.5 + 90 / 540, tilt: 0.5 }).d, b = beamRay(venue, side, { pan: 0.5, tilt: 0.5 }).d;
+  assert.ok(Math.abs(a[1] - b[1]) < 1e-9, "on its side, panning keeps the forward component: it turns around the heading");
+}
+console.log("side mount ok");
+
+// The position of a moving head is where its base is mounted: upright the head sits above it,
+// on its side it sits in front of the truss face, out of the truss.
+{
+  const venue = { structures: [{ id: "t", type: "totem", x: 0, y: 0, z: 1.25, width: 0.3, depth: 0.3 }], fixtures: [] };
+  const up = { name: "Shark", kind: "moving", position: { x: 0, y: 0, z: 0, mount: "t" } };
+  const h = headPoint(venue, up);
+  assert.ok(h.z > 1.25 + 0.2 && h.x === 0 && h.y === 0, "upright: the head stands on the top plate");
+  const side = { name: "Shark", kind: "moving", position: { x: 0, y: 0, z: -0.5, mount: "t", orientation: "side" } };
+  const v = headPoint(venue, side);
+  assert.ok(Math.abs(v.y - (0.15 + 0.273)) < 1e-9 && Math.abs(v.z - 0.75) < 1e-9, "side: in front of the truss face");
+  const par = { kind: "par", position: { x: 1, y: 2, z: 2 } };
+  assert.deepEqual(headPoint(venue, par), { x: 1, y: 2, z: 2 }, "fixed fixtures keep their position");
+}
+console.log("mounting point ok");
+
+// Fixtures on a stand stay on its T-bar; a PAR released near one is hung on it; uplights stay put.
+import { settleOnStand } from "./web/layout.js";
+{
+  const venue = { structures: [{ id: "left", type: "bar", x: -6, y: 0, z: 2.5, width: 2.2, depth: 1 }], fixtures: [] };
+  const drifted = { kind: "par", position: { x: -0.86, y: -0.4, z: 0, mount: "left" } };
+  assert.ok(settleOnStand(venue, drifted), "a drifted PAR is corrected");
+  assert.equal(drifted.position.y, 0, "back on the bar's line");
+  const far = { kind: "par", position: { x: 2, y: 0, z: 0, mount: "left" } };
+  settleOnStand(venue, far);
+  assert.equal(far.position.x, 1.1, "within the bar's length");
+  const loose = { kind: "par", position: { x: -5.5, y: 0.2, z: 2.45 } };
+  settleOnStand(venue, loose);
+  assert.deepEqual(loose.position, { x: 0.5, y: 0, z: -0.05, mount: "left" }, "hung on the nearby bar");
+  const uplight = { kind: "flood", position: { x: -6, y: 0.3, z: 0.3 } };
+  assert.equal(settleOnStand(venue, uplight), false, "an uplight at the foot of the stand stays on the floor");
+  assert.equal(settleOnStand(venue, { kind: "par", position: { x: -0.29, y: 0, z: 0, mount: "left" } }), false, "nothing to correct");
+}
+console.log("stand ok");
+{
+  // Not mounted (Maestro Stages store absolute positions), but standing inside a truss: still out of its face.
+  const venue = { structures: [{ id: "t", type: "totem", x: -3, y: 0, z: 1.25, width: 0.3, depth: 0.3 }], fixtures: [] };
+  const v = headPoint(venue, { name: "Shark", kind: "moving", position: { x: -3, y: 0, z: 0.9, orientation: "side" } });
+  assert.ok(Math.abs(v.y - (0.15 + 0.273)) < 1e-9 && v.z === 0.9);
+}
+console.log("side in truss ok");

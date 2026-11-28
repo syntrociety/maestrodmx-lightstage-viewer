@@ -73,6 +73,13 @@ Fixed fixtures such as PARs shine along their **Heading**: 0° faces the audienc
 - **Shift-drag** a fixture on the floor plan (in Edit layout) to point it at the pointer. **Shift+⌥ Option (Alt)-drag** turns its whole group with it, mirrored on the other side of the dance floor.
 - Under **Edit fixture group**, **Turn inwards (°)** turns every member towards the middle (negative: outwards), mirrored left and right, so a symmetric rig stays symmetric. Type the exact value per fixture under **Heading (°)**.
 
+### Moving heads, stands and truss
+
+- A moving head's position is where it is **mounted**: the underside of its base. Under Edit layout → **Mounting** choose **Upright** (standing on a truss top plate or the floor; the head sits above that point) or **Vertical** (the bracket on the base bolted to the front of a truss; the head sticks out of the truss face and pans around the axis that points to the audience). Heading and downward tilt mean the same for both, and the simulation aims both at the dance floor.
+- Fixtures on a stand hang on its T-bar. A fixture that ends up beside or behind the bar is put back on it automatically, and a PAR released close to a T-bar, at about its height, is hung on it.
+- With **Show stands and truss** on, stands are drawn as black tripod lighting stands with a T-bar, truss towers with Ø 50 mm chords, a 45 × 45 cm floor plate and a top plate, and a free-standing laser on its own tripod. Set a truss tower's real width under Edit layout (new towers start at 29 cm).
+- The DJ booth shows two media players and a mixer (the footprint of two Denon DJ SC6000s and an Allen & Heath Xone:96) and two monitor speakers on desk stands, turned towards the DJ.
+
 **Right-click** a fixture on the stage for **Show details**, **Aim at dance floor** or **Remove from stage**. A removed fixture returns to the list; placing it again puts it back on the same spot.
 
 ![Context menu on a fixture](screenshots/context-menu.png)

@@ -127,7 +127,22 @@ export function optics(f) {
     spread: p.spread ?? (m ? 12 : f.kind === "flood" ? 50 : 26),
     panTravel: p.panTravel ?? 360,
     tiltTravel: p.tiltTravel ?? 180,
+    orientation: m && p.orientation === "side" ? "side" : "upright",
   };
+}
+// The axes a moving head pans and tilts in, as world vectors [x, y, z] of its own frame.
+// Upright (standing on a truss or floor): the pan axis points up and the head faces the heading.
+// Side (bracket on the base, bolted to the front of a truss): the pan axis points along the heading,
+// towards the audience, and the head's own "forward" points down.
+export function mountAxes(yaw, orientation) {
+  const a = (yaw * Math.PI) / 180;
+  const heading = [Math.sin(a), Math.cos(a), 0], right = [Math.cos(a), -Math.sin(a), 0];
+  return orientation === "side" ? [right, [0, 0, -1], heading] : [right, heading, [0, 0, 1]];
+}
+// The tilt angle (from the head's own horizontal plane) at the tilt midpoint. Pitch keeps one
+// meaning for both mountings: the beam's angle below horizontal at the pan and tilt midpoint.
+export function basePitch(o) {
+  return o.orientation === "side" ? o.pitch - 90 : o.pitch;
 }
 export function photometry(f, values, now = performance.now()) {
   const get = (k, alt = 0) => {

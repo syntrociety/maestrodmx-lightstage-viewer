@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { prepareLayout } from "./web/layout.js";
-import { beamRay } from "./web/scene3d.js";
+import { beamRay, headPoint } from "./web/scene3d.js";
 import { applyMode, currentMode, photometry } from "./web/fixture.js";
 
 test("a mounted lens keeps its world position when scenery moves", () => {
@@ -14,10 +14,12 @@ test("a mounted lens keeps its world position when scenery moves", () => {
 
 test("beam centre accounts for lens height, aim and signed moving-head travel", () => {
   const lamp = { kind: "moving", position: { x: 1, y: 3, z: 2, pitch: 45, panTravel: -180 } };
-  const sample = (pan, tilt) => beamRay({}, lamp, { pan, tilt }).hit;
+  const sample = (pan, tilt) => beamRay({ structures: [] }, lamp, { pan, tilt }).hit;
   const close = (actual, expected) => expected.forEach((v, i) => assert.ok(Math.abs(actual[i] - v) < 1e-9));
-  close(sample(0.5, 0.5), [1, 5, 0]);
-  close(sample(1, 0.5), [-1, 3, 0]);
+  // The position is the underside of the base; the beam leaves the head above it.
+  const lens = headPoint({ structures: [] }, lamp).z;
+  close(sample(0.5, 0.5), [1, 3 + lens, 0]);
+  close(sample(1, 0.5), [1 - lens, 3, 0]);
   assert.equal(sample(0.5, 0), null);
 });
 

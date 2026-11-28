@@ -1,5 +1,5 @@
-import { standGeometry, TOTEM_PLATE, world } from "./layout.js";
-import { optics, photometry } from "./fixture.js";
+import { boothGear, standGeometry, TOTEM_PLATE, world } from "./layout.js";
+import { basePitch, mountAxes, optics, photometry } from "./fixture.js";
 import { modelOf, sharkBeam, sharkZoom } from "./models.js";
 
 const rad = Math.PI / 180,
@@ -49,20 +49,41 @@ function convexHull(points) {
   return half(sorted).concat(half([...sorted].reverse()));
 }
 
+// A moving head's position is where it is mounted: the underside of its base, on the floor,
+// a truss top plate or the front of a truss. The head, and the beam, sit above that point
+// when upright, or in front of it, out of the truss, when mounted vertically.
+export function moverSize(f) {
+  return modelOf(f) === "mhl74" ? 0.085 : 0.1;
+}
+export function headPoint(rig, f) {
+  const w = world(rig, f);
+  if (f.kind !== "moving") return w;
+  const o = optics(f);
+  const own = mountAxes(f.position.yaw ?? 0, o.orientation)[2];
+  let out = moverSize(f) * 2.73;
+  // On its side the base is bolted to a truss: the one it is mounted on, or the one it stands in.
+  const inside = (x) =>
+    ["totem", "bar"].includes(x.type) && Math.abs(w.x - x.x) <= x.width / 2 && Math.abs(w.y - x.y) <= x.depth / 2 && w.z <= x.z + 0.05;
+  const s = o.orientation === "side" && (rig.structures.find((x) => x.id === f.position.mount) || rig.structures.find(inside));
+  if (s) {
+    // From a point inside the truss, first step out to its face along the heading.
+    const exit = (from, half, dir) => (Math.abs(dir) < 1e-9 ? Infinity : (Math.sign(dir) * half - from) / dir);
+    const fx = w.x - s.x, fy = w.y - s.y;
+    if (Math.abs(fx) <= s.width / 2 && Math.abs(fy) <= s.depth / 2)
+      out += Math.max(0, Math.min(exit(fx, s.width / 2, own[0]), exit(fy, s.depth / 2, own[1])));
+  }
+  return { x: w.x + own[0] * out, y: w.y + own[1] * out, z: w.z + own[2] * out };
+}
 export function beamRay(rig, f, state) {
-  const w = world(rig, f),
+  const w = headPoint(rig, f),
     o = optics(f),
     moving = f.kind === "moving";
-  const pan =
-    ((f.position.yaw ?? 0) + (moving ? (state.pan - 0.5) * o.panTravel : 0)) *
-    rad;
-  const down =
-    (o.pitch + (moving ? (state.tilt - 0.5) * o.tiltTravel : 0)) * rad;
-  const d = [
-    Math.sin(pan) * Math.cos(down),
-    Math.cos(pan) * Math.cos(down),
-    -Math.sin(down),
-  ];
+  // Pan turns around the head's own up axis, tilt from its own horizontal plane (see mountAxes).
+  const pan = (moving ? (state.pan - 0.5) * o.panTravel : 0) * rad;
+  const down = ((moving ? basePitch(o) : o.pitch) + (moving ? (state.tilt - 0.5) * o.tiltTravel : 0)) * rad;
+  const local = [Math.sin(pan) * Math.cos(down), Math.cos(pan) * Math.cos(down), -Math.sin(down)];
+  const axes = mountAxes(f.position.yaw ?? 0, moving ? o.orientation : "upright");
+  const d = [0, 1, 2].map((k) => axes[0][k] * local[0] + axes[1][k] * local[1] + axes[2][k] * local[2]);
   const p = [w.x, w.y, w.z],
     t = d[2] < -1e-8 ? -w.z / d[2] : Infinity;
   return {
@@ -228,15 +249,17 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
   function housing(f, p, d, tint, spin = 0) {
     const model = modelOf(f);
     if (f.kind === "moving") {
-      const size = model === "mhl74" ? 0.085 : 0.1;
-      const flat = Math.hypot(d[0], d[1]);
-      const yaw = ((f.position.yaw ?? 0) * Math.PI) / 180;
-      const panDir = flat > 0.05 ? unit([d[0], d[1], 0]) : [Math.sin(yaw), Math.cos(yaw), 0];
-      const tiltAxis = unit(cross(UP, panDir));
-      const base = [p[0], p[1], p[2] - size * 2.35];
-      obox(base, [panDir, tiltAxis, UP], [size * 1.15, size * 1.35, size * 0.38]);
+      const size = moverSize(f);
+      // The base sits on the head's own up axis: below it when upright, behind it (against the
+      // truss) when mounted on its side.
+      const [, ownForward, own] = mountAxes(f.position.yaw ?? 0, optics(f).orientation);
+      const across = minus(d, own.map((v) => v * dot(d, own)));
+      const panDir = Math.hypot(...across) > 0.05 ? unit(across) : ownForward;
+      const tiltAxis = unit(cross(own, panDir));
+      const base = plus(p, own, -size * 2.35);
+      obox(base, [panDir, tiltAxis, own], [size * 1.15, size * 1.35, size * 0.38]);
       for (const side of [-1, 1])
-        obox(plus(plus(base, tiltAxis, side * size * 1.22), UP, size * 1.2), [panDir, tiltAxis, UP], [size * 0.32, size * 0.11, size * 0.85], METAL);
+        obox(plus(plus(base, tiltAxis, side * size * 1.22), own, size * 1.2), [panDir, tiltAxis, own], [size * 0.32, size * 0.11, size * 0.85], METAL);
       const ax = [d, tiltAxis, unit(cross(d, tiltAxis))];
       const depth = model === "shark" ? size * 0.85 : size * 1.15;
       const radius = model === "shark" ? size * 1.02 : size * 0.86;
@@ -313,6 +336,26 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
     line([k, -extent, 0], [k, extent, 0], "#334348", 0.7, -1);
     line([-extent, k, 0], [extent, k, 0], "#334348", 0.7, -1);
   }
+  // König & Meyer-style tripod stand: black tubes drawn with a lighter rim (see standGeometry).
+  function tripod(s) {
+    const { x, y, z } = s;
+    const g = standGeometry(s);
+    const tube = (a, b, width) => {
+      line(a, b, "#6f7f84", width + 1.5);
+      line(a, b, "#191f22", width);
+    };
+    for (const [lx, ly] of g.legs) {
+      tube([x, y, g.collar], [x + lx, y + ly, 0], 2.2);
+      tube([x + lx * 0.55, y + ly * 0.55, g.collar * 0.45], [x, y, g.brace], 1.1);
+      tube([x + lx, y + ly, 0], [x + lx * 1.04, y + ly * 1.04, 0.02], 3.4);
+    }
+    tube([x, y, g.base], [x, y, g.joint], 3.6);
+    tube([x, y, g.joint], [x, y, z], 2.3);
+    tube([x, y, g.collar - 0.04], [x, y, g.collar + 0.04], 5);
+    tube([x, y, g.joint - 0.05], [x, y, g.joint + 0.04], 4.6);
+    tube([x, y, g.joint], [x + 0.07, y, g.joint], 2.4);
+    return tube;
+  }
   for (const s of rig.structures) {
     const { x, y, z, width: w, depth: d } = s;
     if (s.type === "floor") {
@@ -329,53 +372,72 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
       );
     } else if (s.type === "booth") {
       box(x, y, 0, w, d, z, ["#39454b", "#26343b", "#536266"]);
-      for (const side of [-1, 1])
-        box(x + side * w * 0.25, y, z, w * 0.27, d * 0.65, 0.045, [
-          "#131c22",
-          "#263339",
-          "#182025",
-        ]);
-    } else if (showScenery && s.type === "bar") {
-      // König & Meyer-style tripod: black tubes drawn with a lighter rim.
-      const g = standGeometry(s);
-      const tube = (a, b, width) => {
-        line(a, b, "#6f7f84", width + 1.5);
-        line(a, b, "#191f22", width);
-      };
-      for (const [lx, ly] of g.legs) {
-        tube([x, y, g.collar], [x + lx, y + ly, 0], 2.2);
-        tube([x + lx * 0.55, y + ly * 0.55, g.collar * 0.45], [x, y, g.brace], 1.1);
-        tube([x + lx, y + ly, 0], [x + lx * 1.04, y + ly * 1.04, 0.02], 3.4);
+      // Players, mixer and monitors on desk stands (see boothGear): black boxes with screens,
+      // jog wheels, knobs and faders, and speaker cones facing the DJ.
+      const GEAR = [30, 35, 38];
+      const X = [1, 0, 0], Y = [0, 1, 0];
+      for (const g of boothGear(s)) {
+        const c = [x + g.x, y + g.y, z];
+        if (g.type === "monitor") {
+          const a = (g.heading * Math.PI) / 180;
+          const fwd = [Math.sin(a), Math.cos(a), 0], side = unit(cross(fwd, UP));
+          obox(plus(c, UP, g.stand / 2), [side, fwd, UP], [g.w * 0.4, g.d * 0.4, g.stand / 2], [24, 28, 30]);
+          const mid = plus(c, UP, g.stand + g.h / 2);
+          obox(mid, [side, fwd, UP], [g.w / 2, g.d / 2, g.h / 2], GEAR);
+          const face = plus(mid, fwd, g.d / 2 + 0.002);
+          disc(plus(face, UP, -g.h * 0.14), [fwd, side, UP], g.w * 0.36, "#0c1012");
+          disc(plus(face, UP, -g.h * 0.14), [fwd, side, UP], g.w * 0.12, "#3a4448");
+          disc(plus(face, UP, g.h * 0.3), [fwd, side, UP], g.w * 0.12, "#262e31");
+          continue;
+        }
+        obox(plus(c, UP, g.h / 2), [X, Y, UP], [g.w / 2, g.d / 2, g.h / 2], GEAR);
+        const topZ = z + g.h + 0.002;
+        if (g.type === "player") {
+          disc([c[0], c[1] - g.d * 0.12, topZ], [UP, X, Y], g.w * 0.31, "#11171a");
+          disc([c[0], c[1] - g.d * 0.12, topZ + 0.001], [UP, X, Y], g.w * 0.1, "#55666b");
+          // The screen leans back from the top of the player and faces the DJ; from the dance
+          // floor you see the back of its housing.
+          const sw = g.w * 0.39, back = c[1] + g.d * 0.42, rise = g.h * 2, run = g.d * 0.12;
+          const panel = [[c[0] - sw, back - run, topZ], [c[0] + sw, back - run, topZ], [c[0] + sw, back, topZ + rise], [c[0] - sw, back, topZ + rise]];
+          const towardsDj = dot([0, -rise, run], minus(pose.eye, panel[0])) > 0;
+          poly(panel, towardsDj ? "#24414d" : "#1b2023", towardsDj ? "#5b7c86" : "#46545a");
+        } else {
+          for (let col = 0; col < 4; col++) {
+            const kx = c[0] + (col - 1.5) * g.w * 0.2;
+            for (let r = 0; r < 5; r++) disc([kx, c[1] + g.d * (0.32 - r * 0.1), topZ], [UP, X, Y], 0.009, "#8d9b9d", null);
+            line([kx, c[1] - g.d * 0.22, topZ], [kx, c[1] - g.d * 0.38, topZ], "#0a0d0e", 2);
+            disc([kx, c[1] - g.d * 0.3, topZ + 0.001], [UP, X, Y], 0.011, "#d7dcdc", null);
+          }
+        }
       }
-      tube([x, y, g.base], [x, y, g.joint], 3.6);
-      tube([x, y, g.joint], [x, y, z], 2.3);
-      tube([x, y, g.collar - 0.04], [x, y, g.collar + 0.04], 5);
-      tube([x, y, g.joint - 0.05], [x, y, g.joint + 0.04], 4.6);
-      tube([x, y, g.joint], [x + 0.07, y, g.joint], 2.4);
+    } else if (showScenery && s.type === "bar") {
+      const tube = tripod(s);
       tube([x - w / 2, y, z], [x + w / 2, y, z], 3.2);
       tube([x, y, z - 0.12], [x, y, z], 4.2);
     } else if (showScenery && s.type === "totem") {
-      // Truss tower: black 45 × 45 cm floor plate, thick chords with lacing on every face, top plate.
-      const tube = (a, b, width) => {
-        line(a, b, "#6f7f84", width + 1.5);
-        line(a, b, "#191f22", width);
-      };
+      // Truss tower: black 45 × 45 cm floor plate, Ø 50 mm chords and Ø 20 mm lacing on every
+      // face, drawn as real tubes, and a top plate the size of the truss.
       const black = ["#0f1416", "#161d20", "#232c30"];
       const edge = (cz, pw, pd) => {
         const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + (a * pw) / 2, y + (b * pd) / 2, cz]);
         c.forEach((q, k) => line(q, c[(k + 1) % 4], "#7d8e92", 1.2));
       };
+      const pipe = (a, b, radius, segments) => {
+        const span = minus(b, a), length = Math.hypot(...span);
+        cyl(plus(a, span, 0.5), frame(unit(span)), length / 2, radius, [34, 40, 43], segments);
+      };
       const pw = Math.max(TOTEM_PLATE, w), pd = Math.max(TOTEM_PLATE, d);
       box(x, y, 0, pw, pd, 0.03, black);
       edge(0.03, pw, pd);
-      const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + (a * w) / 2, y + (b * d) / 2]);
-      for (const [cx, cy] of corners) tube([cx, cy, 0.03], [cx, cy, z - 0.03], 4);
-      const sections = Math.max(1, Math.min(14, Math.ceil(z / 0.45)));
+      const inset = 0.025;
+      const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + a * (w / 2 - inset), y + b * (d / 2 - inset)]);
+      for (const [cx, cy] of corners) pipe([cx, cy, 0.03], [cx, cy, z - 0.03], 0.025, 10);
+      const sections = Math.max(1, Math.min(14, Math.round(z / Math.max(0.25, w))));
       for (let f = 0; f < 4; f++) {
         const [a, b] = [corners[f], corners[(f + 1) % 4]];
         for (let k = 0; k < sections; k++) {
           const [p, q] = k % 2 ? [b, a] : [a, b];
-          tube([...p, 0.03 + ((z - 0.06) * k) / sections], [...q, 0.03 + ((z - 0.06) * (k + 1)) / sections], 1.6);
+          pipe([...p, 0.03 + ((z - 0.06) * k) / sections], [...q, 0.03 + ((z - 0.06) * (k + 1)) / sections], 0.01, 6);
         }
       }
       box(x, y, z - 0.03, w, d, 0.03, black);
@@ -472,6 +534,9 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
       } else cone(d, spread, 1);
     }
     // Instrument housings stay visible when channels are dark.
+    // A free-standing laser sits on its own tripod stand.
+    if (showScenery && f.kind === "laser" && !f.position.mount && p[2] >= 0.6)
+      tripod({ x: p[0], y: p[1], z: p[2] - 0.07, width: 0.3, depth: 0.3 });
     housing(f, p, d, active ? (x) => "rgba(" + state.rgb.join(",") + "," + Math.min(1, x * (0.35 + 0.65 * state.level)) + ")" : null, fx.spin);
     const c = camera(p);
     if (c[2] > near) {

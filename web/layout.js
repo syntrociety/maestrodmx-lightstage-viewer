@@ -50,11 +50,13 @@ export function prepareLayout(rig) {
       (p.mount &&
         !rig.structures.some((s) => s.id === p.mount && s.type !== "floor")) ||
       (p.yaw !== undefined && !bounded(p.yaw, -180, 180)) ||
+      (p.orientation !== undefined && !["upright", "side"].includes(p.orientation)) ||
       (p.placed !== undefined && typeof p.placed !== "boolean") ||
       world(rig, f).z < 0
     )
       throw Error("Check the position of " + f.name);
   }
+  for (const f of rig.fixtures) settleOnStand(rig, f);
   if (rig.groups === undefined) rig.groups = [];
   const groupIds = new Set();
   if (!Array.isArray(rig.groups))
@@ -205,6 +207,25 @@ export function standGeometry(s) {
     half: s.width / 2,
   };
 }
+// What stands on a DJ booth, in metres relative to the booth top: two media players and a
+// four-channel mixer with the footprint of a Denon DJ SC6000 (35 × 45 cm) and an Allen & Heath
+// Xone:96 (32 × 44 cm), and two monitor speakers on desk stands, turned towards the DJ.
+// The DJ stands behind the booth (−Y); everything scales down on a small booth.
+export function boothGear(s) {
+  const k = Math.min(1, (s.width - 0.1) / 1.08, (s.depth - 0.04) / 0.5);
+  if (k < 0.35) return [];
+  const y = -s.depth / 2 + 0.04 + 0.225 * k;
+  const player = (x) => ({ type: "player", x, y, w: 0.35 * k, d: 0.45 * k, h: 0.075 * k });
+  const items = [player(-0.365 * k), { type: "mixer", x: 0, y, w: 0.32 * k, d: 0.44 * k, h: 0.1 * k }, player(0.365 * k)];
+  const mx = Math.min(s.width / 2 - 0.1 * k, Math.max(0.66 * k, s.width / 2 - 0.2));
+  const dj = [0, -s.depth / 2 - 0.55];
+  for (const side of [-1, 1]) {
+    const x = side * mx, my = y + 0.06 * k;
+    const heading = (Math.atan2(dj[0] - x, dj[1] - my) * 180) / Math.PI;
+    items.push({ type: "monitor", x, y: my, w: 0.17 * k, d: 0.22 * k, h: 0.28 * k, stand: 0.1 * k, heading });
+  }
+  return items;
+}
 export function drawStructure(ctx, cam, s, active, top) {
   const at = (dx, dy, z = 0) => cam.point(s.x + dx, s.y + dy, z);
   const w = s.width / 2,
@@ -228,6 +249,48 @@ export function drawStructure(ctx, cam, s, active, top) {
     path(ctx, [at(-a, -b, z + thick), at(a, -b, z + thick), at(a, b, z + thick), at(-a, b, z + thick)], fill, rim);
     path(ctx, [at(-a, b, z), at(a, b, z), at(a, b, z + thick), at(-a, b, z + thick)], fill, rim);
   };
+  // DJ gear on the booth: top faces for the floor plan, audience-side faces for the front view.
+  const drawBoothGear = (s) => {
+    const gearRim = active ? "#dcf4a9" : "#8b9c9b";
+    const quad = (x, y, w, d, a) => {
+      const c = Math.cos(a), n = Math.sin(a);
+      return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [x + (u * w * c + v * d * n) / 2, y + (-u * w * n + v * d * c) / 2]);
+    };
+    // The audience-side face is the back of the gear; the top face is what the DJ sees.
+    const block = (x, y, w, d, z0, h, fill, a = 0, back = fill) => {
+      const q = quad(x, y, w, d, a);
+      const xs = q.map((p) => p[0]), front = Math.max(...q.map((p) => p[1]));
+      ctx.lineWidth = 1;
+      path(ctx, [at(Math.min(...xs), front, z0), at(Math.max(...xs), front, z0), at(Math.max(...xs), front, z0 + h), at(Math.min(...xs), front, z0 + h)], back, gearRim);
+      path(ctx, q.map(([px, py]) => at(px, py, z0 + h)), fill, gearRim);
+    };
+    const dot = (x, y, z, r, fill) => {
+      const [cx, cy] = at(x, y, z);
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(0.6, r * cam.scale), 0, 2 * Math.PI);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+    for (const g of boothGear(s)) {
+      const z = s.z;
+      if (g.type === "player") {
+        block(g.x, g.y, g.w, g.d, z, g.h, "#151b1e");
+        // Screen at the back, tilted up towards the DJ.
+        block(g.x, g.y + g.d * 0.36, g.w * 0.78, g.d * 0.12, z + g.h, g.h * 2, "#21323a", 0, "#1b2023");
+        dot(g.x, g.y - g.d * 0.12, z + g.h, g.w * 0.31, "#2a3337");
+        dot(g.x, g.y - g.d * 0.12, z + g.h, g.w * 0.1, "#55666b");
+      } else if (g.type === "mixer") {
+        block(g.x, g.y, g.w, g.d, z, g.h, "#1b2225");
+        for (let c = 0; c < 4; c++)
+          for (let r = 0; r < 5; r++) dot(g.x + (c - 1.5) * g.w * 0.2, g.y + g.d * (0.32 - r * 0.1), z + g.h, 0.009, "#9aa8aa");
+        for (let c = 0; c < 4; c++) dot(g.x + (c - 1.5) * g.w * 0.2, g.y - g.d * 0.3, z + g.h, 0.012, "#d7dcdc");
+      } else {
+        const a = ((g.heading - 180) * Math.PI) / 180;
+        block(g.x, g.y, g.w * 0.8, g.d * 0.8, z, g.stand, "#1a2124", a);
+        block(g.x, g.y, g.w, g.d, z + g.stand, g.h, "#20282b", a);
+      }
+    }
+  };
   ctx.lineWidth = 1.6;
   if (s.type === "floor") {
     path(ctx, rect(0), "rgba(106,147,143,.09)", ink);
@@ -239,23 +302,7 @@ export function drawStructure(ctx, cam, s, active, top) {
       ink,
     );
     path(ctx, rect(s.z), "#415254", ink);
-    for (const side of [-1, 1]) {
-      const [x, y] = at(side * w * 0.53, 0, s.z);
-      ctx.beginPath();
-      ctx.ellipse(
-        x,
-        y,
-        cam.scale * w * 0.17,
-        cam.scale * d * 0.34,
-        0,
-        0,
-        2 * Math.PI,
-      );
-      ctx.fillStyle = "#1a2629";
-      ctx.fill();
-      ctx.strokeStyle = "#8c9d99";
-      ctx.stroke();
-    }
+    drawBoothGear(s);
   } else if (s.type === "bar") {
     const g = standGeometry(s);
     for (const [lx, ly] of g.legs) {
@@ -287,17 +334,20 @@ export function drawStructure(ctx, cam, s, active, top) {
     // lacing on the front and back faces, and a top plate the size of the truss.
     const half = TOTEM_PLATE / 2;
     plate(0, Math.max(half, w), Math.max(half, d), 0.03, "#0f1416");
-    const sections = Math.max(1, Math.min(14, Math.ceil(s.z / 0.45)));
+    // Tubes at real size: Ø 50 mm chords, Ø 20 mm lacing, set in from the truss edge.
+    const chord = Math.max(2.4, 0.05 * cam.scale - 1.6), lacing = Math.max(1.1, 0.02 * cam.scale - 1.6);
+    const cw = Math.max(0.01, w - 0.025);
+    const sections = Math.max(1, Math.min(14, Math.round(s.z / Math.max(0.25, s.width))));
     for (const face of [-d, d]) {
       const core = face < 0 ? "#252e31" : "#1a2124";
       for (let j = 0; j < sections; j++)
         tube(
-          at(j % 2 ? w : -w, face, 0.03 + ((s.z - 0.06) * j) / sections),
-          at(j % 2 ? -w : w, face, 0.03 + ((s.z - 0.06) * (j + 1)) / sections),
-          1.5,
+          at(j % 2 ? cw : -cw, face, 0.03 + ((s.z - 0.06) * j) / sections),
+          at(j % 2 ? -cw : cw, face, 0.03 + ((s.z - 0.06) * (j + 1)) / sections),
+          lacing,
           core,
         );
-      for (const side of [-1, 1]) tube(at(side * w, face, 0.03), at(side * w, face, s.z - 0.03), 3.6, core);
+      for (const side of [-1, 1]) tube(at(side * cw, face, 0.03), at(side * cw, face, s.z - 0.03), chord, core);
     }
     plate(s.z - 0.03, w, d, 0.03, "#1a2124");
     ctx.lineCap = "butt";
@@ -309,6 +359,7 @@ export function drawStructure(ctx, cam, s, active, top) {
       : s.type === "floor"
         ? base - 9
         : base + 19;
+  if (s.label === false) return null;
   ctx.font = "13px system-ui";
   ctx.textAlign = "center";
   ctx.lineWidth = 4;
@@ -333,6 +384,30 @@ export function drawStructure(ctx, cam, s, active, top) {
 
 // Snap a dragged fixture to its neighbours: same row (Y), same column (X), the row's height for
 // fixtures of the same kind, and the spacing the row already uses. Returns guides to draw.
+// Fixtures on a stand hang on its T-bar: on the bar's line and within its length. One that drifted
+// off is put back; a fixed fixture released close to a T-bar, at about its height, is hung on it.
+// Returns whether the position changed.
+export function settleOnStand(rig, f) {
+  if (f.kind === "laser" || f.kind === "monitor" || f.position.placed === false) return false;
+  const p = f.position;
+  let s = p.mount ? rig.structures.find((x) => x.id === p.mount) : null;
+  const before = JSON.stringify(p);
+  if (!s) {
+    if (f.kind === "moving") return false;
+    const w = world(rig, f);
+    s = rig.structures.find(
+      (b) => b.type === "bar" && Math.abs(w.y - b.y) < 0.35 && Math.abs(w.x - b.x) <= b.width / 2 + 0.15 && Math.abs(w.z - b.z) < 0.6,
+    );
+    if (!s) return false;
+    Object.assign(p, { mount: s.id, x: w.x - s.x, y: 0, z: w.z - s.z });
+  }
+  if (s.type !== "bar") return false;
+  const half = s.width / 2, r = (n) => Math.round(n * 100) / 100;
+  p.x = r(Math.max(-half, Math.min(half, p.x)));
+  p.y = 0;
+  p.z = r(Math.max(-0.4, Math.min(0.3, p.z)));
+  return JSON.stringify(p) !== before;
+}
 export function snapFixture(rig, f, x, y, { radius = 2.5, tolerance = 0.2 } = {}) {
   const round = (n) => Math.round(n * 100) / 100;
   const others = rig.fixtures

@@ -1,3 +1,4 @@
+import { basePitch, mountAxes } from "./fixture.js";
 // Offline approximation of a Maestro cue: each zone's Pattern, Colour Palette and sliders.
 // Maestro itself reacts to live audio; this simulation uses a steady 124 BPM pulse instead.
 const BPM = 124;
@@ -117,12 +118,14 @@ export function withinLimits(value, limit) {
   return Array.isArray(limit) ? Math.max(limit[0], Math.min(limit[1], value)) : value;
 }
 export function aimAt(lens, target, optics, yaw = 0) {
-  const dx = target.x - lens.x, dy = target.y - lens.y;
-  const heading = (Math.atan2(dx, dy) * 180) / Math.PI;
-  const down = (Math.atan2(Math.max(lens.z, 0.05), Math.hypot(dx, dy)) * 180) / Math.PI;
-  const turn = ((((heading - yaw) % 360) + 540) % 360) - 180;
+  // Express the direction to the target in the head's own frame (see mountAxes), then read
+  // pan as the turn around its up axis and tilt as the angle from its own horizontal plane.
+  const to = [target.x - lens.x, target.y - lens.y, (target.z ?? 0) - Math.max(lens.z, 0.05)];
+  const [x, y, z] = mountAxes(yaw, optics.orientation).map((a) => a[0] * to[0] + a[1] * to[1] + a[2] * to[2]);
+  const turn = (Math.atan2(x, y) * 180) / Math.PI;
+  const down = (Math.atan2(-z, Math.hypot(x, y)) * 180) / Math.PI;
   return {
     pan: clamp(0.5 + turn / (optics.panTravel || 360), 0, 1),
-    tilt: clamp(0.5 + (down - optics.pitch) / (optics.tiltTravel || 180), 0, 1),
+    tilt: clamp(0.5 + (down - basePitch(optics)) / (optics.tiltTravel || 180), 0, 1),
   };
 }

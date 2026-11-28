@@ -5,7 +5,7 @@ const el = (id) => document.getElementById(id);
 const round = (n) => Math.round(n * 100) / 100;
 const defaults = {
   bar: [2, 1, 2.5],
-  totem: [0.4, 0.4, 1.25],
+  totem: [0.29, 0.29, 1.25],
   booth: [2, 0.9, 1],
   floor: [8, 6, 0],
 };
@@ -83,7 +83,8 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
       el("newType").value = "bar";
     el("opticsPanel").hidden =
       !f || !["moving", "par", "flood"].includes(f.kind);
-    el("panField").hidden = el("tiltField").hidden = f?.kind !== "moving";
+    el("panField").hidden = el("tiltField").hidden = el("mountingField").hidden = f?.kind !== "moving";
+    if (f?.kind === "moving") el("mounting").value = f.position.orientation === "side" ? "side" : "upright";
     if (f) {
       el("group").replaceChildren(
         new Option("No group", ""),
@@ -95,7 +96,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     }
     el("aimField").hidden = !f || ["monitor", "laser"].includes(f.kind);
     el("pz").disabled = s?.type === "floor";
-    el("pz").min = 0;
+    el("pz").min = f?.position.mount ? -30 : 0; // mounted: height relative to the truss or stand top
     if (s) {
       el("sw").value = s.width;
       el("sd").value = s.depth;
@@ -269,6 +270,13 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
       update();
     };
   }
+  // Upright stands the head on its base; vertical bolts the base to the front of a truss.
+  el("mounting").onchange = (e) => {
+    const p = fixture().position;
+    if (e.target.value === "side") p.orientation = "side";
+    else delete p.orientation;
+    update();
+  };
   el("placed").onchange = (e) => {
     fixture().position.placed = e.target.checked;
     delete fixture().position.restore;

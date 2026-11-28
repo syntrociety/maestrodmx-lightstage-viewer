@@ -122,12 +122,13 @@
           <label id="widthField">Width (m)<input id="sw" type="number" min="0.1" max="100" step="0.01" required /></label>
           <label id="depthField">Depth (m)<input id="sd" type="number" min="0.1" max="100" step="0.01" required /></label>
         </div>
+        <label id="mountingField">Mounting<select id="mounting"><option value="upright">Upright · on top of the truss or floor</option><option value="side">Vertical · bracket on the front of the truss</option></select></label>
         <details id="opticsPanel"><summary>Beam and movement range</summary><div class="measurements">
           <label>Downward tilt (°)<input id="pitch" type="number" min="-180" max="180" step="0.1" required /></label>
           <label>Beam angle (°)<input id="spread" type="number" min="1" max="120" step="0.1" required /></label>
           <label id="panField">Pan range (°)<input id="panTravel" type="number" min="-720" max="720" step="1" required /></label>
           <label id="tiltField">Tilt range (°)<input id="tiltTravel" type="number" min="-540" max="540" step="1" required /></label></div>
-          <p>A tilt of 0° is horizontal. For moving heads, heading applies at the pan and tilt midpoint. Enter a negative range to reverse an axis.</p></details>
+          <p>A tilt of 0° is horizontal. For moving heads, heading and downward tilt apply at the pan and tilt midpoint, for both mountings. Mounted vertically, the head pans around the axis that points out of the truss. Enter a negative range to reverse an axis.</p></details>
         <p id="location" class="hint"></p>
         <div class="addObject">
           <label>Add item<select id="newType">
@@ -174,7 +175,7 @@
         </section>
         <h3 class="channelHeading" id="channelHeading">DMX channels</h3>
         <div id="channels" role="list" aria-labelledby="channelHeading" tabindex="0"></div>
-        <p class="hint">Beam directions depend on mounting and calibration. Shutter, strobe, gobo and zoom are shown as channel values.</p>
+        <p class="hint">Beam directions depend on mounting and calibration. Shutter, strobe, gobo and zoom are shown as channel values; for the Shark Beam FX One they follow its manual.</p>
       </section>
       </div>
     </aside>

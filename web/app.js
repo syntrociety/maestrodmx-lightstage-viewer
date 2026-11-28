@@ -1,4 +1,4 @@
-import { viewpoint, draw3D, moveCamera, beamRay, lensEffect } from "./scene3d.js";
+import { viewpoint, draw3D, moveCamera, beamRay, lensEffect, headPoint } from "./scene3d.js";
 import { validateModes, currentMode, photometry, optics } from "./fixture.js";
 import { modeControls } from "./modes.js";
 import "./ui.js";
@@ -16,6 +16,7 @@ import {
   drawGrid,
   drawStructure,
   snapFixture,
+  settleOnStand,
   drawGuides,
   headingToFloor,
   inwardSign,
@@ -226,6 +227,8 @@ function updateUnplaced() {
   el("edit").title = (editing ? "Done editing layout" : "Edit layout") + (n ? " · " + n + " fixtures to place" : "");
 }
 function saveLayout() {
+  // Never leave a fixture beside or behind its stand's T-bar.
+  if (rig.fixtures.map((f) => settleOnStand(rig, f)).some(Boolean)) editor.sync();
   updateUnplaced();
   try {
     localStorage.setItem(storageKey, JSON.stringify(rig));
@@ -543,7 +546,7 @@ function simulationLabel() {
 }
 // Simulated moving heads always aim at the dance floor in front of the booth.
 function aimMover(f, i, t, range, speed) {
-  const lens = world(rig, f);
+  const lens = headPoint(rig, f);
   const target = moverTarget(stageArea(rig), lens, range, speed, t, i);
   const aim = aimAt(lens, target, optics(f), f.position.yaw ?? 0);
   return { pan: withinLimits(aim.pan, f.limits?.pan), tilt: withinLimits(aim.tilt, f.limits?.tilt) };
@@ -590,7 +593,7 @@ function values(f, i) {
     : [];
 }
 function project(f) {
-  const { x, y, z } = world(rig, f);
+  const { x, y, z } = headPoint(rig, f);
   return cam.point(x, y, z);
 }
 function drawFixture(f, i) {
@@ -731,12 +734,17 @@ function paint(ms) {
         depth: s.type === "floor" ? -Infinity : s.y,
       }));
     rig.fixtures.forEach((f, i) => {
-      if (f.position.placed !== false)
-        items.push({ f, i, depth: world(rig, f).y + 0.001 });
+      if (f.position.placed === false) return;
+      const w = world(rig, f);
+      // A free-standing laser stands on its own tripod, drawn like a stand without a label.
+      if (scenery && f.kind === "laser" && !f.position.mount && w.z >= 0.6)
+        items.push({ stand: { type: "bar", x: w.x, y: w.y, z: w.z - 0.07, width: 0.3, depth: 0.3, label: false }, depth: w.y });
+      items.push({ f, i, depth: w.y + 0.001 });
     });
     items.sort((a, b) => a.depth - b.depth);
-    for (const { s, f, i } of items) {
-      if (s)
+    for (const { s, f, i, stand } of items) {
+      if (stand) drawStructure(ctx, cam, stand, false, overhead);
+      else if (s)
         structureHits.push({
           ...drawStructure(
             ctx,
@@ -979,10 +987,13 @@ canvas.onpointermove = (e) => {
   drag.guides = [];
   // Fixtures dropped near others line up with them; hold Alt/Option to place freely.
   if (!e.altKey && editor.target().startsWith("f:")) {
-    const snap = snapFixture(rig, rig.fixtures[Number(editor.target().slice(2))], pos.x, pos.y);
-    pos.x = clamp(snap.x);
-    pos.y = clamp(snap.y);
-    if (snap.z !== undefined) pos.z = snap.z;
+    // Snap in stage coordinates; a fixture mounted on a stand or truss keeps offsets relative to it.
+    const f = rig.fixtures[Number(editor.target().slice(2))];
+    const m = (pos.mount && rig.structures.find((s) => s.id === pos.mount)) || { x: 0, y: 0, z: 0 };
+    const snap = snapFixture(rig, f, pos.x + m.x, pos.y + m.y);
+    pos.x = clamp(snap.x - m.x);
+    pos.y = clamp(snap.y - m.y);
+    if (snap.z !== undefined) pos.z = snap.z - m.z;
     drag.guides = snap.guides;
   }
   drag.moved = true;
@@ -1027,17 +1038,19 @@ function dragFromList(i, e, source) {
     const [ox, oy] = drag.cam.point(0, 0, 0);
     const mount = f.position.mount && rig.structures.find((s) => s.id === f.position.mount);
     const clamp = (v) => Math.max(-100, Math.min(100, Math.round(v * 100) / 100));
-    let x = (pt.x - ox) / drag.cam.scale - (mount?.x || 0);
-    let y = (pt.y - oy) / drag.cam.scale - (mount?.y || 0);
+    let x = (pt.x - ox) / drag.cam.scale;
+    let y = (pt.y - oy) / drag.cam.scale;
     let z = before.placed === false ? kindHeight : before.z;
     drag.guides = [];
     if (!ev.altKey) {
       const snap = snapFixture(rig, f, x, y);
       x = snap.x;
       y = snap.y;
-      if (snap.z !== undefined) z = snap.z;
+      if (snap.z !== undefined) z = snap.z - (mount?.z || 0);
       drag.guides = snap.guides;
     }
+    x -= mount?.x || 0;
+    y -= mount?.y || 0;
     delete f.position.restore;
     Object.assign(f.position, { x: clamp(x), y: clamp(y), z, placed: true });
   };
