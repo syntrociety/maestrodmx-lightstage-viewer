@@ -1,6 +1,6 @@
 # Architecture
 
-Lightstage Viewer is a Python standard-library server with a plain ES-module frontend. There is no build step and no dependency.
+Lightstage Viewer is a Python standard-library server with a plain ES-module frontend. There is no build step. Optional PDF extraction uses Poppler’s `pdftotext`.
 
 ```
 Browser (web/)  ──HTTP 127.0.0.1──▶  viewer.py  ──MCP (JSON-RPC over HTTP)──▶  MaestroDMX
@@ -13,18 +13,20 @@ Browser (web/)  ──HTTP 127.0.0.1──▶  viewer.py  ──MCP (JSON-RPC ov
 | File | Role |
 | --- | --- |
 | `viewer.py` | HTTP server bound to 127.0.0.1, Art-Net receiver on UDP 6454, static assets, API routing. |
-| `showlink.py` | `Maestro` (MCP client: Stage, playback, transport, cue preview and save) and `Lexicon` (track search and tagging). |
+| `showlink.py` | `Maestro` (MCP client for the Stage, fixture mode names, playback and cue edits) and `Lexicon` (track search and tagging). |
+| `fixture_manual.py` | Extracts proposed DMX modes from PDF tables for review and JSON export. |
 | `tools/demo_maestro.py` | A fictional Maestro for demos, screenshots and development. |
 
 ### API
 
-All `/api/*` routes answer only requests addressed to `127.0.0.1:<port>` or `localhost:<port>`. Cross-site requests are refused through `Sec-Fetch-Site`. POST routes also require the page's own `Origin` and the header `X-Lightstage-Action: 1`, and accept JSON bodies up to 32 KB.
+The HTTP server accepts only the loopback host names `127.0.0.1:<port>` and `localhost:<port>`. GET requests reject cross-site browser requests through `Sec-Fetch-Site`. POST requests require the page’s own `Origin` and `X-Lightstage-Action: 1`. JSON POST bodies have a 32 KB limit, and the fixture manual route accepts PDFs up to 12 MB.
 
 | Route | Method | Purpose |
 | --- | --- | --- |
 | `/frame?stream=` | GET | Latest Art-Net slots for a sender/universe. |
 | `/rig.json` | GET | The layout passed with `--rig`. |
-| `/api/stage` | GET | Active Maestro Stage: fixtures expanded per unit, groups and zones. |
+| `/api/stage` | GET | Reads patch records, channel order, mode names when available, and fixture groups from the active Maestro Stage. The browser expands fixture repeats. |
+| `/api/fixture-manual` | POST | Reads a PDF locally and returns a draft for review in `/profiles`. |
 | `/api/playback` | GET | Playing show and cue, status, preview flag and per-zone look with palette colours. |
 | `/api/shows` | GET | Saved shows. |
 | `/api/show?id=` | GET | One show with cues, zone names, palettes and pattern manifests. |
@@ -47,8 +49,9 @@ All `/api/*` routes answer only requests addressed to `127.0.0.1:<port>` or `loc
 
 | Module | Role |
 | --- | --- |
-| `app.js` | Render loop, panels, inspector, music player, popovers, context menu, startup and deep links. |
-| `stagelink.js` | Merges the Maestro Stage into the local layout (by `maestroId`, then address, then name). |
+| `app.js` | Render loop, panels, inspector, music player, startup and periodic Stage sync while the viewer is visible. |
+| `stagelink.js` | Refreshes the patch from Maestro and carries over layout details by fixture ID, then name, then unambiguous address. |
+| `profiles.js`, `profile-export.js` | Review PDF-derived channel tables and download a Maestro fixture profile after confirming each included mode. |
 | `layout.js` | Metric layout, 2D cameras (Front, Floor plan), structures, snapping and guides. |
 | `scene3d.js` | 3D projection, beams with haze and floor pools, model housings. |
 | `models.js` | Model recognition and drawings (2D canvas and SVG illustrations), and the Showtec Shark Beam FX One DMX table (zoom, Beam lens effects, strobe, colour macros). |
@@ -62,7 +65,7 @@ All `/api/*` routes answer only requests addressed to `127.0.0.1:<port>` or `loc
 
 New files under `web/` must be added to `ASSETS` in `viewer.py`; the server serves nothing else.
 
-The layout is stored per browser in `localStorage` (key `lightstage/layout/<hash>`). Positions are keyed by Maestro fixture id, with address and name as fallbacks.
+The browser stores visual layout drafts by Maestro Stage ID under `lightstage/stage/<id>`. Standalone layouts use `lightstage/layout/<hash>`. Maestro remains the source for fixture modes, channel order, patch and groups. Importing a reviewed JSON profile in Maestro adds it to the library. Lightstage sees it as a fixture once it is placed in the active Stage’s patch.
 
 ## Tests
 

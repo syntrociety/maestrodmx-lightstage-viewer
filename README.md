@@ -42,7 +42,7 @@ python3 viewer.py --rig docs/demo/demo-layout.json --maestro http://127.0.0.1:83
 
 ## Fixture profiles from PDF
 
-Open **Profiles** from the stage or visit `/profiles`. Choose a catalog fixture or use **Read PDF manual** to extract DMX tables from a text PDF. On macOS install Poppler with `brew install poppler` if `pdftotext` is missing. See the [fixture review workflow](docs/user-guide.md#build-a-fixture-profile-from-a-manual).
+To add a fixture that is already in Maestro’s library, use **Stage → Patcher → Add Fixture** in Maestro. Lightstage picks up the active patch. For a new profile, open **Profiles** from the stage or visit `/profiles`. Choose a catalog fixture or use **Read PDF manual** to extract DMX tables from a text PDF. On macOS install Poppler with `brew install poppler` if `pdftotext` is missing. See the [fixture review workflow](docs/user-guide.md#build-a-fixture-profile-from-a-manual).
 
 ## Art-Net in
 

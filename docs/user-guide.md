@@ -8,6 +8,7 @@ Lightstage Viewer is a companion for the [MaestroDMX](https://maestrodmx.com) li
 - [The screen](#the-screen)
 - [Views](#views)
 - [Fixtures from the Maestro Stage](#fixtures-from-the-maestro-stage)
+- [Build a fixture profile from a manual](#build-a-fixture-profile-from-a-manual)
 - [Show and cues](#show-and-cues)
 - [Simulation and Art-Net in](#simulation-and-art-net-in)
 - [Music, Lexicon and haze](#music-lexicon-and-haze)
@@ -35,7 +36,7 @@ Enable MCP on Maestro first. No Maestro at hand? Run the demo controller from [T
 
 ## The screen
 
-- **Top bar:** the layout name and Stage, the views (Front, Floor plan, 3D, Show), the **Maestro** lamp (green when connected, red when Maestro stops answering), the signal menu (Simulation or Art-Net in), Edit layout, Open layout file, Hide panels and Fullscreen.
+- **Top bar:** the layout name and Stage, the views (Front, Floor plan, 3D, Show), the **Maestro** lamp (green when connected, red when Maestro stops answering), the signal menu (Simulation or Art-Net in), Profiles for reviewing fixture manuals, Edit layout, Open layout file, Hide panels and Fullscreen.
 - **Zones · now playing** (left): each Maestro zone with the Pattern, Brightness and Colour Palette of the cue that is playing. Click a zone to select its first fixture.
 - **Fixture** (right): an illustration of the model whose lenses light up in the current colour, Brightness, Pan and Tilt in degrees, the patch and every DMX channel with Maestro's own names.
 - **Dock** (bottom): the playing show and cue with Previous cue, Play/Pause and Next cue; Choose show and Load Show; the Lexicon link; music to Maestro's audio input; and the preview haze.
@@ -55,15 +56,23 @@ Click a panel title to fold it away. The viewer remembers this per panel.
 
 ## Fixtures from the Maestro Stage
 
-Maestro owns the Stage: names, DMX addresses, channel order and fixture groups are read from the active Stage, including fixtures with repeats. Add or repatch fixtures in Maestro. The viewer checks for changes to the active Stage every few seconds while it is open. Lightstage owns the visual layout: position, beam angles and drawing style.
+Maestro manages the fixture patch and groups. Lightstage reads the active Stage, including repeated fixtures, and stores the visual layout with positions, heights and beam settings per Stage.
+
+### Add a fixture
+
+1. In Maestro, open the Stage you want to visualize and go to **Patcher → Add Fixture → Load from Profile**. If the profile is missing, [prepare one from the manufacturer’s manual](#build-a-fixture-profile-from-a-manual) and import it into Maestro’s library first.
+2. In Patcher, choose the DMX mode that matches the physical fixture, assign its output, starting address and fixture group, then save. Keep this Stage active in Maestro. [MaestroDMX Patcher guide](https://maestrodmx.freshdesk.com/support/solutions/articles/153000070488)
+3. In Lightstage, open **Edit layout → Fixtures from Maestro → To place**. Newly patched fixtures appear automatically while the viewer tab is visible. Use the refresh button next to the list to check immediately. **Add scenery** is for stage objects such as stands and the booth.
+
+### Place fixtures
 
 ![Floor plan with the Fixtures from Maestro list](screenshots/floor-plan-layout.png)
 
 1. A number on the **Edit layout** button shows how many fixtures still need a place.
-2. Open **Edit layout**. **Fixtures from Maestro** lists them with zone and DMX address.
+2. In **Fixtures from Maestro**, use **To place** for new or unplaced fixtures and **All** to find a fixture you have already placed. The list shows the zone and DMX address.
 3. **Drag** a fixture from the list onto the floor plan and drop it where it hangs, or click it to put it in front of the booth and drag it from there. You can also type X, Y and height in metres. Positive Y points towards the audience. Releasing outside the plan puts it back in the list.
 4. Fixtures dropped near others **snap into line**: the same row or column, the row's height for fixtures of the same kind, and the spacing the row already uses. A dashed guide shows the alignment. Hold ⌥ Option (Alt) to place freely.
-5. Use the refresh button next to the list title if you want an immediate check. Placed fixtures keep their position when Maestro changes their patch.
+5. Adjust DMX modes, addresses and groups in Maestro. Lightstage updates the patch and keeps the positions of existing fixtures.
 
 ### Aiming fixtures
 
@@ -91,7 +100,7 @@ Fixture positions and scenery are saved separately for each Maestro Stage in thi
 1. Open **Profiles** from the stage. Choose a catalog draft or select **Read PDF manual** and open the manufacturer’s text PDF. Extraction uses local Poppler and reads up to the first 120 pages of files up to 12 MB. Scans without selectable text need OCR first. Tables the parser cannot read completely are skipped.
 2. Select each DMX mode. Confirm channel order, addresses within the mode, role and proposed defaults against the cited chart. Expand **Manual values** to see the original value ranges. Maestro types and defaults are editable.
 3. **Compare Maestro JSON** loads a previous export side by side. Compare identical mode sizes carefully where the fixture has more than one personality with the same channel count. Include only the modes that belong to your hardware revision.
-4. Mark every included mode reviewed to enable **Download Maestro JSON**. In Maestro choose **Fixture Profiles → Add Profile → Upload Profile File**. The download contains fresh profile and mode IDs. Patch the new fixture on the active Stage in Maestro. It appears in Lightstage under **Edit layout → Fixtures from Maestro**. A profile in Maestro’s library becomes a fixture in Lightstage once you add it to the Stage.
+4. Mark every included mode reviewed to enable **Download Maestro JSON**. In Maestro choose **Fixture Profiles → Add Profile → Upload Profile File**. The import adds a profile to the library. Follow [Add a fixture](#add-a-fixture) to patch an instance of that profile on the active Stage.
 
 The catalog includes Ayra Compar 50, Showtec Shark Beam FX One, LightmaXX Nano Spot ARC, BeamZ BBP94 and MHL74, Laserworld CS-1000RGB MK3 and JEM ZR25. The laser export keeps its defaults off. A decoder needs an exact manufacturer and model before a profile can be reviewed.
 
@@ -176,7 +185,9 @@ The demo controller serves a fictional club with three shows. Changes live in me
 | Symptom | Check |
 | --- | --- |
 | Maestro lamp is red | Is MCP enabled on Maestro and is the address right? The panels keep the last known state. |
-| "The Maestro Stage could not be loaded" | The viewer shows the last Stage this browser read. Use the refresh button in Edit layout once Maestro answers. |
+| A new fixture is missing from Lightstage | Check that you saved the fixture in **Patcher** on the active Maestro Stage. If you only imported a profile, add a fixture from it in Patcher. In Lightstage, open **Edit layout → Fixtures from Maestro → All** and use the refresh button. |
+| A fixture is listed but absent from the drawing | Look for it under **To place** and drag it onto the floor plan. |
+| “The Maestro Stage could not be loaded” | Lightstage shows the last Stage it saved in this browser, if available. It checks again automatically while the tab is visible. |
 | Preview is greyed out | Load the show on Maestro first. |
 | Nothing in Art-Net in | Is the computer added as an Art-Net node, is UDP 6454 free, and is the right sender/universe chosen? |
-| A fixture shows "Disabled on Maestro" | It is disabled, unpatched, or on another output on Maestro. |
+| A fixture shows “Disabled on Maestro” | Check in Maestro’s Patcher whether the fixture has an enabled output and is enabled. For live Art-Net, also check that the viewer is on the fixture’s universe. |
