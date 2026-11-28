@@ -1,6 +1,6 @@
 import { boothGear, standGeometry, TOTEM_PLATE, world } from "./layout.js";
-import { basePitch, mountAxes, optics, photometry } from "./fixture.js";
-import { modelOf, sharkBeam, sharkZoom } from "./models.js";
+import { basePitch, lightOf, mountAxes, optics, photometry } from "./fixture.js";
+import { modelOf, outputOf, sharkBeam, sharkZoom } from "./models.js";
 
 const rad = Math.PI / 180,
   near = 0.1;
@@ -65,7 +65,8 @@ export function headPoint(rig, f) {
   const inside = (x) =>
     ["totem", "bar"].includes(x.type) && Math.abs(w.x - x.x) <= x.width / 2 && Math.abs(w.y - x.y) <= x.depth / 2 && w.z <= x.z + 0.05;
   const s = o.orientation === "side" && (rig.structures.find((x) => x.id === f.position.mount) || rig.structures.find(inside));
-  if (s) {
+  if (s && s.type === "bar") out += 0.025; // bolted to the T-bar tube
+  else if (s) {
     // From a point inside the truss, first step out to its face along the heading.
     const exit = (from, half, dir) => (Math.abs(dir) < 1e-9 ? Infinity : (Math.sign(dir) * half - from) / dir);
     const fx = w.x - s.x, fy = w.y - s.y;
@@ -168,6 +169,49 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
       blur,
       depth: verts.reduce((s, p) => s + p[2], 0) / verts.length,
     });
+  }
+  // A pool of light on the floor: hot where the beam axis lands, fading to its edge. The
+  // footprint is an ellipse on screen, so the falloff follows its long and short axes.
+  function pool(patch, d, alpha, blur, tint) {
+    const verts = clip(patch.map(camera), (v) => v[2] - near).map(screen);
+    if (verts.length < 3) return;
+    let centre = null;
+    if (d[2] < -1e-6) {
+      const lens = pool.lens, t = -lens[2] / d[2];
+      const c = camera(plus(lens, d, t));
+      if (c[2] > near) centre = screen(c);
+    }
+    const mean = verts.reduce((m, v) => [m[0] + v[0] / verts.length, m[1] + v[1] / verts.length], [0, 0]);
+    centre ||= mean;
+    let sxx = 0, syy = 0, sxy = 0;
+    for (const [x, y] of verts) {
+      sxx += (x - mean[0]) ** 2;
+      syy += (y - mean[1]) ** 2;
+      sxy += (x - mean[0]) * (y - mean[1]);
+    }
+    const angle = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    const ax = [Math.cos(angle), Math.sin(angle)], ay = [-ax[1], ax[0]];
+    let rx = 1, ry = 1;
+    for (const [x, y] of verts) {
+      const dx = x - centre[0], dy = y - centre[1];
+      rx = Math.max(rx, Math.abs(dx * ax[0] + dy * ax[1]));
+      ry = Math.max(ry, Math.abs(dx * ay[0] + dy * ay[1]));
+    }
+    queue.push({
+      verts,
+      radial: { centre, angle, rx, ry, stops: [[0, tint(alpha * 1.35)], [0.3, tint(alpha * 0.95)], [0.7, tint(alpha * 0.4)], [1, tint(0)]] },
+      layer: 0,
+      blur,
+      add: true,
+      depth: 0,
+    });
+  }
+  // The glow of a lit lens, scaled with distance.
+  function glowAt(point, rgb, level, size) {
+    const c = camera(point);
+    if (c[2] <= near) return;
+    const [x, y] = screen(c);
+    queue.push({ glow: { x, y, r: Math.min(60, Math.max(4, (415 * size) / c[2])), rgb, level }, layer: 1, depth: c[2] - 0.05 });
   }
   function line(a, b, color, width = 1, layer = 1) {
     let p = camera(a),
@@ -453,8 +497,9 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
     const { p, d, hit, spread } = ray,
       beam = ["par", "moving", "flood"].includes(f.kind);
     const active = state.level > 0 && state.rgb.some((n) => n > 0);
-    const tint = (a) =>
-      "rgba(" + state.rgb.join(",") + "," + Math.min(1, a * state.level) + ")";
+    const light = lightOf(state);
+    light.power *= outputOf(f);
+    const tint = (a) => "rgba(" + light.hue.join(",") + "," + Math.min(1, a * light.power) + ")";
     if (i === selected && beam)
       result = !active
         ? "No visible light output"
@@ -467,12 +512,14 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
           : "Beam centre above or parallel to the floor";
     const fx = lensEffect(f, state);
     if (active && beam) {
+      pool.lens = p;
       const cone = (d, spread, strength) => {
       const u = unit(cross(d, Math.abs(d[2]) > 0.95 ? [1, 0, 0] : [0, 0, 1]));
       const v = cross(d, u);
       const slope = Math.tan((spread * rad) / 2);
       const length = Math.min(25, extent * 1.25);
-      const scatter = Math.min(1, 15 / spread);
+      // Light in haze: a narrow beam packs its output into a thin, bright shaft.
+      const scatter = Math.min(4, (15 / spread) ** 0.85) * 1.8;
       const depth = camera(plus(p, d, Math.min(length, 3)))[2];
 
       // The floor cuts each cone at a different angle. Overlapping, feathered
@@ -508,9 +555,11 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
           if (first[2] >= near && last[2] >= near) {
             const [x, y] = screen(first), [tx, ty] = screen(last);
             if (Math.hypot(x - tx, y - ty) > 1) {
+              // Brightest at the lens, fading along the throw.
               fill = ctx.createLinearGradient(x, y, tx, ty);
-              fill.addColorStop(0, tint(glow * 1.4));
-              fill.addColorStop(0.55, tint(glow));
+              fill.addColorStop(0, tint(glow * 2.2));
+              fill.addColorStop(0.12, tint(glow * 1.5));
+              fill.addColorStop(0.55, tint(glow * 0.8));
               fill.addColorStop(1, tint(0));
             }
           }
@@ -520,7 +569,9 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
         for (const axis of [0, 1])
           for (const sign of [-1, 1])
             patch = clip(patch, (q) => extent - sign * q[axis]);
-        if (patch.length >= 3) poly(patch, tint(ground * strength), null, 0, blur);
+        // The same light in a narrower beam makes a smaller, brighter pool.
+        const focus = Math.max(0.6, Math.min(2.4, (22 / spread) ** 0.6));
+        if (patch.length >= 3) pool(patch, d, ground * strength * focus, blur, tint);
       }
           };
       if (fx.split) {
@@ -537,7 +588,8 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
     // A free-standing laser sits on its own tripod stand.
     if (showScenery && f.kind === "laser" && !f.position.mount && p[2] >= 0.6)
       tripod({ x: p[0], y: p[1], z: p[2] - 0.07, width: 0.3, depth: 0.3 });
-    housing(f, p, d, active ? (x) => "rgba(" + state.rgb.join(",") + "," + Math.min(1, x * (0.35 + 0.65 * state.level)) + ")" : null, fx.spin);
+    housing(f, p, d, active ? (x) => "rgba(" + light.hue.join(",") + "," + Math.min(1, x * (0.35 + 0.65 * light.power)) + ")" : null, fx.spin);
+    if (active && beam) glowAt(plus(p, d, 0.06), light.hue, light.power, f.kind === "flood" ? 0.22 : 0.16);
     const c = camera(p);
     if (c[2] > near) {
       const [x, y] = screen(c);
@@ -546,11 +598,38 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
   });
   queue.sort((a, b) => a.layer - b.layer || b.depth - a.depth);
   for (const q of queue) {
+    if (q.glow) {
+      const { x, y, r, rgb, level } = q.glow;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      const c = "rgba(" + rgb.map(Math.round).join(",") + ",";
+      g.addColorStop(0, "rgba(255,255,255," + Math.min(0.9, 0.35 + level * 0.55) + ")");
+      g.addColorStop(0.18, c + Math.min(0.85, 0.25 + level * 0.6) + ")");
+      g.addColorStop(1, c + "0)");
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.globalCompositeOperation = "source-over";
+      continue;
+    }
     ctx.beginPath();
     ctx.moveTo(...q.verts[0]);
     for (const p of q.verts.slice(1)) ctx.lineTo(...p);
     if (q.verts.length > 2) ctx.closePath();
-    if (q.fill) {
+    if (q.radial) {
+      // The path is fixed; the gradient is laid out in the ellipse's own frame.
+      const { centre, angle, rx, ry, stops } = q.radial;
+      ctx.save();
+      if (q.blur) ctx.filter = "blur(" + (q.blur * ctx.canvas.width) / 1000 + "px)";
+      ctx.globalCompositeOperation = "lighter";
+      ctx.translate(centre[0], centre[1]);
+      ctx.rotate(angle);
+      ctx.scale(1, ry / rx);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+      for (const [at, colour] of stops) g.addColorStop(at, colour);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.restore();
+    } else if (q.fill) {
       ctx.fillStyle = q.fill;
       if (q.blur) {
         ctx.filter = "blur(" + (q.blur * ctx.canvas.width) / 1000 + "px)";

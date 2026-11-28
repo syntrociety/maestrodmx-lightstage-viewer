@@ -567,8 +567,17 @@ async function chooseCue(i) {
   renderCue();
 }
 
+// While Maestro answers, the cue list says so instead of standing empty.
+function showLoading(text = "Loading the show from Maestro…") {
+  const item = document.createElement("li");
+  item.className = "cueLoading";
+  item.textContent = text;
+  el("cueItems").replaceChildren(item);
+  el("cueCount").textContent = "Cues";
+}
 async function loadShow(id, cueIndex) {
   busy = true;
+  if (!data || data.show?.id !== id) showLoading();
   syncBarSafe();
   try {
     const result = await api("show?id=" + encodeURIComponent(id));
@@ -581,6 +590,7 @@ async function loadShow(id, cueIndex) {
     await chooseCue(cues.length ? start : -1);
   } catch (err) {
     message(err.message, "error");
+    restoreList();
   } finally {
     busy = false;
     syncBarSafe();
@@ -594,6 +604,7 @@ async function openWorkspace() {
   el("cueWorkspace").hidden = false;
   el("showView").setAttribute("aria-pressed", "true");
   emit("cue-mode", true);
+  if (!data) showLoading();
   try {
     const list = await api("shows");
     el("cueShow").replaceChildren(...list.shows.map((s) => new Option(s.name, s.id)));
@@ -606,7 +617,15 @@ async function openWorkspace() {
     await loadShow(id, id === playing ? shared.playback.cue.index : 0);
   } catch (err) {
     message(err.message, "error");
+    restoreList();
   }
+}
+// After a failed load, show the show that is still open, or say that nothing loaded.
+function restoreList() {
+  if (data) {
+    el("cueShow").value = data.show.id;
+    renderList();
+  } else showLoading("The show could not be loaded from Maestro.");
 }
 
 async function closeWorkspace() {

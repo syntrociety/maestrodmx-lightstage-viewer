@@ -56,7 +56,6 @@ export function prepareLayout(rig) {
     )
       throw Error("Check the position of " + f.name);
   }
-  for (const f of rig.fixtures) settleOnStand(rig, f);
   if (rig.groups === undefined) rig.groups = [];
   const groupIds = new Set();
   if (!Array.isArray(rig.groups))
@@ -403,6 +402,13 @@ export function settleOnStand(rig, f) {
   }
   if (s.type !== "bar") return false;
   const half = s.width / 2, r = (n) => Math.round(n * 100) / 100;
+  // Dragged well away from the stand: it comes off and keeps its place on stage.
+  if (Math.abs(p.y) > 0.6 || Math.abs(p.x) > half + 0.4) {
+    const w = world(rig, f);
+    delete p.mount;
+    Object.assign(p, { x: r(w.x), y: r(w.y), z: r(w.z) });
+    return true;
+  }
   p.x = r(Math.max(-half, Math.min(half, p.x)));
   p.y = 0;
   p.z = r(Math.max(-0.4, Math.min(0.3, p.z)));

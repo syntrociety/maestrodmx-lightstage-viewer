@@ -211,7 +211,7 @@ import { settleOnStand } from "./web/layout.js";
   const drifted = { kind: "par", position: { x: -0.86, y: -0.4, z: 0, mount: "left" } };
   assert.ok(settleOnStand(venue, drifted), "a drifted PAR is corrected");
   assert.equal(drifted.position.y, 0, "back on the bar's line");
-  const far = { kind: "par", position: { x: 2, y: 0, z: 0, mount: "left" } };
+  const far = { kind: "par", position: { x: 1.3, y: 0, z: 0, mount: "left" } };
   settleOnStand(venue, far);
   assert.equal(far.position.x, 1.1, "within the bar's length");
   const loose = { kind: "par", position: { x: -5.5, y: 0.2, z: 2.45 } };
@@ -229,3 +229,15 @@ console.log("stand ok");
   assert.ok(Math.abs(v.y - (0.15 + 0.273)) < 1e-9 && v.z === 0.9);
 }
 console.log("side in truss ok");
+{
+  // Review fixes: a side head on a stand sits on the T-bar tube, not out at the stand's footprint edge;
+  // a PAR dragged well away from its stand comes off it at its stage position.
+  const venue = { structures: [{ id: "bar", type: "bar", x: 0, y: 0, z: 2.5, width: 2, depth: 1 }], fixtures: [] };
+  const side = { name: "Shark", kind: "moving", position: { x: 0, y: 0, z: -0.3, mount: "bar", orientation: "side", yaw: 90 } };
+  const h = headPoint(venue, side);
+  assert.ok(Math.abs(h.x - (0.025 + 0.273)) < 1e-9 && Math.abs(h.y) < 1e-9, "side head on a T-bar hugs the tube");
+  const par = { kind: "par", position: { x: 0.3, y: 1.5, z: 0, mount: "bar" } };
+  assert.ok(settleOnStand(venue, par));
+  assert.deepEqual(par.position, { x: 0.3, y: 1.5, z: 2.5 }, "dragged off the stand: unmounted, same place");
+}
+console.log("review fixes ok");

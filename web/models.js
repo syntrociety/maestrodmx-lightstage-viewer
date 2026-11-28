@@ -1,11 +1,11 @@
 // Recognisable drawings per fixture model. These are original schematic drawings of the
 // fixtures' form factors (lens layout, yoke, foot), not manufacturer artwork.
 export const MODELS = {
-  shark: { label: "Showtec Shark Beam FX One", note: "Beam/wash moving head · 3 × 40 W RGBW behind a rotating front lens" },
-  mhl74: { label: "BeamZ MHL-74", note: "Mini wash moving head · 7 × 10 W RGBW" },
-  compar: { label: "Ayra Compar 50", note: "Compact LED PAR · 5 RGBAW + UV modules" },
-  bbp94: { label: "BeamZ BBP94", note: "Battery uplight · 4 × 10 W RGBAW + UV on an adjustable foot" },
-  nano: { label: "lightmaXX Nano Spot ARC", note: "Compact RGBW spot · 6 LEDs" },
+  shark: { output: 1.25, label: "Showtec Shark Beam FX One", note: "Beam/wash moving head · 3 × 40 W RGBW behind a rotating front lens" },
+  mhl74: { output: 0.9, label: "BeamZ MHL-74", note: "Mini wash moving head · 7 × 10 W RGBW" },
+  compar: { output: 0.55, label: "Ayra Compar 50", note: "Compact LED PAR · 5 RGBAW + UV modules" },
+  bbp94: { output: 0.6, label: "BeamZ BBP94", note: "Battery uplight · 4 × 10 W RGBAW + UV on an adjustable foot" },
+  nano: { output: 0.5, label: "lightmaXX Nano Spot ARC", note: "Compact RGBW spot · 6 LEDs" },
   laser: { label: "Laserworld CS-1000RGB MK3", note: "RGB show laser" },
   fog: { label: "ZR25 fog machine", note: "Fog output" },
   decoder: { label: "LED decoder", note: "RGBW strip driver" },
@@ -96,6 +96,13 @@ export function sharkMeaning(name, v) {
   return "";
 }
 
+// Relative light output for the picture: LED power and optics, so a 3 × 40 W beam head
+// outshines a compact PAR. Unknown fixtures fall back on their kind.
+export function outputOf(f) {
+  const m = MODELS[modelOf(f)];
+  if (m?.output) return m.output;
+  return f.kind === "moving" ? 0.9 : f.kind === "flood" ? 0.6 : 0.7;
+}
 export function modelOf(f) {
   if (f.model && (MODELS[f.model] || f.model === "generic")) return f.model;
   const hit = patterns.find(([re]) => re.test(f.name || ""));

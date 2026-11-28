@@ -187,3 +187,15 @@ export function photometry(f, values, now = performance.now()) {
     tilt: axis("Tilt"),
   };
 }
+
+// How a light reads to the eye: its hue at full strength, and its output on a perceptual scale.
+// A PAR at 10% (whether by its Dimmer or by low RGB values with the Dimmer fixed open) is a
+// faint but clearly coloured light, not dark paint.
+export function lightOf(state) {
+  const peak = Math.max(0, ...state.rgb);
+  if (!(peak > 0) || !(state.level > 0)) return { hue: [0, 0, 0], power: 0 };
+  return {
+    hue: state.rgb.map((c) => Math.round((Math.max(0, c) * 255) / peak)),
+    power: Math.sqrt(Math.min(1, (peak / 255) * state.level)),
+  };
+}

@@ -326,10 +326,13 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     const next = members.map((f) =>
       axes.map((k, i) => round(f.position[k] + inputs[i].valueAsNumber)),
     );
+    // Mounted members keep heights relative to their stand or truss; check where they end up.
+    const rig = getRig();
+    const base = (f) => rig.structures.find((s) => s.id === f.position.mount)?.z ?? 0;
     if (
       next.some(
-        ([x, y, z]) =>
-          Math.abs(x) > 100 || Math.abs(y) > 100 || z < 0 || z > 30,
+        ([x, y, z], i) =>
+          Math.abs(x) > 100 || Math.abs(y) > 100 || Math.abs(z) > 30 || z + base(members[i]) < 0 || z + base(members[i]) > 30,
       )
     ) {
       el("saved").textContent =

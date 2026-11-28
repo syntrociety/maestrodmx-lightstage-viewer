@@ -75,8 +75,8 @@ Fixed fixtures such as PARs shine along their **Heading**: 0° faces the audienc
 
 ### Moving heads, stands and truss
 
-- A moving head's position is where it is **mounted**: the underside of its base. Under Edit layout → **Mounting** choose **Upright** (standing on a truss top plate or the floor; the head sits above that point) or **Vertical** (the bracket on the base bolted to the front of a truss; the head sticks out of the truss face and pans around the axis that points to the audience). Heading and downward tilt mean the same for both, and the simulation aims both at the dance floor.
-- Fixtures on a stand hang on its T-bar. A fixture that ends up beside or behind the bar is put back on it automatically, and a PAR released close to a T-bar, at about its height, is hung on it.
+- A moving head's position is where it is **mounted**: the underside of its base. Under Edit layout → **Mounting** choose **Upright** (standing on a truss top plate or the floor; the head sits above that point) or **Vertical** (the bracket on the base bolted to the front of a truss; the head sticks out of the truss face and pans around the axis that points to the audience). Heading and downward tilt mean the same for both, and the simulation aims both at the dance floor. Layouts made before this treated the position as the head itself, so their heads now stand about 25 cm higher; lower them under Edit layout if needed.
+- Fixtures on a stand hang on its T-bar. A fixture that ends up beside or behind the bar is put back on it automatically, and a PAR released close to a T-bar, at about its height, is hung on it. Drag a fixture well away from its stand (more than about half a metre) to take it off.
 - With **Show stands and truss** on, stands are drawn as black tripod lighting stands with a T-bar, truss towers with Ø 50 mm chords, a 45 × 45 cm floor plate and a top plate, and a free-standing laser on its own tripod. Set a truss tower's real width under Edit layout (new towers start at 29 cm).
 - The DJ booth shows two media players and a mixer (the footprint of two Denon DJ SC6000s and an Allen & Heath Xone:96) and two monitor speakers on desk stands, turned towards the DJ.
 
@@ -113,6 +113,10 @@ Open the signal menu in the top bar.
 - **Simulation** plays a cue without Art-Net: the one Maestro plays, any cue you choose, or the cue you are editing. Patterns, palettes and sliders come from Maestro; the movement is approximated with a steady 124 BPM pulse. Moving heads always aim at the dance floor in front of the booth, within Mover Range and at Mover Speed.
 - The simulation keeps what Maestro holds fixed on the Stage (for example a fixed Dimmer or Shutter, a lens or prism channel at 0) and keeps moving heads inside the share of pan and tilt Maestro may use. FX snapshots from FX Palettes are not simulated.
 - **Art-Net in** shows the DMX values Maestro really sends. Add this computer as an Art-Net node on a copy of your Stage, patch the fixtures to that output at the same addresses, then choose the sender and universe. See the [MaestroDMX Art-Net guide](https://maestrodmx.freshdesk.com/support/solutions/articles/153000252041-art-net-and-maestrodmx).
+
+### How light is drawn
+
+Each light is drawn by its colour and its output separately, on a perceptual scale, so a PAR at 10% reads as a faint coloured light rather than a dark one. Fixture models differ in strength (a Shark Beam outshines a compact PAR), a narrow beam makes a smaller, brighter pool and a brighter shaft in haze, and overlapping pools add up. Lit lenses glow. **Preview haze** sets how much of the beams you see in the air.
 
 ### Showtec Shark Beam FX One
 

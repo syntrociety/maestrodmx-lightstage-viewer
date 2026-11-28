@@ -26,9 +26,9 @@ SHARK = attrs(("Pan", "PAN"), ("Pan fine", "PAN_FINE"), ("Tilt", "TILT"), ("Tilt
               ("Red", "RED"), ("Green", "GREEN"), ("Blue", "BLUE"), ("White", "WARM_WHITE"),
               ("Color Temperature", "STATIC"), ("Color Macros", "STATIC"), ("Zoom", "ZOOM"), ("Beam", "STATIC"),
               ("Built-in programs", "STATIC"))
-# As an FX snapshot would: a medium zoom and the rotating prism lens.
+# As an FX snapshot would: a medium zoom (17°) and the three lenses opened a little (18°).
 SHARK[13]["staticValue"] = {"value": 60}
-SHARK[14]["staticValue"] = {"value": 90}
+SHARK[14]["staticValue"] = {"value": 20}
 COMPAR = attrs(("Master Dimmer", "MASTER_DIMMER"), ("Strobe", "SHUTTER"), ("Red", "RED"), ("Green", "GREEN"),
                ("Blue", "BLUE"), ("White", "WARM_WHITE"), ("Amber", "AMBER"), ("UV", "UV"), ("Modes", "STATIC"))
 UPLIGHT = attrs(("Master Dimmer", "MASTER_DIMMER"), ("Red", "RED"), ("Green", "GREEN"), ("Blue", "BLUE"),

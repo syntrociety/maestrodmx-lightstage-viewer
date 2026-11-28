@@ -252,6 +252,8 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
 }
 .channel span:first-child { font: 10px var(--mono); color: var(--muted); }
 .channel span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.channelMeaning { display: block; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; font: 10.5px var(--mono); color: var(--soft); }
+#editor .hint { margin: 0 0 12px; }
 .channel span:last-child { font: 600 11px var(--mono); color: var(--accent); text-align: right; }
 .measurements { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
 .addObject { display: flex; align-items: flex-end; gap: 8px; }
@@ -784,3 +786,7 @@ select[aria-expanded="true"] { border-color: var(--accent); }
 .cameraTools select { line-height: 32px; }
 .controlRow > select, .cueTiming select { line-height: 42px; }
 .hudRight select, .zoneCard select, .field select { line-height: 38px; }
+
+.cueLoading { padding: 10px 12px; font-size: 13px; color: var(--muted); animation: pulseText 1.4s ease-in-out infinite; }
+@keyframes pulseText { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .cueLoading { animation: none; } }

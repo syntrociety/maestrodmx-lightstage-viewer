@@ -1,5 +1,5 @@
 import { viewpoint, draw3D, moveCamera, beamRay, lensEffect, headPoint } from "./scene3d.js";
-import { validateModes, currentMode, photometry, optics } from "./fixture.js";
+import { validateModes, currentMode, photometry, optics, lightOf } from "./fixture.js";
 import { modeControls } from "./modes.js";
 import "./ui.js";
 import "./showlink.js";
@@ -7,7 +7,7 @@ import "./maestro.js";
 import "./cues.js";
 import { mergeStage, fromMaestro } from "./stagelink.js";
 import { cueLook, lookToSlots, stageArea, moverTarget, aimAt, withinLimits } from "./simulate.js";
-import { modelOf, draw2D, artSVG, MODELS, sharkMeaning } from "./models.js";
+import { modelOf, draw2D, artSVG, MODELS, sharkMeaning, outputOf } from "./models.js";
 import { shared, emit, paintRange } from "./state.js";
 import {
   prepareLayout,
@@ -300,8 +300,10 @@ function install(data, restore = false) {
         "The saved layout could not be loaded.";
     }
   }
+  // Settle stands after the draft key is set, so a corrected layout keeps finding its draft.
+  const settled = rig.fixtures.map((f) => settleOnStand(rig, f)).some(Boolean);
   refreshRig();
-  if (!restore) saveLayout();
+  if (!restore || settled) saveLayout();
 }
 function refreshRig() {
   editor.reset();
@@ -599,9 +601,11 @@ function project(f) {
 function drawFixture(f, i) {
   const [x, y] = project(f),
     v = values(f, i);
-  const state = photometry(f, v),
-    { level, rgb } = state;
-  const brightness = (level * Math.max(...rgb)) / 255;
+  const state = photometry(f, v);
+  // Hue at full strength and perceived output, so dim colours read as faint light (see lightOf).
+  const light = lightOf(state);
+  const rgb = light.hue, level = Math.min(1, light.power * outputOf(f));
+  const brightness = level;
   const dye = (a) => "rgba(" + rgb.join(",") + "," + a + ")";
   const moving = f.kind === "moving",
     flood = f.kind === "flood",
@@ -614,10 +618,13 @@ function drawFixture(f, i) {
   const [endX, endY] = cam.point(...target);
   const dx = endX - x,
     dy = endY - y;
+  // The pool's size follows the beam angle and throw: a 4° beam makes a small spot, a wash a wide pool.
+  const throwLength = ray.hit ? Math.hypot(...ray.hit.map((n, k) => n - ray.p[k])) : 4;
   const radius = Math.max(
     3,
-    Math.min(72, cam.scale * (flood ? 1.2 : moving ? 0.38 : 0.48)),
+    Math.min(90, cam.scale * Math.max(0.12, throwLength * Math.tan(((ray.spread || 20) * Math.PI) / 360))),
   );
+  const focus = Math.max(0.6, Math.min(2.6, (18 / (ray.spread || 20)) ** 0.7));
   // A Shark Beam with its three lenses opened fans out into three beams; they bounce or turn around the axis.
   const fx = lensEffect(f, state);
   const fan = radius * (0.25 + 1.5 * Math.min(1, fx.split));
@@ -634,9 +641,10 @@ function drawFixture(f, i) {
       ctx.globalCompositeOperation = "screen";
       if (strength > 0) {
         ctx.filter = "blur(" + (4 * feather * canvas.width) / 1000 + "px)";
-        for (const [width, opacity] of [[1, 0.07], [0.7, 0.13], [0.42, 0.1]]) {
+        for (const [width, opacity] of [[1, 0.09], [0.7, 0.16], [0.35, 0.16]]) {
           const grad = ctx.createLinearGradient(x, y, ex, ey);
-          grad.addColorStop(0, dye(level * opacity * strength * k));
+          grad.addColorStop(0, dye(Math.min(1, level * opacity * strength * k * focus * 1.6)));
+          grad.addColorStop(0.6, dye(Math.min(1, level * opacity * strength * k * focus * 0.7)));
           grad.addColorStop(1, dye(0));
           ctx.fillStyle = grad;
           ctx.beginPath();
@@ -648,16 +656,32 @@ function drawFixture(f, i) {
         }
         ctx.filter = "none";
       }
+      // The pool on the floor: hot in the middle, soft at the edge; overlapping pools add up.
+      ctx.globalCompositeOperation = "lighter";
       ctx.translate(ex, ey);
-      ctx.scale(1, 0.35);
+      ctx.scale(1, overhead ? 1 : 0.35);
       const spot = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
-      spot.addColorStop(0, dye(level * 0.48 * k));
-      spot.addColorStop(0.9 - 0.4 * feather, dye(level * (0.44 - 0.27 * feather) * k));
+      const hot = Math.min(0.9, level * 0.42 * k * focus);
+      spot.addColorStop(0, dye(hot));
+      spot.addColorStop(0.45, dye(hot * (0.75 - 0.2 * feather)));
+      spot.addColorStop(0.9 - 0.3 * feather, dye(hot * 0.25));
       spot.addColorStop(1, dye(0));
       ctx.fillStyle = spot;
       if (ray.hit) ctx.fillRect(-r, -r, r * 2, r * 2);
       ctx.restore();
     }
+  }
+  // A lit lens glows.
+  if (!monitor && brightness > 0) {
+    const g = Math.max(8, Math.min(26, cam.scale * 0.22));
+    const halo = ctx.createRadialGradient(x, y, 0, x, y, g);
+    halo.addColorStop(0, dye(Math.min(0.7, 0.2 + level * 0.5)));
+    halo.addColorStop(1, dye(0));
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = halo;
+    ctx.fillRect(x - g, y - g, g * 2, g * 2);
+    ctx.restore();
   }
   ctx.save();
   ctx.translate(x, y);
@@ -776,11 +800,20 @@ function updatePanel() {
     row.style.setProperty("--dmx-progress", ((v[i] || 0) * 100) / 255 + "%");
     const label = f.labels?.[i] || name;
     const meaning = shark ? sharkMeaning(label, v[i]) || sharkMeaning(name, v[i]) : "";
-    for (const value of [f.address + i, meaning ? label + " · " + meaning : label, v[i] ?? "—"]) {
+    const cells = [f.address + i, label, v[i] ?? "—"].map((value) => {
       const s = document.createElement("span");
       s.textContent = value;
-      row.append(s);
+      return s;
+    });
+    // What the value does (Shark), on a second line under the channel name.
+    if (meaning) {
+      const what = document.createElement("small");
+      what.className = "channelMeaning";
+      what.textContent = meaning;
+      cells[1].append(what);
     }
+    cells[1].title = meaning ? label + " · " + meaning : label;
+    row.append(...cells);
     return row;
   });
   panel.replaceChildren(...rows);
@@ -945,7 +978,9 @@ canvas.onpointerdown = (e) => {
       ? rig.fixtures.filter((g) => g.group === f.group && g.position.placed !== false)
       : [f];
     drag = {
-      id: e.pointerId, cam, pt, moved: false, turn: true, at: { x: hit.x, y: hit.y },
+      id: e.pointerId, cam, pt, moved: false, turn: true,
+      // Measure from the mounting point: a side-mounted head's drawn position moves as it turns.
+      at: (([x, y]) => ({ x, y }))(cam.point(world(rig, f).x, world(rig, f).y, world(rig, f).z)),
       start: f.position.yaw || 0,
       // Members on the other side of the dance floor turn mirrored, so a symmetric rig stays symmetric.
       members: members.map((g) => [g, g.position.yaw || 0, inwardSign(rig, g) * inwardSign(rig, f)]),
@@ -967,7 +1002,7 @@ canvas.onpointermove = (e) => {
     );
     return;
   }
-  if (drag?.id !== e.pointerId) return;
+  if (drag?.id !== e.pointerId || drag.fromList) return;
   const pt = pointer(e);
   if (Math.hypot(pt.x - drag.pt.x, pt.y - drag.pt.y) < 3 && !drag.moved) return;
   if (drag.turn) {
@@ -1022,7 +1057,7 @@ function dragFromList(i, e, source) {
       document.body.append(ghost);
       source.classList.add("dragging");
       document.body.classList.add("placingFixture");
-      drag = { id: e.pointerId, cam, moved: true, guides: [], fromList: true };
+      drag = { id: e.pointerId, cam: cam || camera(rig, true), moved: true, guides: [], fromList: true };
       select(i);
     }
     ghost.style.transform = "translate(" + (ev.clientX + 14) + "px," + (ev.clientY + 10) + "px)";
@@ -1040,7 +1075,8 @@ function dragFromList(i, e, source) {
     const clamp = (v) => Math.max(-100, Math.min(100, Math.round(v * 100) / 100));
     let x = (pt.x - ox) / drag.cam.scale;
     let y = (pt.y - oy) / drag.cam.scale;
-    let z = before.placed === false ? kindHeight : before.z;
+    // A removed fixture returns to its own spot; a new one to the usual height, relative to its mount.
+    let z = before.placed === false && !before.restore ? kindHeight - (mount?.z || 0) : before.z;
     drag.guides = [];
     if (!ev.altKey) {
       const snap = snapFixture(rig, f, x, y);
@@ -1219,7 +1255,8 @@ await adoptMaestroStage();
   if (want.get("panel") === "layout") el("edit").click();
   const look = want.get("look");
   // The cue list for the look arrives with the first playback poll; wait for it (up to 10 s).
-  if (look || want.get("panel") === "show") {
+  if (want.get("panel") === "show") el("showView").click();
+  if (look) {
     let tries = 0;
     const apply = () => {
       const ready = !look || [...el("look").options].some((o) => o.value === look);
@@ -1228,7 +1265,6 @@ await adoptMaestroStage();
         el("look").value = look;
         el("look").dataset.chosen = "1";
       }
-      if (want.get("panel") === "show") el("showView").click();
     };
     setTimeout(apply, 500);
   }
