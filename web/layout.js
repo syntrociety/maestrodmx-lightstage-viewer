@@ -1,0 +1,218 @@
+// World coordinates in metres. Mounted fixture offsets are relative to the support top.
+export const types = {
+  booth: "DJ-booth",
+  bar: "Statief met balk",
+  totem: "Trusstotem",
+  floor: "Dansvloer",
+};
+const bounded = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
+
+export function prepareLayout(rig) {
+  if (rig.structures === undefined) rig.structures = [];
+  if (!Array.isArray(rig.structures) || rig.structures.length > 100)
+    throw Error("Ongeldige lijst podiumobjecten.");
+  const ids = new Set();
+  for (const s of rig.structures) {
+    if (
+      !s ||
+      !Object.hasOwn(types, s.type) ||
+      typeof s.id !== "string" ||
+      !s.id ||
+      ids.has(s.id) ||
+      typeof s.name !== "string" ||
+      !bounded(s.x, -100, 100) ||
+      !bounded(s.y, -100, 100) ||
+      !bounded(s.z, 0, 30) ||
+      !bounded(s.width, 0.1, 100) ||
+      !bounded(s.depth, 0.1, 100)
+    )
+      throw Error(
+        "Ongeldige positie, afmetingen of identificatie van een podiumobject.",
+      );
+    ids.add(s.id);
+  }
+  for (const f of rig.fixtures) {
+    if (f.position === undefined) {
+      if (![f.x, f.y].every((n) => bounded(n, 0, 1)))
+        throw Error("Positie ontbreekt bij " + f.name);
+      f.position = {
+        x: Math.round((f.x - 0.5) * 1600) / 100,
+        y: Math.round(f.y * 800) / 100,
+        z: 1,
+      };
+    }
+    const p = f.position;
+    if (
+      !p ||
+      !bounded(p.x, -100, 100) ||
+      !bounded(p.y, -100, 100) ||
+      !bounded(p.z, p.mount ? -30 : 0, 30) ||
+      (p.mount &&
+        !rig.structures.some((s) => s.id === p.mount && s.type !== "floor")) ||
+      (p.yaw !== undefined && !bounded(p.yaw, -180, 180)) ||
+      (p.placed !== undefined && typeof p.placed !== "boolean") ||
+      world(rig, f).z < 0
+    )
+      throw Error("Controleer de plaatsing van " + f.name);
+  }
+  return rig;
+}
+export function world(rig, f) {
+  const p = f.position;
+  const s = p.mount && rig.structures.find((s) => s.id === p.mount);
+  return s ? { x: s.x + p.x, y: s.y + p.y, z: s.z + p.z } : p;
+}
+export function camera(rig, top) {
+  let xmin = -4,
+    xmax = 4,
+    ymin = -2,
+    ymax = 5,
+    zmax = 1;
+  function include(x, y, z) {
+    xmin = Math.min(xmin, x);
+    xmax = Math.max(xmax, x);
+    ymin = Math.min(ymin, y);
+    ymax = Math.max(ymax, y);
+    zmax = Math.max(zmax, z);
+  }
+  for (const s of rig.structures) {
+    include(s.x - s.width / 2, s.y - s.depth / 2, s.z);
+    include(s.x + s.width / 2, s.y + s.depth / 2, s.z);
+  }
+  for (const f of rig.fixtures)
+    if (f.position.placed !== false) {
+      const p = world(rig, f);
+      include(p.x, p.y, p.z);
+    }
+  const depth = top ? 1 : 0.59,
+    elevation = top ? 0 : 0.82;
+  const scale = Math.min(
+    850 / (xmax - xmin + 1),
+    412 / ((ymax - ymin + 1) * depth + zmax * elevation),
+  );
+  const ox = 500 - (scale * (xmax + xmin)) / 2;
+  const oy = 276 - (scale * ((ymin + ymax) * depth - zmax * elevation)) / 2;
+  return {
+    scale,
+    depth,
+    xmin,
+    xmax,
+    ymin,
+    ymax,
+    point: (x, y, z = 0) => [
+      ox + x * scale,
+      oy + (depth * y - elevation * z) * scale,
+    ],
+  };
+}
+function path(ctx, points, fill, stroke, close = true) {
+  ctx.beginPath();
+  ctx.moveTo(...points[0]);
+  for (const pt of points.slice(1)) ctx.lineTo(...pt);
+  if (close) ctx.closePath();
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+  }
+}
+export function drawGrid(ctx, cam) {
+  const { xmin, xmax, ymin, ymax, point } = cam,
+    step = cam.scale < 12 ? 5 : 1;
+  ctx.lineWidth = 0.65;
+  const left = Math.floor(xmin / step) * step - 2 * step,
+    right = Math.ceil(xmax / step) * step + 2 * step;
+  const back = Math.floor(ymin / step) * step - 2 * step,
+    front = Math.ceil(ymax / step) * step + 2 * step;
+  for (let x = left; x <= right; x += step)
+    path(ctx, [point(x, back), point(x, front)], null, "#303c40", false);
+  for (let y = back; y <= front; y += step)
+    path(ctx, [point(left, y), point(right, y)], null, "#303c40", false);
+}
+export function drawStructure(ctx, cam, s, active, top) {
+  const at = (dx, dy, z = 0) => cam.point(s.x + dx, s.y + dy, z);
+  const w = s.width / 2,
+    d = s.depth / 2;
+  const rect = (z) => [at(-w, -d, z), at(w, -d, z), at(w, d, z), at(-w, d, z)];
+  const line = (a, b) =>
+    path(ctx, [a, b], null, active ? "#dcf4a9" : "#899b98", false);
+  const ink = active ? "#c8ef87" : "#647a78";
+  ctx.lineWidth = 1.6;
+  if (s.type === "floor") {
+    path(ctx, rect(0), "rgba(106,147,143,.09)", ink);
+  } else if (s.type === "booth") {
+    path(
+      ctx,
+      [at(-w, d), at(w, d), at(w, d, s.z), at(-w, d, s.z)],
+      "#354348",
+      ink,
+    );
+    path(ctx, rect(s.z), "#415254", ink);
+    for (const side of [-1, 1]) {
+      const [x, y] = at(side * w * 0.53, 0, s.z);
+      ctx.beginPath();
+      ctx.ellipse(
+        x,
+        y,
+        cam.scale * w * 0.17,
+        cam.scale * d * 0.34,
+        0,
+        0,
+        2 * Math.PI,
+      );
+      ctx.fillStyle = "#1a2629";
+      ctx.fill();
+      ctx.strokeStyle = "#8c9d99";
+      ctx.stroke();
+    }
+  } else if (s.type === "bar") {
+    for (const [dx, dy] of [
+      [0, -d],
+      [-Math.min(w, 0.45), d],
+      [Math.min(w, 0.45), d],
+    ])
+      line(at(dx, dy), at(0, 0, 0.35 * s.z));
+    line(at(0, 0), at(0, 0, s.z));
+    ctx.lineWidth = 4;
+    line(at(-w, 0, s.z), at(w, 0, s.z));
+  } else {
+    path(ctx, rect(s.z), "#435052", ink);
+    for (const side of [-1, 1]) line(at(side * w, d), at(side * w, d, s.z));
+    const sections = Math.max(1, Math.min(14, Math.ceil(s.z / 0.45)));
+    for (let j = 0; j < sections; j++)
+      line(
+        at(j % 2 ? w : -w, d, (s.z * j) / sections),
+        at(j % 2 ? -w : w, d, (s.z * (j + 1)) / sections),
+      );
+  }
+  const [x, base] = at(0, d);
+  const y =
+    s.type === "bar"
+      ? at(0, 0, s.z)[1] - 18
+      : s.type === "floor"
+        ? base - 9
+        : base + 19;
+  ctx.font = "13px system-ui";
+  ctx.textAlign = "center";
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#172023";
+  const label = ["bar", "totem"].includes(s.type)
+    ? s.name + " · " + s.z.toLocaleString("nl-NL") + " m"
+    : s.name;
+  ctx.strokeText(label, x, y);
+  ctx.fillStyle = active ? "#ddf6ac" : "#c1d0cc";
+  ctx.fillText(label, x, y);
+  ctx.textAlign = "start";
+  const center = at(0, 0, s.type === "floor" ? 0 : s.z);
+  return {
+    x: center[0],
+    y: center[1],
+    rx: Math.max(14, w * cam.scale),
+    ry: Math.max(10, d * cam.scale * cam.depth),
+    labelX: x,
+    labelY: y - 4,
+  };
+}

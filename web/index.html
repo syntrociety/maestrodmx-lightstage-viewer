@@ -25,13 +25,20 @@
             ><button id="live" aria-pressed="false">Live Art-Net</button>
           </div>
         </div>
+        <div class="layoutTools">
+          <div class="switch" aria-label="Weergave">
+            <button id="front" aria-pressed="true">Podium</button
+            ><button id="top" aria-pressed="false">Plattegrond</button>
+          </div>
+          <button id="edit" aria-pressed="false">Opstelling bewerken</button>
+        </div>
         <div class="scene">
           <canvas
             id="stage"
             aria-label="Podium met moving heads, PARs en floodlights"
           ></canvas>
           <div class="signal" id="status" role="status">Demo</div>
-          <div class="orientation">Aanzicht vanuit het publiek</div>
+          <div class="orientation" id="orientation">Podiumaanzicht</div>
         </div>
         <div class="controls">
           <label id="lookLabel"
@@ -65,20 +72,113 @@
         <p id="notice" role="alert"></p>
       </section>
       <aside>
-        <small>Inspector</small>
-        <h2>Armaturen</h2>
-        <label
-          >Armatuur
-          <select id="fixture"></select
-        ></label>
-        <div id="detail"></div>
-        <h3>DMX-kanalen</h3>
-        <div id="channels"></div>
-        <p class="hint">
-          Schematische kleuren en bundels. De richting hangt ook af van montage
-          en kalibratie. Shutter, strobe, gobo en zoom worden als kanaalwaarden
-          getoond.
-        </p>
+        <section id="editor" hidden>
+          <h2>Opstelling</h2>
+          <label>Onderdeel<select id="target"></select></label>
+          <p class="hint">
+            Sleep in de plattegrond of vul meters in. Positieve Y loopt richting
+            publiek.
+          </p>
+          <label>Naam<input id="objectName" maxlength="80" /></label>
+          <label id="mountField"
+            >Bevestigd aan<select id="mount"></select
+          ></label>
+          <label id="placedField"
+            ><input type="checkbox" id="placed" /> In podiumbeeld</label
+          >
+          <div class="measurements">
+            <label
+              ><span id="xLabel">X (m)</span
+              ><input
+                id="px"
+                type="number"
+                step="0.01"
+                min="-100"
+                max="100"
+                required
+            /></label>
+            <label
+              ><span id="yLabel">Y (m)</span
+              ><input
+                id="py"
+                type="number"
+                step="0.01"
+                min="-100"
+                max="100"
+                required
+            /></label>
+            <label
+              ><span id="zLabel">Hoogte (m)</span
+              ><input id="pz" type="number" step="0.01" max="30" required
+            /></label>
+            <label id="aimField"
+              >Richting (°)<input
+                id="aim"
+                type="number"
+                min="-180"
+                max="180"
+                step="1"
+                required /></label
+            ><label id="widthField"
+              >Breedte (m)<input
+                id="sw"
+                type="number"
+                min="0.1"
+                max="100"
+                step="0.01"
+                required
+            /></label>
+            <label id="depthField"
+              >Diepte (m)<input
+                id="sd"
+                type="number"
+                min="0.1"
+                max="100"
+                step="0.01"
+                required
+            /></label>
+          </div>
+          <p id="location" class="hint"></p>
+          <div class="addObject">
+            <label
+              >Object toevoegen<select id="newType">
+                <option value="bar">Statief met balk</option>
+                <option value="totem">Trusstotem</option>
+                <option value="booth">DJ-booth</option>
+                <option value="floor">Dansvloer</option>
+              </select></label
+            ><button id="add" aria-label="Gekozen object toevoegen">+</button>
+          </div>
+          <label id="addressField"
+            >DMX-startadres<input
+              id="address"
+              type="number"
+              min="1"
+              max="512"
+              step="1"
+              required
+          /></label>
+          <button id="clone">Armatuur dupliceren</button>
+          <button id="remove">Object verwijderen</button>
+          <button id="download">Rig downloaden</button>
+          <p id="saved" class="hint" role="status"></p>
+        </section>
+        <section id="inspector">
+          <small>Inspector</small>
+          <h2>Armaturen</h2>
+          <label
+            >Armatuur
+            <select id="fixture"></select
+          ></label>
+          <div id="detail"></div>
+          <h3>DMX-kanalen</h3>
+          <div id="channels"></div>
+          <p class="hint">
+            Schematische kleuren en bundels. De richting hangt ook af van
+            montage en kalibratie. Shutter, strobe, gobo en zoom worden als
+            kanaalwaarden getoond.
+          </p>
+        </section>
       </aside>
     </main>
     <script type="module" src="/app.js"></script>

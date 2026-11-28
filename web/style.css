@@ -222,3 +222,71 @@ details p {
     flex-wrap: wrap;
   }
 }
+
+.layoutTools,
+.addObject {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+#edit[aria-pressed="true"] {
+  border-color: #c8ef87;
+  color: #d8f9a7;
+}
+#editor label {
+  margin: 0 0 9px;
+}
+#editor input:not([type="checkbox"]) {
+  font: inherit;
+  color: inherit;
+  background: #202728;
+  border: 1px solid #44504e;
+  border-radius: 5px;
+  padding: 7px 9px;
+  width: 100%;
+  min-width: 0;
+}
+.measurements {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 9px;
+}
+#placedField {
+  display: flex;
+  align-items: center;
+}
+.addObject {
+  align-items: flex-end;
+}
+.addObject label {
+  flex: 1;
+}
+.addObject button {
+  margin-bottom: 17px;
+}
+#editor select {
+  margin-bottom: 0;
+}
+#editor button {
+  margin-top: 4px;
+}
+#download {
+  color: #d8f9a7;
+}
+canvas.editing {
+  touch-action: none;
+  cursor: grab;
+}
+canvas.editing:active {
+  cursor: grabbing;
+}
+@media (max-width: 850px) {
+  .layoutTools {
+    flex-wrap: wrap;
+  }
+  .measurements {
+    max-width: 440px;
+  }
+}

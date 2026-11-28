@@ -21,6 +21,14 @@ The browser interface runs at http://127.0.0.1:8317. The receiver listens for Ar
 
 Read the [MaestroDMX Art-Net guide](https://maestrodmx.freshdesk.com/support/solutions/articles/153000252041-art-net-and-maestrodmx) and [Art-Net specification](https://art-net.org.uk/downloads/art-net.pdf) for routing details. EngineX OSC show changes can operate alongside the viewer. The visualizer reads DMX values computed by the lighting controller.
 
+## Arrange your stage
+
+Choose **Opstelling bewerken**. Switch between **Plattegrond** (top view, drag to move) and **Podium** (audience view with elevation). Use the object dropdown for fixtures that overlap or have not yet been placed. Enter X, Y and height in metres. Positive Y points towards the audience. Use the direction control to aim the schematic light footprint (0° towards the audience, 90° to the right).
+
+Add a booth, dance floor, lighting stand with a bar, or truss totem. Attach a fixture to a support and set offsets relative to its top. Moving the support carries all attached fixtures; changing a bar’s width scales their spacing. Detaching a fixture or deleting its support preserves the fixture’s world position. Uncheck **In podiumbeeld** to keep an unplaced fixture in the patch. Duplicate an existing fixture to add another of that model. The copy proposes the first free contiguous DMX block; enter its actual start address to match your controller. A laser fixture is displayed as a housing and channel monitor.
+
+Changes are kept in this browser for the server’s startup rig. Choose **Rig downloaden** to keep a portable JSON copy and **Open rig** to load it later. Existing normalized-coordinate rigs are imported automatically.
+
 ## Define a rig
 
 Copy [the example rig](web/example.json), change its patch, then choose **Open rig** in the browser or supply it on startup:
@@ -29,7 +37,7 @@ Copy [the example rig](web/example.json), change its patch, then choose **Open r
 python3 viewer.py --rig path/to/rig.json --open
 ```
 
-Each fixture specifies a name, kind (`moving`, `par`, `flood` or raw `monitor`), a one-based start address, normalized stage coordinates `x` and `y` (0–1), and an ordered list of DMX channel names. Use one rig per universe. Each channel entry corresponds to one DMX slot, including unused slots. The preview understands `R`, `G`, `B`, `W`, `Amber`, `Dimmer`, `Pan`, `Tilt`, `PanFine` and `TiltFine`. Other names remain visible in the inspector. Fine channels are optional. Fixtures without a dimmer derive intensity from the colour channels.
+Each fixture specifies a name, kind (`moving`, `par`, `flood` `laser` or raw `monitor`), a one-based start address, either a metric `position` object or legacy normalized stage coordinates `x` and `y` (0–1), and an ordered list of DMX channel names. Use one rig per universe. Each channel entry corresponds to one DMX slot, including unused slots. The preview understands `R`, `G`, `B`, `W`, `Amber`, `Dimmer`, `Pan`, `Tilt`, `PanFine` and `TiltFine`. Other names remain visible in the inspector. Fine channels are optional. Fixtures without a dimmer derive intensity from the colour channels.
 
 The illustration approximates colour, output and motion. Geometry, suspension angles and optical response are schematic. Shutter, strobe, gobo, UV and zoom are shown only as raw values. Demo looks are generated locally. A rig file describes addresses and geometry, not a Maestro show export. The HTTP interface binds to loopback and serves only the viewer assets and selected rig.
 

@@ -1,7 +1,15 @@
+import {
+  prepareLayout,
+  world,
+  camera,
+  drawGrid,
+  drawStructure,
+} from "./layout.js";
+import { createEditor } from "./editor.js";
 const el = (id) => document.getElementById(id);
 const canvas = el("stage"),
   ctx = canvas.getContext("2d");
-const supported = ["moving", "par", "flood", "monitor"];
+const supported = ["moving", "par", "flood", "monitor", "laser"];
 let rig,
   mode = "demo",
   selected = 0,
@@ -33,23 +41,63 @@ function validate(data) {
       !Array.isArray(f.channels) ||
       !f.channels.length ||
       f.channels.some((c) => typeof c !== "string") ||
-      f.address + f.channels.length - 1 > 512 ||
-      ![f.x, f.y].every((n) => Number.isFinite(n) && n >= 0 && n <= 1)
+      f.address + f.channels.length - 1 > 512
     )
       throw Error(
         "Controleer het armatuurtype, de positie en het DMX-adres in het rigbestand.",
       );
   }
-  return data;
+  return prepareLayout(data);
 }
-function install(data) {
-  rig = validate(data);
+let overhead = false,
+  editing = false,
+  cam,
+  drag = null,
+  structureHits = [],
+  storageKey = "";
+const editor = createEditor({
+  getRig: () => rig,
+  getSelected: () => selected,
+  selectFixture: select,
+  save: saveLayout,
+});
+function saveLayout() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(rig));
+    el("saved").textContent = "Opgeslagen in deze browser.";
+  } catch {
+    el("saved").textContent =
+      "Browseropslag niet beschikbaar. Download je rig om te bewaren.";
+  }
+}
+function install(data, restore = false) {
+  const next = validate(data);
+  // A changed server patch gets its own draft; importing a file uses its explicit contents.
+  const identity = JSON.stringify(next);
+  let hash = 2166136261;
+  for (let i = 0; i < identity.length; i++)
+    hash = Math.imul(hash ^ identity.charCodeAt(i), 16777619);
+  if (restore || !storageKey)
+    storageKey = "lightstage/layout/" + (hash >>> 0).toString(16);
+  rig = next;
+  if (restore) {
+    try {
+      const cached = localStorage.getItem(storageKey);
+      if (cached) rig = validate(JSON.parse(cached));
+    } catch {
+      el("notice").textContent =
+        "De opgeslagen indeling kon niet worden geladen.";
+    }
+  }
+  editor.reset();
+  el("saved").textContent = "";
   selected = 0;
   el("rigName").textContent = rig.name;
   el("fixture").replaceChildren(
     ...rig.fixtures.map((f, i) => new Option(f.name, String(i))),
   );
   select(0);
+  if (!restore) saveLayout();
 }
 function select(i) {
   selected = i;
@@ -62,6 +110,7 @@ function select(i) {
     (f.address + f.channels.length - 1) +
     (f.note ? " · " + f.note : "");
   lastPanel = -1000;
+  if (editing) editor.select("f:" + i);
 }
 el("fixture").onchange = () => select(Number(el("fixture").value));
 el("file").onchange = async (e) => {
@@ -170,7 +219,8 @@ function values(f, i) {
     : [];
 }
 function project(f) {
-  return [98 + f.x * 804, 79 + f.y * 330];
+  const { x, y, z } = world(rig, f);
+  return cam.point(x, y, z);
 }
 function drawFixture(f, i) {
   const [x, y] = project(f),
@@ -188,12 +238,24 @@ function drawFixture(f, i) {
   const axis = (key) => (get(key, 128) * 256 + get(key + "Fine")) / 65535;
   const moving = f.kind === "moving",
     flood = f.kind === "flood",
-    monitor = f.kind === "monitor";
-  const dx = moving ? (axis("Pan") - 0.5) * 250 : 0,
-    dy = moving ? 42 + axis("Tilt") * 102 : flood ? 63 : 41;
-  const endX = x + dx,
-    endY = y + dy,
-    radius = flood ? 84 : moving ? 22 : 29;
+    monitor = f.kind === "monitor" || f.kind === "laser";
+  const pos = world(rig, f),
+    rotation = ((f.position.yaw || 0) * Math.PI) / 180;
+  const angle = rotation + (moving ? (axis("Pan") - 0.5) * Math.PI * 1.4 : 0);
+  const reach =
+    (moving ? 1 + axis("Tilt") * 2.8 : flood ? 2.2 : 1.2) +
+    Math.min(2, pos.z * 0.32);
+  const [endX, endY] = cam.point(
+    pos.x + Math.sin(angle) * reach,
+    pos.y + Math.cos(angle) * reach,
+    0,
+  );
+  const dx = endX - x,
+    dy = endY - y;
+  const radius = Math.max(
+    3,
+    Math.min(72, cam.scale * (flood ? 1.2 : moving ? 0.38 : 0.48)),
+  );
   if (!monitor && brightness > 0) {
     ctx.save();
     ctx.globalCompositeOperation = "screen";
@@ -270,6 +332,12 @@ function drawFixture(f, i) {
     ctx.lineTo(8, 11);
     ctx.lineTo(12, 8);
     ctx.stroke();
+  } else if (f.kind === "laser") {
+    housing(-13, -7, 26, 14, 3);
+    lens(7, 0, 2.2);
+    ctx.fillStyle = "#a5c9c3";
+    ctx.fillRect(-9, -2, 6, 1);
+    ctx.fillRect(-9, 1, 6, 1);
   } else if (monitor) {
     housing(-12, -5, 24, 10, 2);
   } else {
@@ -286,11 +354,21 @@ function drawFixture(f, i) {
       );
   }
   ctx.restore();
-  if (i === selected) {
+  if (i === selected && (!editing || editor.target() === "f:" + i)) {
     ctx.strokeStyle = "#d8ebb3";
     ctx.setLineDash([3, 3]);
     ctx.strokeRect(x - 18, y - 17, 36, 33);
     ctx.setLineDash([]);
+  }
+  if (f.kind === "laser") {
+    ctx.font = "12px system-ui";
+    ctx.textAlign = "center";
+    ctx.strokeStyle = "#12191c";
+    ctx.lineWidth = 3;
+    ctx.strokeText(f.name, x, y - 13);
+    ctx.fillStyle = "#b9d5ce";
+    ctx.fillText(f.name, x, y - 13);
+    ctx.textAlign = "start";
   }
   hitAreas.push({ x, y, i });
 }
@@ -312,36 +390,34 @@ function paint(ms) {
   bg.addColorStop(1, "#1b2427");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 1000, 560);
-  ctx.strokeStyle = "#344045";
-  ctx.lineWidth = 0.8;
-  for (let x = -280; x < 1280; x += 44) {
-    ctx.beginPath();
-    ctx.moveTo(500 + (x - 500) * 0.52, 80);
-    ctx.lineTo(x, 515);
-    ctx.stroke();
-  }
-  for (let row = 0; row <= 12; row++) {
-    const y = 80 + row * 15 + row * row * 1.75;
-    ctx.beginPath();
-    ctx.moveTo(40, y);
-    ctx.lineTo(960, y);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = "#454e50";
-  ctx.strokeRect(76, 65, 848, 13);
-  for (let x = 76; x < 913; x += 26) {
-    ctx.beginPath();
-    ctx.moveTo(x, 78);
-    ctx.lineTo(x + 13, 65);
-    ctx.lineTo(x + 26, 78);
-    ctx.stroke();
-  }
   hitAreas = [];
+  structureHits = [];
   if (rig) {
-    const sorted = rig.fixtures
-      .map((f, i) => ({ f, i }))
-      .sort((a, b) => a.f.y - b.f.y);
-    for (const { f, i } of sorted) drawFixture(f, i);
+    cam = drag?.cam || camera(rig, overhead);
+    drawGrid(ctx, cam);
+    const items = rig.structures.map((s) => ({
+      s,
+      depth: s.type === "floor" ? -Infinity : s.y,
+    }));
+    rig.fixtures.forEach((f, i) => {
+      if (f.position.placed !== false)
+        items.push({ f, i, depth: world(rig, f).y + 0.001 });
+    });
+    items.sort((a, b) => a.depth - b.depth);
+    for (const { s, f, i } of items) {
+      if (s)
+        structureHits.push({
+          ...drawStructure(
+            ctx,
+            cam,
+            s,
+            editing && editor.target() === "s:" + s.id,
+            overhead,
+          ),
+          s,
+        });
+      else drawFixture(f, i);
+    }
     if (ms - lastPanel > 125) {
       updatePanel();
       lastPanel = ms;
@@ -365,20 +441,79 @@ function updatePanel() {
   });
   panel.replaceChildren(...rows);
 }
-canvas.addEventListener("click", (e) => {
-  const r = canvas.getBoundingClientRect(),
-    x = ((e.clientX - r.left) * 1000) / r.width,
-    y = ((e.clientY - r.top) * 560) / r.height;
-  const hit = hitAreas.toReversed
-    ? hitAreas.toReversed()
-    : [...hitAreas].reverse();
-  const target = hit.find(
-    (h) => Math.abs(h.x - x) < 20 && Math.abs(h.y - y) < 20,
-  );
-  if (target) select(target.i);
-});
+function changeView(top) {
+  overhead = top;
+  el("front").setAttribute("aria-pressed", String(!top));
+  el("top").setAttribute("aria-pressed", String(top));
+  el("orientation").textContent = top
+    ? "Plattegrond · publiek onderaan"
+    : "Podiumaanzicht vanuit het publiek";
+  canvas.classList.toggle("editing", editing && top);
+}
+el("front").onclick = () => changeView(false);
+el("top").onclick = () => changeView(true);
+el("edit").onclick = () => {
+  if (!rig) return;
+  editing = !editing;
+  el("editor").hidden = !editing;
+  el("inspector").hidden = editing;
+  el("edit").setAttribute("aria-pressed", String(editing));
+  el("edit").textContent = editing
+    ? "Bewerken afronden"
+    : "Opstelling bewerken";
+  if (editing) {
+    editor.select(editor.target() || "f:" + selected);
+    changeView(true);
+  } else changeView(false);
+};
+function pointer(e) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: ((e.clientX - r.left) * 1000) / r.width,
+    y: ((e.clientY - r.top) * 560) / r.height,
+  };
+}
+canvas.onpointerdown = (e) => {
+  if (!rig || e.button !== 0 || drag) return;
+  const pt = pointer(e);
+  const hit = [...hitAreas]
+    .reverse()
+    .find((h) => Math.abs(h.x - pt.x) < 13 && Math.abs(h.y - pt.y) < 12);
+  const object = [...structureHits]
+    .reverse()
+    .find(
+      (h) =>
+        (Math.abs(h.labelX - pt.x) < 45 && Math.abs(h.labelY - pt.y) < 9) ||
+        (Math.abs(h.x - pt.x) < h.rx && Math.abs(h.y - pt.y) < h.ry),
+    );
+  if (hit) select(hit.i);
+  else if (editing && object) editor.select("s:" + object.s.id);
+  else return;
+  if (editing && overhead) {
+    const pos = editor.position();
+    drag = { id: e.pointerId, cam, x: pos.x, y: pos.y, pt, moved: false };
+    canvas.setPointerCapture(e.pointerId);
+  }
+};
+canvas.onpointermove = (e) => {
+  if (drag?.id !== e.pointerId) return;
+  const pt = pointer(e);
+  if (Math.hypot(pt.x - drag.pt.x, pt.y - drag.pt.y) < 3 && !drag.moved) return;
+  const clamp = (v) => Math.max(-100, Math.min(100, Math.round(v * 100) / 100));
+  const pos = editor.position();
+  pos.x = clamp(drag.x + (pt.x - drag.pt.x) / drag.cam.scale);
+  pos.y = clamp(drag.y + (pt.y - drag.pt.y) / drag.cam.scale);
+  drag.moved = true;
+  editor.sync();
+};
+canvas.onlostpointercapture = (e) => {
+  if (drag?.id === e.pointerId) {
+    if (drag.moved) saveLayout();
+    drag = null;
+  }
+};
 try {
-  install(await (await fetch("/rig.json")).json());
+  install(await (await fetch("/rig.json")).json(), true);
 } catch (err) {
   el("notice").textContent = "Rig laden mislukt. " + err.message;
 }

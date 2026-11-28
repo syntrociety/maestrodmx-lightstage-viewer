@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 
 WEB = Path(__file__).resolve().parent / "web"
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/layout.js": ("layout.js", "text/javascript"), "/editor.js": ("editor.js", "text/javascript"),
           "/style.css": ("style.css", "text/css"), "/example.json": ("example.json", "application/json")}
 
 
