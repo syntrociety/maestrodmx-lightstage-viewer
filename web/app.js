@@ -15,19 +15,37 @@ const canvas = el("stage"),
   ctx = canvas.getContext("2d");
 const stageScene = el("stageScene");
 const fullScreenButton = el("stageFullscreen");
+const fullScreenControls = el("fullscreenControls");
+
+function toggleFullscreenControls(shown) {
+  stageScene.classList.toggle("showControls", shown);
+  fullScreenControls.textContent = shown ? "Hide controls" : "Show controls";
+  fullScreenControls.setAttribute("aria-expanded", String(shown));
+}
+fullScreenControls.onclick = () =>
+  toggleFullscreenControls(!stageScene.classList.contains("showControls"));
 
 function updateFullscreen() {
   const expanded = stageScene.classList.contains("expanded");
   const active = document.fullscreenElement === stageScene || expanded;
-  document.body.classList.toggle("stageExpanded", expanded);
+  document.body.classList.toggle("stageExpanded", active);
+  stageScene.classList.toggle("fullscreenActive", active);
+  fullScreenControls.hidden = !active;
+  if (!active) toggleFullscreenControls(false);
   fullScreenButton.textContent = active ? "Exit fullscreen" : "Fullscreen";
   fullScreenButton.setAttribute("aria-pressed", String(active));
 }
-fullScreenButton.onclick = async () => {
+async function exitFullscreen() {
   if (document.fullscreenElement === stageScene) {
     await document.exitFullscreen();
-  } else if (stageScene.classList.contains("expanded")) {
-    stageScene.classList.remove("expanded");
+  }
+  stageScene.classList.remove("expanded");
+  updateFullscreen();
+  fullScreenButton.focus({ preventScroll: true });
+}
+fullScreenButton.onclick = async () => {
+  if (stageScene.classList.contains("fullscreenActive")) {
+    await exitFullscreen();
   } else {
     try {
       if (!stageScene.requestFullscreen) throw Error();
@@ -35,19 +53,22 @@ fullScreenButton.onclick = async () => {
     } catch {
       stageScene.classList.add("expanded");
     }
+    updateFullscreen();
   }
-  updateFullscreen();
 };
 document.addEventListener("fullscreenchange", updateFullscreen);
+document.addEventListener("webkitfullscreenchange", updateFullscreen);
 document.addEventListener("keydown", (event) => {
-  if (!stageScene.classList.contains("expanded")) return;
-  if (event.key === "Escape") {
-    stageScene.classList.remove("expanded");
-    updateFullscreen();
-    fullScreenButton.focus();
-  } else if (event.key === "Tab") {
+  if (event.key === "Escape" && stageScene.classList.contains("fullscreenActive")) {
     event.preventDefault();
-    (document.activeElement === canvas ? fullScreenButton : canvas).focus();
+    exitFullscreen().catch(updateFullscreen);
+  } else if (event.key === "Tab" && stageScene.classList.contains("expanded")) {
+    event.preventDefault();
+    const controls = Array.from(stageScene.querySelectorAll("canvas, button, select, input"))
+      .filter((control) => control.getClientRects().length && !control.disabled);
+    const current = controls.indexOf(document.activeElement);
+    const step = event.shiftKey ? -1 : 1;
+    controls[(current + step + controls.length) % controls.length]?.focus();
   }
 });
 
@@ -238,15 +259,9 @@ function select(i) {
   selected = i;
   el("fixture").value = String(i);
   const f = rig.fixtures[i];
+  el("channels").scrollTop = 0;
   el("detail").textContent =
-    "DMX " +
-    f.address +
-    "–" +
-    (f.address + f.channels.length - 1) +
-    (f.group
-      ? " · " + (rig.groups.find((g) => g.id === f.group)?.name || "")
-      : "") +
-    (f.note ? " · " + f.note : "");
+    [rig.groups.find((g) => g.id === f.group)?.name, f.note].filter(Boolean).join(" · ");
   lastPanel = -1000;
   if (editing) editor.select("f:" + i);
   modes.sync();
@@ -294,6 +309,7 @@ el("musicFile").onchange = (event) => {
   musicUrl = URL.createObjectURL(file);
   musicPlayer.src = musicUrl;
   musicPlayer.hidden = false;
+  el("musicFileName").textContent = file.name;
   if (!el("trackQuery").value)
     el("trackQuery").value = file.name.replace(/\.[^\.]+$/, "");
 };
@@ -606,6 +622,7 @@ function updatePanel() {
   const rows = f.channels.map((name, i) => {
     const row = document.createElement("div");
     row.className = "channel";
+    row.setAttribute("role", "listitem");
     row.style.setProperty("--dmx-progress", ((v[i] || 0) * 100) / 255 + "%");
     for (const value of [f.address + i, name, v[i] ?? "—"]) {
       const s = document.createElement("span");

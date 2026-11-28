@@ -1,10 +1,10 @@
 const el = (id) => document.getElementById(id);
-const panel = el("showTools");
 const shows = el("maestroShow");
 const tracks = el("lexiconTrack");
-const status = el("showMessage");
-const activeShow = el("activeShowName");
-let busy = false;
+const lexiconPanel = el("lexiconTools");
+let showBusy = false;
+let lexiconBusy = false;
+let lexiconConnected = false;
 
 async function api(path, data) {
   const options = data === undefined ? {} : {
@@ -20,24 +20,45 @@ async function api(path, data) {
 }
 
 function sync() {
-  shows.disabled = tracks.disabled = busy;
-  el("activateShow").disabled = busy || !shows.value;
-  el("assignShow").disabled = busy || !shows.value || !tracks.value;
-  for (const button of panel.querySelectorAll("button:not(#activateShow, #assignShow)"))
-    button.disabled = busy;
+  shows.disabled = showBusy || shows.options.length === 1;
+  el("activateShow").disabled = showBusy || !shows.value;
+  el("reloadShows").disabled = showBusy;
+  el("showActions").setAttribute("aria-busy", String(showBusy));
+
+  el("pairLexicon").hidden = lexiconConnected;
+  el("pairLexicon").disabled = lexiconBusy;
+  el("lexiconSearch").hidden = !lexiconConnected;
+  el("lexiconAssignment").hidden = !lexiconConnected;
+  el("lexiconSearch").setAttribute("aria-busy", String(lexiconBusy));
+  for (const control of el("lexiconSearch").querySelectorAll("input, button"))
+    control.disabled = lexiconBusy;
+  tracks.disabled = lexiconBusy || tracks.options.length === 1;
+  el("assignShow").disabled = lexiconBusy || !shows.value || !tracks.value;
+  el("assignmentTarget").textContent = !shows.value
+    ? "Select a show above."
+    : !tracks.value
+      ? "Choose a track to assign " + shows.selectedOptions[0].text + "."
+      : "Save " + shows.selectedOptions[0].text + " for this track.";
 }
 
-async function run(action, message = "Working…") {
-  if (busy) return;
-  busy = true;
+async function run(scope, action, pending) {
+  const showAction = scope === "show";
+  if (showAction ? showBusy : lexiconBusy) return;
+  if (showAction) showBusy = true;
+  else lexiconBusy = true;
+  const message = el(showAction ? "showMessage" : "lexiconMessage");
+  message.dataset.state = "pending";
+  message.textContent = pending;
   sync();
-  status.textContent = message;
   try {
-    status.textContent = (await action()) || "";
+    message.textContent = (await action()) || "";
+    message.dataset.state = "success";
   } catch (error) {
-    status.textContent = error.message;
+    message.textContent = error.message;
+    message.dataset.state = "error";
   } finally {
-    busy = false;
+    if (showAction) showBusy = false;
+    else lexiconBusy = false;
     sync();
   }
 }
@@ -55,6 +76,16 @@ const trackLabel = (track) =>
     .filter(Boolean)
     .join(" · ");
 
+function setTracks(entries, active = "") {
+  options(tracks, entries, trackLabel, "Choose a track", active);
+  sync();
+}
+
+function showActive(name) {
+  el("activeShowName").textContent = name || "";
+  el("activeShow").hidden = !name;
+}
+
 async function loadShows() {
   const previous = shows.value;
   const result = await api("shows");
@@ -62,54 +93,65 @@ async function loadShows() {
     result.shows.filter((entry) => entry.name === show.name).length > 1
       ? show.name + " (" + show.id.slice(-8) + ")"
       : show.name;
-  options(shows, result.shows, label, "Choose a show", previous || result.selected);
-  const current = result.shows.find((show) => show.id === result.selected);
-  if (current) showActive(current.name);
+  const selected = result.shows.some((show) => show.id === previous)
+    ? previous
+    : result.selected;
+  options(shows, result.shows, label, "Choose a show", selected);
+  showActive(result.shows.find((show) => show.id === result.selected)?.name);
   if (!result.shows.length) return "No saved shows on Maestro.";
 }
 
-function showActive(name) {
-  activeShow.textContent = "Loaded · " + name;
-  activeShow.hidden = false;
+function setConnection(connected) {
+  lexiconConnected = connected;
+  el("lexiconState").textContent = connected
+    ? "Lexicon connected"
+    : "Connect Lexicon to search and tag tracks.";
 }
+lexiconPanel.ontoggle = () => {
+  if (!lexiconPanel.open || lexiconConnected) return;
+  run("lexicon", async () => {
+    const state = await api("lexicon-status");
+    setConnection(state.connected);
+  }, "Checking Lexicon…");
+};
 
-el("reloadShows").onclick = () => run(loadShows);
+el("reloadShows").onclick = () => run("show", loadShows, "Refreshing shows…");
 shows.onchange = tracks.onchange = sync;
-el("activateShow").onclick = () => run(async () => {
+el("activateShow").onclick = () => run("show", async () => {
   const result = await api("activate", { showId: shows.value });
   showActive(result.name);
   const live = el("live");
   if (live.getAttribute("aria-pressed") !== "true") live.click();
   return result.playing
-    ? "Playing on Maestro: " + result.name
-    : result.name + " loaded. This show has no cues yet.";
-});
-el("pairLexicon").onclick = () => run(async () => {
+    ? "Playing " + result.name
+    : "Loaded " + result.name + ". This show has no cues yet.";
+}, "Activating show…");
+el("pairLexicon").onclick = () => run("lexicon", async () => {
   await api("pair", {});
-  return "Lexicon connected.";
+  setConnection(true);
 }, "Approve Lightstage Viewer in Lexicon when prompted.");
+el("trackQuery").oninput = () => setTracks([]);
 el("lexiconSearch").onsubmit = (event) => {
   event.preventDefault();
-  run(async () => {
-    options(tracks, [], trackLabel, "Choose a track");
+  run("lexicon", async () => {
     const q = el("trackQuery").value.trim();
     if (!q) return "Enter a track title.";
     const matches = await api("tracks?q=" + encodeURIComponent(q));
-    options(tracks, matches, trackLabel, "Choose a track");
+    setTracks(matches);
     if (!matches.length) return "No tracks found.";
-  });
+  }, "Searching Lexicon…");
 };
-el("useSelectedTrack").onclick = () => run(async () => {
-  options(tracks, [], trackLabel, "Choose a track");
+el("useSelectedTrack").onclick = () => run("lexicon", async () => {
+  setTracks([]);
   const selected = await api("selected-track");
-  options(tracks, [selected], trackLabel, "Choose a track", String(selected.id));
-});
-el("assignShow").onclick = () => run(async () => {
+  setTracks([selected], String(selected.id));
+}, "Reading Lexicon selection…");
+el("assignShow").onclick = () => run("lexicon", async () => {
+  const name = shows.selectedOptions[0].text;
   const result = await api("assign", { showId: shows.value, trackId: Number(tracks.value) });
-  return "Saved for " + result.track.title + ". Sync the track to Engine DJ.";
-});
+  return "Assigned " + name + " to " + (result.track.title || "the selected track") + ". Sync the track to Engine DJ.";
+}, "Saving assignment…");
 
 options(shows, [], () => "", "Choose a show");
-options(tracks, [], trackLabel, "Choose a track");
-sync();
-run(loadShows);
+setTracks([]);
+run("show", loadShows, "Loading shows…");

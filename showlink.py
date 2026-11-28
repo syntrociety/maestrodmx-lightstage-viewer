@@ -201,6 +201,12 @@ class Lexicon:
             raise IntegrationError("Select exactly one track in Lexicon.")
         return self.track_summary(self.track(ids[0]))
 
+    def status(self):
+        if not self.token:
+            return {"connected": False}
+        self.api("/tracks/selected")
+        return {"connected": True}
+
     def track(self, track_id):
         return self.api("/track", params={"id": track_id})["data"]["track"]
 

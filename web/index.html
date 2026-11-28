@@ -30,13 +30,17 @@
             </div>
             <button id="edit" aria-pressed="false">Edit rig</button>
           </div>
-          <div class="scene" id="stageScene">
+          <div class="stageViewport" id="stageScene">
+          <div class="scene">
             <canvas id="stage" tabindex="0" aria-label="Stage with moving heads, PARs and floodlights"></canvas>
             <div class="signal" id="status" role="status" data-state="demo">Demo</div>
             <div class="orientation" id="orientation">Stage view</div>
-            <button id="stageFullscreen" aria-pressed="false">Fullscreen</button>
+            <div class="stageActions">
+              <button id="fullscreenControls" aria-controls="stageControls" aria-expanded="false" hidden>Show controls</button>
+              <button id="stageFullscreen" aria-pressed="false">Fullscreen</button>
+            </div>
           </div>
-          <div class="stageControls">
+          <div class="stageControls" id="stageControls">
             <div id="cameraTools" hidden>
               <label>View from <select id="viewpoint"><option value="floor">Dance floor</option><option value="booth">DJ booth</option></select></label>
               <label class="eyeControl">Eye height (m)<input type="number" id="eyeHeight" value="1.65" step="0.05" min="0.25" max="12" /></label>
@@ -47,6 +51,7 @@
               <input id="haze" type="range" min="0" max="100" value="35" />
               <output id="hazeValue" for="haze" aria-hidden="true">35%</output>
             </div>
+          </div>
           </div>
           <div class="stageReadout">
             <div id="landing" hidden></div>
@@ -71,16 +76,26 @@
         <div class="controlDeck">
           <section id="showTools" class="deckCard" aria-labelledby="showHeading">
             <h2 id="showHeading">Lighting show</h2>
-            <p id="activeShowName" class="activeShow" hidden></p>
-            <div class="showRow">
-              <label class="srOnly" for="maestroShow">Maestro show</label>
+            <div id="activeShow" class="activeShow" hidden>
+              <span>Loaded on Maestro</span>
+              <strong id="activeShowName"></strong>
+            </div>
+            <div class="showPicker">
+              <label for="maestroShow">Selected show</label>
               <select id="maestroShow" disabled></select>
+            </div>
+            <div id="showActions" class="showRow">
               <button id="activateShow" class="primary" disabled>Activate show</button>
               <button id="reloadShows">Refresh shows</button>
             </div>
-            <details class="lexiconTools">
+            <p id="showMessage" class="actionMessage" role="status"></p>
+            <details id="lexiconTools" class="lexiconTools">
               <summary>Assign to a Lexicon track</summary>
-              <form id="lexiconSearch">
+              <div class="lexiconConnection">
+                <p id="lexiconState">Check Lexicon connection.</p>
+                <button id="pairLexicon" type="button">Connect Lexicon</button>
+              </div>
+              <form id="lexiconSearch" hidden>
                 <div class="showRow">
                   <label class="srOnly" for="trackQuery">Track title in Lexicon</label>
                   <input id="trackQuery" type="search" placeholder="Search by title" maxlength="200" required />
@@ -88,22 +103,27 @@
                 </div>
                 <div class="showRow">
                   <button id="useSelectedTrack" type="button">Use selected Lexicon track</button>
-                  <button id="pairLexicon" type="button">Connect Lexicon</button>
                 </div>
               </form>
-              <div class="showRow">
-                <label class="srOnly" for="lexiconTrack">Track</label>
-                <select id="lexiconTrack" disabled></select>
-                <button id="assignShow" class="primary" disabled>Assign show to track</button>
+              <div id="lexiconAssignment" hidden>
+                <div class="showPicker">
+                  <label for="lexiconTrack">Track</label>
+                  <select id="lexiconTrack" disabled></select>
+                </div>
+                <p id="assignmentTarget" class="hint"></p>
+                <button id="assignShow" class="primary" aria-describedby="assignmentTarget" disabled>Assign show to track</button>
               </div>
+              <p id="lexiconMessage" class="actionMessage" role="status"></p>
             </details>
-            <p id="showMessage" role="status"></p>
           </section>
 
           <section class="deckCard musicTools" aria-labelledby="musicHeading">
             <h2 id="musicHeading">Music playback</h2>
-            <label class="srOnly" for="musicFile">Audio file</label>
-            <input id="musicFile" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav" />
+            <div class="musicPicker">
+              <label class="load" for="musicFile">Choose audio file</label>
+              <input id="musicFile" class="srOnly" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav" />
+              <span id="musicFileName">No file selected</span>
+            </div>
             <audio id="musicPlayer" aria-label="Music player" controls hidden></audio>
             <p id="musicError" role="status" hidden></p>
             <p class="hint">Route audio from your computer or mixer to Line Input on Maestro.</p>
@@ -226,8 +246,8 @@
             <button id="customMode">Add mode</button>
           </details>
         </section>
-          <h3 class="channelHeading">DMX channels</h3>
-          <div id="channels"></div>
+          <h3 class="channelHeading" id="channelHeading">DMX channels</h3>
+          <div id="channels" role="list" aria-labelledby="channelHeading" tabindex="0"></div>
           <p class="hint">
             Beam directions depend on mounting and calibration. Shutter, strobe, gobo and zoom are shown as channel values.
           </p>

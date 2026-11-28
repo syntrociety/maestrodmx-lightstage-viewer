@@ -170,27 +170,50 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
 .signal[data-state="live"] { color: var(--accent); }
 .signal[data-state="waiting"] { color: var(--warning); }
 .orientation { bottom: 11px; }
-#stageFullscreen {
+.stageActions {
   position: absolute;
   right: 12px;
   bottom: 11px;
   z-index: 2;
+  display: flex;
+  gap: 7px;
+}
+.stageActions button {
   border-color: #78929950;
   background: #0a1119ee;
   font-size: 12px;
 }
 .stageExpanded { overflow: hidden; }
-.scene.expanded { position: fixed; inset: 0; z-index: 10; }
-.scene.expanded, .scene:fullscreen {
+.stageExpanded .workspace { z-index: 3; }
+.stageExpanded .rightRail, .stageExpanded .appHeader { visibility: hidden; }
+.stageViewport.expanded { position: fixed; inset: 0; z-index: 10; }
+.stageViewport.fullscreenActive {
   width: 100vw;
   height: 100dvh;
   border: 0;
+  background: #091018;
 }
-.scene.expanded canvas, .scene:fullscreen canvas {
+.fullscreenActive .scene { height: 100%; border: 0; }
+.fullscreenActive canvas {
   max-height: none;
   height: 100%;
   aspect-ratio: auto;
 }
+.fullscreenActive .stageControls {
+  display: none;
+  position: absolute;
+  right: 12px;
+  bottom: 54px;
+  z-index: 3;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  background: #121e27f5;
+  border: 1px solid var(--line-bright);
+  border-radius: 9px;
+  box-shadow: 0 6px 24px #0008;
+}
+.fullscreenActive.showControls .stageControls { display: flex; }
+.fullscreenActive .hazeControl { min-width: 180px; }
 .stageControls { padding: 10px 12px; border-bottom: 1px solid var(--line); }
 #cameraTools, .hazeControl {
   display: flex;
@@ -218,11 +241,27 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
 .showRow { gap: 7px; margin-top: 8px; }
 .showRow select, .showRow input { flex: 1 1 155px; max-width: 100%; }
 .showRow button { flex: 0 1 auto; }
-.activeShow { color: var(--accent); margin: 0 0 10px; font-size: 13px; overflow-wrap: anywhere; }
-#showMessage, #musicError, #notice { overflow-wrap: anywhere; }
-#showMessage { color: var(--muted); margin: 8px 0 0; }
-#showMessage:empty, #notice:empty { display: none; }
+.activeShow {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 9px 10px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 6px 6px 0;
+  background: #1c2a2c;
+}
+.activeShow span, .showPicker label { color: var(--muted); font-size: 12px; }
+.activeShow strong { color: var(--accent); font-size: 14px; overflow-wrap: anywhere; }
+.showPicker { display: grid; gap: 5px; margin-top: 10px; }
+.showPicker select { width: 100%; }
+#showActions { row-gap: 5px; }
+.actionMessage, #musicError, #notice { overflow-wrap: anywhere; }
+.actionMessage { color: var(--muted); margin: 0; }
+.actionMessage:not(:empty) { margin-top: 8px; }
+.actionMessage[data-state="error"] { color: var(--warning); }
+#notice:empty { display: none; }
 .lexiconTools { border-top: 1px solid var(--line); margin-top: 11px; }
+.lexiconConnection p { margin: 0 0 6px; }
 summary {
   padding: 10px 0;
   color: var(--muted);
@@ -231,19 +270,10 @@ summary {
 }
 summary:hover { color: var(--ink); }
 details p { max-width: 70ch; }
-.musicTools input, .musicTools audio { display: block; margin-top: 8px; max-width: 100%; }
-.musicTools input { font-size: 12px; color: var(--muted); }
-.musicTools input::file-selector-button {
-  font: inherit;
-  color: var(--ink);
-  background: var(--control);
-  padding: 7px 10px;
-  margin-right: 8px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  cursor: pointer;
-}
-.musicTools audio { width: 100%; }
+.musicPicker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.musicPicker:has(input:focus-visible) .load { outline: 2px solid var(--accent); outline-offset: 3px; }
+#musicFileName { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; min-width: 0; }
+.musicTools audio { display: block; width: 100%; margin-top: 8px; }
 .musicTools .hint { margin-bottom: 0; }
 #musicError, #notice { color: var(--warning); }
 .connection { margin-top: 8px; }
@@ -258,11 +288,12 @@ aside select { width: 100%; color: var(--ink); }
 aside button { margin: 3px 0; }
 aside details label { margin-bottom: 8px; }
 #detail { margin-top: 8px; font: 11px/1.5 var(--mono); }
+#detail:empty { display: none; }
 #patchInfo { white-space: pre-line; }
 #modePanel { margin: 12px 0; padding-top: 1px; border-top: 1px solid var(--line); }
 #modePanel h3 { margin-top: 12px; }
 .channelHeading { border-top: 1px solid var(--line); padding-top: 13px; }
-#channels { display: grid; gap: 3px; }
+#channels { display: grid; gap: 3px; max-height: 270px; overflow: auto; scrollbar-gutter: stable; }
 .channel {
   display: grid;
   grid-template-columns: 3ch minmax(0, 1fr) 3ch;
@@ -291,6 +322,9 @@ aside details label { margin-bottom: 8px; }
 }
 @media (max-width: 760px) {
   main { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 991px) and (min-height: 780px) {
+  .workspace { position: sticky; top: 14px; }
 }
 @media (max-width: 490px) {
   .heading, .layoutTools { gap: 8px; }

@@ -104,6 +104,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.integration(lambda: self.server.lexicon.search(query))
         if url.path == "/api/selected-track":
             return self.integration(self.server.lexicon.selected)
+        if url.path == "/api/lexicon-status":
+            return self.integration(self.server.lexicon.status)
         if url.path == "/frame":
             key = parse_qs(url.query).get("stream", [""])[0]
             body = json.dumps(self.server.receiver.snapshot(key)).encode()
