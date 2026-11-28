@@ -177,3 +177,29 @@ class StageAndValidationTests(TestCase):
         row = Lexicon.track_summary({"id": 1, "location": "/private/music/track.wav"})
         self.assertEqual(row["filename"], "track.wav")
         self.assertNotIn("location", row)
+
+    def test_stage_reads_mode_name_from_user_library(self):
+        stage = {"fixture": [{"id": "f", "name": "PAR", "fixtureProfileModeId": "mode-2", "index": 8,
+                               "framedriverId": "usb", "attribute": [{"name": "Dimmer", "type": "DIMMER"}]}]}
+        replies = {
+            "get_active_stage": stage,
+            "get_frame_drivers": {"frameDrivers": [{"id": "usb", "type": "USB_DMX"}]},
+            "get_fixture_profiles": {
+                "system": {"fixtureProfile": []},
+                "user": {"fixtureProfile": [{"mode": [{"id": "mode-2", "name": "Basic"}]}]},
+            },
+        }
+        maestro = Maestro("http://maestro.test/mcp")
+        requested = []
+        @contextmanager
+        def session():
+            def call(name):
+                requested.append(name)
+                return replies[name]
+            yield call
+        maestro.session = session
+        fixture = maestro.stage()["fixtures"][0]
+        self.assertEqual(fixture["modeName"], "Basic")
+        self.assertEqual(fixture["address"], 9)
+        self.assertEqual(maestro.stage()["fixtures"][0]["attributes"], fixture["attributes"])
+        self.assertEqual(requested.count("get_fixture_profiles"), 1)

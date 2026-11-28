@@ -6,7 +6,7 @@ A stage visualizer, cue editor and show companion for the **MaestroDMX** lightin
 
 ## What it does
 
-- **Maestro Stage as the source.** Fixtures, DMX patch, channel names and zones come from MaestroDMX over MCP. You place the fixtures once by dragging them onto the floor plan, with snapping into rows like a lighting bar, and aim them per fixture or group.
+- **Maestro Stage as the source.** Fixtures, DMX patch, channel names and zones come from MaestroDMX over MCP. Patch new fixtures in Maestro; the viewer picks up changes to the active Stage automatically. You place the fixtures once by dragging them onto the floor plan, with snapping into rows like a lighting bar, and aim them per fixture or group.
 - **Zones, not channels, first.** Like Maestro itself: per zone a Pattern, Colour Palette and sliders such as Brightness and Excitement. The DMX inspector is there for checking.
 - **Show and cue control.** The playing show and cue, Previous/Play/Pause/Next, and Load Show.
 - **Cue editor with Preview.** Change patterns, palettes and sliders, try them on the lights with Maestro's cue preview, and save one cue at a time after an automatic Download Show backup.

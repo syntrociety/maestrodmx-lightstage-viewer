@@ -263,7 +263,7 @@ el("exportProfile").onclick = () => {
     link.download = ([draft.manufacturer, draft.name].join("-").replace(/[^a-z0-9_-]+/gi, "-") || "fixture") + "-reviewed.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    el("exportStatus").textContent = "Profile downloaded. In Maestro, choose Fixture Profiles → Add Profile → Upload Profile File.";
+    el("exportStatus").textContent = "Profile downloaded. Import it in Maestro under Fixture Profiles, then patch the fixture on the active Stage.";
   } catch (error) {
     el("exportStatus").textContent = error.message;
   }

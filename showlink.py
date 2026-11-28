@@ -217,12 +217,39 @@ class Maestro:
                     raise IntegrationError("The show is loaded. Maestro has yet to confirm playback.")
                 sleep(0.2)
 
+    def stage_mode_names(self, call, fixtures):
+        ids = {f.get("fixtureProfileModeId") for f in fixtures} - {None, ""}
+        if not ids:
+            return {}
+        now = monotonic()
+        with self.cache_lock:
+            checked, names = self.cache.get("fixture_modes", (float("-inf"), {}))
+        # A newly patched mode should appear soon even if it was just added to the library.
+        if now - checked < (60 if ids <= names.keys() else 8):
+            return names
+        try:
+            library = call("get_fixture_profiles")
+        except IntegrationError:
+            return names  # the Stage still supplies the authoritative channel order
+        names = {
+            mode["id"]: mode["name"]
+            for collection in ("system", "user")
+            for profile in library.get(collection, {}).get("fixtureProfile", [])
+            for mode in profile.get("mode", [])
+            if mode.get("id") and mode.get("name")
+        }
+        with self.cache_lock:
+            self.cache["fixture_modes"] = (now, names)
+        return names
+
     def stage(self):
         """Fixtures, patch and fixture groups of the active Stage, expanded per physical unit."""
         if not self.endpoint:
             return {"configured": False}
         with self.session() as call:
             stage = call("get_active_stage")
+            stage_fixtures = stage.get("fixture", [])
+            mode_names = self.stage_mode_names(call, stage_fixtures)
             try:
                 drivers = call("get_frame_drivers").get("frameDrivers", [])
             except IntegrationError:
@@ -231,7 +258,7 @@ class Maestro:
         groups = [{"id": g["id"], "name": g["name"], "zone": g.get("zone"),
                    "enabled": g.get("enabled", True)} for g in stage.get("fixtureGroup", [])]
         fixtures = []
-        for f in stage.get("fixture", []):
+        for f in stage_fixtures:
             attributes = []
             for a in f.get("attribute", []):
                 entry = {"name": str(a.get("name", "")), "type": str(a.get("type", ""))}
@@ -258,6 +285,7 @@ class Maestro:
                 "id": f["id"], "name": f["name"], "group": f.get("fixtureGroupId"),
                 "enabled": bool(f.get("enabled", True)) and bool(f.get("framedriverId"))
                            and driver.get("enabled", True) and (not artnet or universe is not None),
+                "modeName": mode_names.get(f.get("fixtureProfileModeId")),
                 "address": int(f.get("index", 0)) + 1, "count": max(1, min(512, int(f.get("fixtureCount", 1)))),
                 "port": port, "output": f.get("framedriverId"), "universe": universe,
                 "attributes": attributes,

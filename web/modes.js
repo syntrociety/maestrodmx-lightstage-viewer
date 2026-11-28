@@ -33,7 +33,8 @@ export function modeControls(getRig, getFixture, commit) {
     const managed = !!f.maestroId;
     el("fixtureModeField").hidden = el("profileTools").hidden = managed;
     if (managed)
-      info = "Patched on the Maestro Stage · " + f.channels.length + " channels\n" + info;
+      info = "Patched on the Maestro Stage · " +
+        (f.mode === "Maestro Stage" ? "" : f.mode + " · ") + f.channels.length + " channels\n" + info;
     el("patchInfo").textContent = info;
   }
   function select(modes, m) {

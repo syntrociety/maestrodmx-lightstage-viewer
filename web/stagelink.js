@@ -87,14 +87,15 @@ export function mergeStage(rig, stage) {
       // What Maestro holds fixed per channel, and the share of pan/tilt it may use.
       const statics = attributes.map((a) => (Number.isInteger(a.static) ? a.static : null));
       const limit = (type) => attributes.find((a) => a.type === type && Array.isArray(a.range))?.range;
+      const mode = unit.modeName || "Maestro Stage";
       fixtures.push({
         name,
         kind: local?.kind || kindFor(types),
         address,
         channels,
         labels: attributes.map((a) => a.name || a.type),
-        modes: [{ name: "Maestro Stage", channels, ...(wheel ? { wheel } : {}) }],
-        mode: "Maestro Stage",
+        modes: [{ name: mode, channels, ...(wheel ? { wheel } : {}) }],
+        mode,
         group: unit.group || "",
         enabled: unit.enabled,
         output: unit.output ?? null,

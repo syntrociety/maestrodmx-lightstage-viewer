@@ -55,7 +55,7 @@ Click a panel title to fold it away. The viewer remembers this per panel.
 
 ## Fixtures from the Maestro Stage
 
-Maestro owns the Stage: names, DMX addresses, channel order and fixture groups are read from the active Stage, including fixtures with repeats. The viewer stores only what Maestro does not know: position, beam angles and drawing style.
+Maestro owns the Stage: names, DMX addresses, channel order and fixture groups are read from the active Stage, including fixtures with repeats. Add or repatch fixtures in Maestro. The viewer checks for changes to the active Stage every few seconds while it is open. Lightstage owns the visual layout: position, beam angles and drawing style.
 
 ![Floor plan with the Fixtures from Maestro list](screenshots/floor-plan-layout.png)
 
@@ -63,7 +63,7 @@ Maestro owns the Stage: names, DMX addresses, channel order and fixture groups a
 2. Open **Edit layout**. **Fixtures from Maestro** lists them with zone and DMX address.
 3. **Drag** a fixture from the list onto the floor plan and drop it where it hangs, or click it to put it in front of the booth and drag it from there. You can also type X, Y and height in metres. Positive Y points towards the audience. Releasing outside the plan puts it back in the list.
 4. Fixtures dropped near others **snap into line**: the same row or column, the row's height for fixtures of the same kind, and the spacing the row already uses. A dashed guide shows the alignment. Hold ⌥ Option (Alt) to place freely.
-5. Use the refresh button next to the list title after adding or repatching fixtures on Maestro. Placed fixtures keep their position, also when Maestro gives them new ids.
+5. Use the refresh button next to the list title if you want an immediate check. Placed fixtures keep their position when Maestro changes their patch.
 
 ### Aiming fixtures
 
@@ -91,7 +91,7 @@ Fixture positions and scenery are saved separately for each Maestro Stage in thi
 1. Open **Profiles** from the stage. Choose a catalog draft or select **Read PDF manual** and open the manufacturer’s text PDF. Extraction uses local Poppler and reads up to the first 120 pages of files up to 12 MB. Scans without selectable text need OCR first. Tables the parser cannot read completely are skipped.
 2. Select each DMX mode. Confirm channel order, addresses within the mode, role and proposed defaults against the cited chart. Expand **Manual values** to see the original value ranges. Maestro types and defaults are editable.
 3. **Compare Maestro JSON** loads a previous export side by side. Compare identical mode sizes carefully where the fixture has more than one personality with the same channel count. Include only the modes that belong to your hardware revision.
-4. Mark every included mode reviewed to enable **Download Maestro JSON**. In Maestro choose **Fixture Profiles → Add Profile → Upload Profile File**. The download contains fresh profile and mode IDs. To try the profile with your rig, patch it on a copy of the Stage and use **Read the Stage from Maestro again** in the viewer.
+4. Mark every included mode reviewed to enable **Download Maestro JSON**. In Maestro choose **Fixture Profiles → Add Profile → Upload Profile File**. The download contains fresh profile and mode IDs. Patch the new fixture on the active Stage in Maestro. It appears in Lightstage under **Edit layout → Fixtures from Maestro**. A profile in Maestro’s library becomes a fixture in Lightstage once you add it to the Stage.
 
 The catalog includes Ayra Compar 50, Showtec Shark Beam FX One, LightmaXX Nano Spot ARC, BeamZ BBP94 and MHL74, Laserworld CS-1000RGB MK3 and JEM ZR25. The laser export keeps its defaults off. A decoder needs an exact manufacturer and model before a profile can be reviewed.
 

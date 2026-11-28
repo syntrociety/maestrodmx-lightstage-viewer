@@ -1,4 +1,5 @@
 import { optics } from "./fixture.js";
+import { fromMaestro } from "./stagelink.js";
 import { types, world, headingToFloor, inwardSign, wrapHeading } from "./layout.js";
 
 const el = (id) => document.getElementById(id);
@@ -20,7 +21,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     return getRig().fixtures[Number(target.slice(2))];
   }
   function position() {
-    return structure() || fixture().position;
+    return structure() || fixture()?.position;
   }
   function rebuild() {
     const rig = getRig();
@@ -52,6 +53,12 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     const s = structure(),
       f = s ? null : fixture(),
       p = position();
+    el("layoutItemFields").hidden = !p;
+    if (!p) {
+      el("modePanel").hidden = true;
+      el("clone").hidden = el("remove").hidden = true;
+      return;
+    }
     el("objectName").value = (s || f).name;
     for (const [id, k] of [
       ["px", "x"],
@@ -77,10 +84,6 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     el("managedHint").textContent = managed
       ? "Name, DMX address and fixture group come from the Maestro Stage. Change them on Maestro. This layout keeps only position and beam settings."
       : "";
-    const maestroRig = !!getRig().source;
-    el("fixtureTypes").disabled = maestroRig;
-    if (maestroRig && el("newType").selectedOptions[0]?.parentElement?.id === "fixtureTypes")
-      el("newType").value = "bar";
     el("opticsPanel").hidden =
       !f || !["moving", "par", "flood"].includes(f.kind);
     el("panField").hidden = el("tiltField").hidden = el("mountingField").hidden = f?.kind !== "moving";
@@ -119,14 +122,16 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
   // Every fixture from the Maestro Stage, with whether it already has a place on stage.
   function renderPlacement() {
     const rig = getRig();
-    const maestro = !!rig.source;
+    const maestro = fromMaestro(rig);
     el("placement").hidden = !maestro;
     if (!maestro) return;
     const zoneOf = (f) => rig.groups.find((g) => g.id === f.group);
     const todo = rig.fixtures.filter((f) => f.position.placed === false).length;
     el("placementSummary").textContent = todo
       ? todo + " of " + rig.fixtures.length + " fixtures still need a place. Drag one onto the floor plan, or click it to put it in front of the booth."
-      : "All " + rig.fixtures.length + " fixtures from " + rig.source.name + " are placed.";
+      : rig.fixtures.length
+        ? "All " + rig.fixtures.length + " fixtures from " + rig.source.name + " are placed."
+        : "Patch a fixture in Maestro to start placing it here.";
     el("placementTodo").setAttribute("aria-pressed", String(!showAll));
     el("placementAll").setAttribute("aria-pressed", String(showAll));
     const items = rig.fixtures
@@ -135,7 +140,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     if (!items.length) {
       const done = document.createElement("li");
       done.className = "placementDone";
-      done.textContent = "Nothing left to place.";
+      done.textContent = rig.fixtures.length ? "Nothing left to place." : "No fixtures on the active Stage.";
       el("placementItems").replaceChildren(done);
       return;
     }
@@ -221,6 +226,9 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
 
   function select(id) {
     target = id;
+    const { fixtures, structures } = getRig();
+    if (target.startsWith("s:") ? !structure() : !target.startsWith("f:") || !fixture())
+      target = fixtures.length ? "f:0" : structures.length ? "s:" + structures[0].id : "";
     rebuild();
     sync();
     renderPlacement();
@@ -361,6 +369,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     const rig = getRig();
     const type = el("newType").value;
     if (["par", "moving", "flood", "monitor"].includes(type)) {
+      if (fromMaestro(rig)) return;
       const channels =
         type === "monitor"
           ? ["Slot 1"]
@@ -423,6 +432,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     save();
   }
   el("clone").onclick = () => {
+    if (fromMaestro(getRig()) || !fixture()) return;
     const f = structuredClone(fixture());
     f.name += " (copy)";
     f.position.placed = true;

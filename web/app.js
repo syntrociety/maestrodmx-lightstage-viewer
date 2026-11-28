@@ -175,7 +175,7 @@ function validate(data) {
     !data ||
     typeof data.name !== "string" ||
     !Array.isArray(data.fixtures) ||
-    !data.fixtures.length ||
+    (!data.fixtures.length && !fromMaestro(data)) ||
     data.fixtures.length > 512
   )
     throw Error("Invalid rig or empty fixture list.");
@@ -211,7 +211,10 @@ let overhead = false,
   structureHits = [],
   storageKey = "",
   localDraftKey = "",
-  stageRequest = 0;
+  stageRequest = 0,
+  stageSignature = "",
+  followsMaestro = true,
+  stageErrorNotice = "";
 const editor = createEditor({
   getRig: () => rig,
   getSelected: () => selected,
@@ -278,6 +281,7 @@ function install(data, restore = false) {
   storageKey = fromMaestro(next) ? stageLayoutKey(next.source) : localDraftKey;
   rig = next;
   ++stageRequest;
+  stageSignature = "";
   if (restore) {
     try {
       const lastStage = localStorage.getItem(localDraftKey + "/last-stage");
@@ -325,32 +329,63 @@ function install(data, restore = false) {
   refreshRig();
   if (!restore || settled || fromMaestro(rig)) saveLayout();
 }
-function refreshRig() {
+function refreshRig(previous = null) {
   editor.reset();
+  hitAreas = [];
+  structureHits = [];
+  stagePatchControls();
   scenery = rig.showScenery === true;
   el("showScenery").checked = scenery;
-  pose = viewpoint(rig, el("viewpoint").value);
+  if (!previous) pose = viewpoint(rig, el("viewpoint").value);
   el("saved").textContent = "";
-  selected = 0;
+  selected = Math.max(0, rig.fixtures.findIndex((f) => f.maestroId === previous?.fixture));
   el("rigName").textContent = rig.name;
   el("stageSource").textContent = fromMaestro(rig) ? "Maestro Stage · " + rig.source.name : "Local layout";
   el("fixture").replaceChildren(
     ...rig.fixtures.map((f, i) => new Option(f.name, String(i))),
   );
   frameOutput = liveOutput(rig, frameUniverse);
-  select(0);
-  if (editing) editor.select("f:0");
+  select(selected);
+  if (editing && previous?.structure && rig.structures.some((s) => "s:" + s.id === previous.structure))
+    editor.select(previous.structure);
+}
+function stagePatchControls() {
+  const managed = fromMaestro(rig);
+  el("fixtureTypes").hidden = el("fixtureTypes").disabled = managed;
+  if (managed && el("newType").selectedOptions[0]?.parentElement?.id === "fixtureTypes")
+    el("newType").value = "bar";
+  el("addItemLabel").textContent = managed ? "Add scenery" : "Add item";
 }
 // Maestro owns names, patch and fixture groups; this viewer keeps only positions and optics.
+const stagePollMs = 8000;
+function editingStage() {
+  return drag || lookDrag || contextFixture >= 0 ||
+    (editing && document.activeElement?.matches("#editor input, #editor select, #editor textarea"));
+}
 async function adoptMaestroStage(manual = false, useCurrentLayout = false) {
   const request = ++stageRequest;
   try {
-    const response = await fetch("/api/stage");
+    const response = await fetch("/api/stage", { signal: AbortSignal.timeout(12000) });
     const stage = await response.json();
     if (!response.ok || stage.error) throw Error(stage.error || "No answer from the viewer.");
-    if (request !== stageRequest || !stage.configured) return;
-    if (!stage.fixtures.length) throw Error("The active Stage has no fixtures.");
+    if (request !== stageRequest) return;
+    followsMaestro = stage.configured;
+    if (!followsMaestro) return;
+    if (stageErrorNotice && el("notice").textContent === stageErrorNotice) el("notice").textContent = "";
+    stageErrorNotice = "";
+    const signature = JSON.stringify(stage);
+    if (signature === stageSignature) {
+      if (fromMaestro(rig)) el("stageSource").textContent = "Maestro Stage · " + rig.source.name;
+      if (manual) announceStage(0);
+      return;
+    }
+    if (!manual && !useCurrentLayout && editingStage()) return;
     const stageKey = stageLayoutKey(stage);
+    const sameStage = fromMaestro(rig) && stageKey === storageKey;
+    const previous = sameStage ? {
+      fixture: rig.fixtures[selected]?.maestroId,
+      structure: editor.target().startsWith("s:") ? editor.target() : null,
+    } : null;
     let base = rig;
     if (stageKey !== storageKey && !(useCurrentLayout && !fromMaestro(rig))) {
       let savedLayout = null;
@@ -364,33 +399,40 @@ async function adoptMaestroStage(manual = false, useCurrentLayout = false) {
         ? { name: stage.name, structures: [], fixtures: [], groups: [] }
         : rig);
     }
-    const known = new Set(base.fixtures.map((f) => f.maestroId).filter(Boolean));
-    rig = validate(mergeStage(base, stage));
+    const known = new Set(base?.fixtures.map((f) => f.maestroId).filter(Boolean));
+    rig = validate(mergeStage(base || { name: stage.name, structures: [], fixtures: [] }, stage));
+    stageSignature = signature;
     storageKey = stageKey;
     if (rig.source.dropped)
       el("notice").textContent =
         rig.source.dropped + " fixtures from Maestro run past DMX channel 512 and are not shown.";
-    const wasEditing = editing;
-    refreshRig();
+    closeContextMenu();
+    refreshRig(previous);
     saveLayout();
     emit("rig", rig);
-    if (wasEditing) editor.select(editor.target() || "f:0");
-    const added = known.size ? rig.fixtures.filter((f) => !known.has(f.maestroId)).length : 0;
-    const todo = rig.fixtures.filter((f) => f.position.placed === false).length;
-    const message = el("showMessage");
-    if (manual || added) {
-      message.dataset.state = "success";
-      message.textContent = (added ? added + " new fixtures from Maestro. " : "Stage read from Maestro. ") +
-        (todo ? todo + " to place in Edit layout." : "All fixtures are placed.");
-    }
+    const added = sameStage ? rig.fixtures.filter((f) => !known.has(f.maestroId)).length : 0;
+    if (manual || added) announceStage(added);
   } catch (err) {
     if (request !== stageRequest) return;
     const last = fromMaestro(rig);
     if (last) el("stageSource").textContent = "Last Maestro Stage · " + rig.source.name + " (offline)";
-    el("notice").textContent =
-      "The Maestro Stage could not be loaded (" + err.message + "). " +
+    stageErrorNotice = "The Maestro Stage could not be loaded (" + err.message + "). " +
       (last ? "Showing the last Stage this browser read from Maestro." : "Showing the local layout.");
+    el("notice").textContent = stageErrorNotice;
   }
+}
+function announceStage(added) {
+  const todo = rig.fixtures.filter((f) => f.position.placed === false).length;
+  const message = el("showMessage");
+  message.dataset.state = "success";
+  const status = todo ? todo + " to place in Edit layout." :
+    rig.fixtures.length ? "All fixtures are placed." : "Add a fixture in Maestro's Patcher.";
+  message.textContent = (added ? added + " new fixtures from Maestro. " : "Stage read from Maestro. ") + status;
+}
+async function followStage() {
+  if (!followsMaestro) return;
+  if (!document.hidden && !editingStage()) await adoptMaestroStage();
+  if (followsMaestro) setTimeout(followStage, stagePollMs);
 }
 const zoneOf = (f) => {
   const g = rig.groups.find((g) => g.id === f.group);
@@ -401,6 +443,15 @@ function select(i) {
   selected = i;
   el("fixture").value = String(i);
   const f = rig.fixtures[i];
+  el("inspector").hidden = editing || !f;
+  el("noFixtures").hidden = editing || !!f;
+  if (!f) {
+    if (!editing) el("rightTitle").textContent = "Fixtures";
+    shared.selectedGroup = "";
+    emit("selection", null);
+    if (editing) editor.select("");
+    return;
+  }
   el("channels").scrollTop = 0;
   const group = rig.groups.find((g) => g.id === f.group);
   const zone = zoneOf(f);
@@ -821,8 +872,9 @@ function paint(ms) {
   }
 }
 function updatePanel() {
-  const f = rig.fixtures[selected],
-    v = values(f, selected),
+  const f = rig.fixtures[selected];
+  if (!f) return;
+  const v = values(f, selected),
     panel = el("channels"),
     shark = modelOf(f) === "shark";
   const rows = f.channels.map((name, i) => {
@@ -929,7 +981,8 @@ el("edit").onclick = () => {
   if (!rig) return;
   editing = !editing;
   el("editor").hidden = !editing;
-  el("inspector").hidden = editing;
+  el("inspector").hidden = editing || !rig.fixtures.length;
+  el("noFixtures").hidden = editing || !!rig.fixtures.length;
   el("edit").setAttribute("aria-pressed", String(editing));
   el("edit").title = el("editLabel").textContent = editing ? "Done editing layout" : "Edit layout";
   el("rightTitle").textContent = editing ? "Layout" : el("fixtureMeta").textContent;
@@ -1177,7 +1230,7 @@ canvas.oncontextmenu = (e) => {
   openContextMenu(hit.i, e.clientX, e.clientY);
 };
 canvas.addEventListener("keydown", (e) => {
-  if (!rig || !(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
+  if (!rig?.fixtures.length || !(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
   e.preventDefault();
   const r = canvas.getBoundingClientRect();
   const hit = hitAreas.find((h) => h.i === selected);
@@ -1273,6 +1326,7 @@ setMode("demo");
 poll();
 requestAnimationFrame(paint);
 await adoptMaestroStage();
+if (followsMaestro) setTimeout(followStage, stagePollMs);
 // Deep links set a starting state, e.g. #view=3d&panel=show&fixture=3&look=cue:2&camera=booth
 {
   const want = new URLSearchParams(location.hash.slice(1));

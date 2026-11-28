@@ -269,3 +269,11 @@ const neutral = { level: 1, rgb: [160, 128, 100] };
 assert.deepEqual(lookToSlots(multiEmitter, neutral, true), [255, 60, 28, 0, 100, 0, 0]);
 assert.deepEqual(lookToSlots(multiEmitter, neutral), [255, 160, 128, 100, 0, 0, 0]);
 assert.deepEqual(lookToSlots({ channels: ["R", "G", "B"] }, neutral, true), [160, 128, 100]);
+
+{
+  const stageWithMode = { ...stage, fixtures: stage.fixtures.map((fixture) => ({ ...fixture, modeName: "Tour Mode" })) };
+  const linked = mergeStage(rig, stageWithMode);
+  assert.equal(linked.fixtures[0].mode, "Tour Mode");
+  assert.equal(linked.fixtures[0].modes[0].name, "Tour Mode");
+  assert.deepEqual(mergeStage(linked, { ...stage, fixtures: [] }).fixtures, []);
+}

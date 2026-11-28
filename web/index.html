@@ -61,7 +61,7 @@
             </details>
           </div>
         </details>
-        <a class="glass chip fixtureProfilesLink" href="/profiles" target="_blank" rel="noopener" title="Review fixture profiles">Profiles</a>
+        <a class="glass chip fixtureProfilesLink" href="/profiles" target="_blank" rel="noopener" title="Prepare fixture profiles for Maestro">Profiles</a>
         <button id="edit" class="iconButton glass" aria-pressed="false" title="Edit layout">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 5h9M15 5h2M3 15h3M9 15h8"/><circle cx="13.5" cy="5" r="2"/><circle cx="7.5" cy="15" r="2"/></svg>
           <span class="srOnly" id="editLabel">Edit layout</span>
@@ -109,6 +109,7 @@
           </div>
           <ol id="placementItems" class="placementItems"></ol>
         </section>
+        <div id="layoutItemFields">
         <p id="managedHint" class="hint managed" hidden></p>
         <label>Item<select id="target"></select></label>
         <p class="hint">Drag in the floor plan or enter coordinates in metres. Positive Y points toward the audience. Fixtures snap into line with their neighbours; hold ⌥ Option (Alt) to place freely. Shift-drag turns a fixture, Shift+⌥ its group.</p>
@@ -132,8 +133,9 @@
           <label id="tiltField">Tilt range (°)<input id="tiltTravel" type="number" min="-540" max="540" step="1" required /></label></div>
           <p>A tilt of 0° is horizontal. For moving heads, heading and downward tilt apply at the pan and tilt midpoint, for both mountings. Mounted vertically, the head pans around the axis that points out of the truss. Enter a negative range to reverse an axis.</p></details>
         <p id="location" class="hint"></p>
+        </div>
         <div class="addObject">
-          <label>Add item<select id="newType">
+          <label><span id="addItemLabel">Add item</span><select id="newType">
             <optgroup id="fixtureTypes" label="Fixtures"><option value="par">PAR</option><option value="moving">Moving head</option><option value="flood">Floodlight</option><option value="monitor">Channel monitor</option></optgroup>
             <optgroup label="Scenery"><option value="bar">Stand with lighting bar</option><option value="totem">Truss tower</option><option value="booth">DJ booth</option><option value="floor">Dance floor</option></optgroup>
           </select></label><button id="add" aria-label="Add selected item">+</button>
@@ -148,6 +150,7 @@
         <p id="saved" class="hint" role="status"></p>
       </section>
 
+      <p id="noFixtures" class="hint" hidden>Patch a fixture in Maestro to see it here.</p>
       <section id="inspector">
         <div class="inspectorHead">
           <div id="fixtureArt" class="fixtureArt" aria-hidden="true"></div>
