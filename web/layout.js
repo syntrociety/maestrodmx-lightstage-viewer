@@ -184,9 +184,9 @@ export function drawGrid(ctx, cam) {
   const back = Math.floor(ymin / step) * step - 2 * step,
     front = Math.ceil(ymax / step) * step + 2 * step;
   for (let x = left; x <= right; x += step)
-    path(ctx, [point(x, back), point(x, front)], null, "#303c40", false);
+    path(ctx, [point(x, back), point(x, front)], null, "#1f292c", false);
   for (let y = back; y <= front; y += step)
-    path(ctx, [point(left, y), point(right, y)], null, "#303c40", false);
+    path(ctx, [point(left, y), point(right, y)], null, "#1f292c", false);
 }
 // A lighting stand in the style of a König & Meyer tripod: three black legs pivoting on a collar,
 // braces to a lower collar, a thick lower tube with a thinner extension and clamp knob, and a T-bar.
@@ -293,15 +293,15 @@ export function drawStructure(ctx, cam, s, active, top) {
   };
   ctx.lineWidth = 1.6;
   if (s.type === "floor") {
-    path(ctx, rect(0), "rgba(106,147,143,.09)", ink);
+    path(ctx, rect(0), "rgba(106,147,143,.05)", ink);
   } else if (s.type === "booth") {
     path(
       ctx,
       [at(-w, d), at(w, d), at(w, d, s.z), at(-w, d, s.z)],
-      "#354348",
+      "#1f282c",
       ink,
     );
-    path(ctx, rect(s.z), "#415254", ink);
+    path(ctx, rect(s.z), "#273136", ink);
     drawBoothGear(s);
   } else if (s.type === "bar") {
     const g = standGeometry(s);

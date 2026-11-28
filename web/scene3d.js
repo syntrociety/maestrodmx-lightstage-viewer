@@ -327,14 +327,14 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
       [extent, extent, 0],
       [-extent, extent, 0],
     ],
-    "#202b30",
+    "#12181b",
     null,
     -3,
   );
   const step = Math.max(1, Math.ceil(extent / 32));
   for (let k = -extent; k <= extent; k += step) {
-    line([k, -extent, 0], [k, extent, 0], "#334348", 0.7, -1);
-    line([-extent, k, 0], [extent, k, 0], "#334348", 0.7, -1);
+    line([k, -extent, 0], [k, extent, 0], "#1f292d", 0.7, -1);
+    line([-extent, k, 0], [extent, k, 0], "#1f292d", 0.7, -1);
   }
   // König & Meyer-style tripod stand: black tubes drawn with a lighter rim (see standGeometry).
   function tripod(s) {
@@ -366,12 +366,12 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
           [1, 1],
           [-1, 1],
         ].map(([a, b]) => [x + (a * w) / 2, y + (b * d) / 2, 0]),
-        "#293739",
-        "#7f9b91",
+        "#161e21",
+        "#4d625c",
         -2,
       );
     } else if (s.type === "booth") {
-      box(x, y, 0, w, d, z, ["#39454b", "#26343b", "#536266"]);
+      box(x, y, 0, w, d, z, ["#1f272b", "#161d21", "#2c363a"]);
       // Players, mixer and monitors on desk stands (see boothGear): black boxes with screens,
       // jog wheels, knobs and faders, and speaker cones facing the DJ.
       const GEAR = [30, 35, 38];
