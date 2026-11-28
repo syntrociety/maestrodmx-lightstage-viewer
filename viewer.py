@@ -26,6 +26,9 @@ def decode(packet):
     return int.from_bytes(packet[14:16], "little"), packet[12], packet[18:]
 
 
+ASSETS.update({"/" + name: (name, "text/javascript") for name in ("fixture.js", "modes.js", "scene3d.js")})
+
+
 class Receiver:
     def __init__(self):
         self.streams = {}

@@ -55,6 +55,41 @@ export function prepareLayout(rig) {
     )
       throw Error("Controleer de plaatsing van " + f.name);
   }
+  if (rig.groups === undefined) rig.groups = [];
+  const groupIds = new Set();
+  if (!Array.isArray(rig.groups))
+    throw Error("Ongeldige lijst met lichtgroepen.");
+  for (const g of rig.groups) {
+    if (
+      !g ||
+      typeof g.id !== "string" ||
+      !g.id ||
+      typeof g.name !== "string" ||
+      !g.name.trim() ||
+      groupIds.has(g.id)
+    )
+      throw Error("Ongeldige lichtgroep.");
+    groupIds.add(g.id);
+  }
+  for (const f of rig.fixtures) {
+    const p = f.position;
+    if (f.group && !groupIds.has(f.group))
+      throw Error("Onbekende groep bij " + f.name);
+    for (const [key, lo, hi] of [
+      ["pitch", -180, 180],
+      ["spread", 1, 120],
+      ["panTravel", -720, 720],
+      ["tiltTravel", -540, 540],
+    ]) {
+      if (p[key] !== undefined && !bounded(p[key], lo, hi))
+        throw Error("Ongeldige bundelinstelling bij " + f.name);
+    }
+    if (p.mount) {
+      const absolute = world(rig, f);
+      delete p.mount;
+      Object.assign(p, absolute);
+    }
+  }
   return rig;
 }
 export function world(rig, f) {

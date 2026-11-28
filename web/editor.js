@@ -1,3 +1,4 @@
+import { optics } from "./fixture.js";
 import { types, world } from "./layout.js";
 
 const el = (id) => document.getElementById(id);
@@ -45,12 +46,6 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
       ),
     );
     el("target").value = target;
-    el("mount").replaceChildren(
-      new Option("Vrij op de vloer", ""),
-      ...rig.structures
-        .filter((s) => s.type !== "floor")
-        .map((s) => new Option(s.name, s.id)),
-    );
   }
   function sync() {
     const s = structure(),
@@ -63,22 +58,35 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
       ["pz", "z"],
     ])
       el(id).value = round(p[k]);
-    for (const id of ["mountField", "placedField", "clone", "addressField"])
+    for (const id of [
+      "groupField",
+      "groupsPanel",
+      "placedField",
+      "clone",
+      "addressField",
+    ])
       el(id).hidden = !!s;
     for (const id of ["widthField", "depthField", "remove"]) el(id).hidden = !s;
+    el("modePanel").hidden = !!s;
+    el("opticsPanel").hidden =
+      !f || !["moving", "par", "flood"].includes(f.kind);
+    el("panField").hidden = el("tiltField").hidden = f?.kind !== "moving";
+    if (f) {
+      el("group").replaceChildren(
+        new Option("Geen groep", ""),
+        ...getRig().groups.map((g) => new Option(g.name, g.id)),
+      );
+      el("group").value = f.group || "";
+      el("groupMove").disabled = el("groupRename").disabled = !f.group;
+      for (const [key, n] of Object.entries(optics(f))) el(key).value = n;
+    }
     el("aimField").hidden = !f || ["monitor", "laser"].includes(f.kind);
     el("pz").disabled = s?.type === "floor";
-    el("pz").min = p.mount
-      ? -getRig().structures.find((s) => s.id === p.mount).z
-      : 0;
-    el("xLabel").textContent = p.mount ? "X op drager (m)" : "X (m)";
-    el("yLabel").textContent = p.mount ? "Y op drager (m)" : "Y (m)";
-    el("zLabel").textContent = p.mount ? "Z t.o.v. drager (m)" : "Hoogte (m)";
+    el("pz").min = 0;
     if (s) {
       el("sw").value = s.width;
       el("sd").value = s.depth;
     } else {
-      el("mount").value = p.mount || "";
       el("placed").checked = p.placed !== false;
       el("aim").value = p.yaw || 0;
       el("address").max = 513 - f.channels.length;
@@ -126,6 +134,10 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
     ["sw", "width"],
     ["sd", "depth"],
     ["aim", "yaw"],
+    ["pitch", "pitch"],
+    ["spread", "spread"],
+    ["panTravel", "panTravel"],
+    ["tiltTravel", "tiltTravel"],
   ]) {
     el(id).onchange = (e) => {
       const input = e.target;
@@ -136,31 +148,6 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
       const p = position(),
         v = input.valueAsNumber,
         s = structure();
-      if (
-        s &&
-        k === "z" &&
-        getRig().fixtures.some(
-          (f) => f.position.mount === s.id && f.position.z + v < 0,
-        )
-      ) {
-        el("saved").textContent =
-          "Een bevestigd armatuur zou onder de vloer komen.";
-        sync();
-        return;
-      }
-      if (s?.type === "bar" && k === "width") {
-        const ratio = v / s.width;
-        const attached = getRig().fixtures.filter(
-          (f) => f.position.mount === s.id,
-        );
-        if (attached.some((f) => Math.abs(f.position.x * ratio) > 100)) {
-          el("saved").textContent =
-            "De armaturen zouden buiten het instelbereik vallen.";
-          sync();
-          return;
-        }
-        for (const f of attached) f.position.x = round(f.position.x * ratio);
-      }
       p[k] = v;
       update();
     };
@@ -170,30 +157,86 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
     rebuild();
     update();
   };
-  el("mount").onchange = (e) => {
-    const f = fixture(),
-      p = f.position,
-      w = world(getRig(), f);
-    if (e.target.value) {
-      Object.assign(p, {
-        mount: e.target.value,
-        x: 0,
-        y: 0,
-        z: 0,
-        placed: true,
-      });
-    } else {
-      delete p.mount;
-      Object.assign(p, { x: w.x, y: w.y, z: w.z });
-    }
-    rebuild();
+  el("group").onchange = (e) => {
+    fixture().group = e.target.value;
     update();
   };
+  function changeGroup(create) {
+    const name = el("groupName").value.trim();
+    if (!name) {
+      el("saved").textContent = "Vul een groepsnaam in.";
+      return;
+    }
+    const rig = getRig(),
+      f = fixture();
+    if (create) {
+      const g = { id: crypto.randomUUID(), name };
+      rig.groups.push(g);
+      f.group = g.id;
+    } else {
+      const g = rig.groups.find((g) => g.id === f.group);
+      if (!g) return;
+      g.name = name;
+    }
+    el("groupName").value = "";
+    update();
+  }
+  el("groupMove").onclick = () => {
+    const group = fixture().group;
+    if (!group) return;
+    const inputs = ["groupX", "groupY", "groupZ"].map(el);
+    if (
+      inputs.some(
+        (input) =>
+          !input.reportValidity() || !Number.isFinite(input.valueAsNumber),
+      )
+    )
+      return;
+    const members = getRig().fixtures.filter(
+      (f) => f.group === group && f.position.placed !== false,
+    );
+    const axes = ["x", "y", "z"];
+    const next = members.map((f) =>
+      axes.map((k, i) => round(f.position[k] + inputs[i].valueAsNumber)),
+    );
+    if (
+      next.some(
+        ([x, y, z]) =>
+          Math.abs(x) > 100 || Math.abs(y) > 100 || z < 0 || z > 30,
+      )
+    ) {
+      el("saved").textContent =
+        "Deze verplaatsing zet een groepslid buiten het bereik.";
+      return;
+    }
+    members.forEach((f, i) =>
+      axes.forEach((k, j) => (f.position[k] = next[i][j])),
+    );
+    inputs.forEach((e) => (e.value = "0"));
+    update();
+  };
+  el("groupAdd").onclick = () => changeGroup(true);
+  el("groupRename").onclick = () => changeGroup(false);
   el("add").onclick = () => {
     const rig = getRig();
+    const type = el("newType").value;
+    if (["par", "moving", "flood", "monitor"].includes(type)) {
+      const channels =
+        type === "monitor"
+          ? ["Slot 1"]
+          : type === "moving"
+            ? ["Pan", "Tilt", "Dimmer", "R", "G", "B"]
+            : ["Dimmer", "R", "G", "B"];
+      appendFixture({
+        name: el("newType").selectedOptions[0].text,
+        kind: type,
+        position: { x: 0, y: 2, z: 1 },
+        channels,
+      });
+      return;
+    }
     if (rig.structures.length >= 100) return;
-    const type = el("newType").value,
-      [width, depth, z] = defaults[type];
+    const [width, depth, z] = defaults[type];
     const s = {
       id: crypto.randomUUID(),
       type,
@@ -217,10 +260,9 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
     selectFixture(getSelected());
     save();
   };
-  el("clone").onclick = () => {
+  function appendFixture(f) {
     const rig = getRig(),
-      source = fixture(),
-      length = source.channels.length;
+      length = f.channels.length;
     if (rig.fixtures.length >= 128) {
       el("saved").textContent = "De rig bevat al 128 armaturen.";
       return;
@@ -234,25 +276,23 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
       el("saved").textContent = "Geen vrij adresblok van deze lengte.";
       return;
     }
-    const f = structuredClone(source);
-    f.name += " (kopie)";
     f.address = address;
-    f.position.placed = true;
-    f.position.x = Math.min(100, f.position.x + 0.4);
     const i = rig.fixtures.push(f) - 1;
     el("fixture").add(new Option(f.name, String(i)));
     selectFixture(i);
     save();
+  }
+  el("clone").onclick = () => {
+    const f = structuredClone(fixture());
+    f.name += " (kopie)";
+    f.position.placed = true;
+    f.position.x = Math.min(100, f.position.x + 0.4);
+    appendFixture(f);
   };
   el("remove").onclick = () => {
     const s = structure(),
       rig = getRig();
     if (!s) return;
-    for (const f of rig.fixtures.filter((f) => f.position.mount === s.id)) {
-      const w = world(rig, f);
-      delete f.position.mount;
-      Object.assign(f.position, w);
-    }
     rig.structures = rig.structures.filter((other) => other !== s);
     selectFixture(getSelected());
     save();

@@ -290,3 +290,57 @@ canvas.editing:active {
     max-width: 440px;
   }
 }
+
+#cameraTools {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 0 0 12px;
+}
+#cameraTools span,
+#landing {
+  color: #afc3b9;
+  font-size: 13px;
+}
+#landing {
+  margin-top: 8px;
+}
+#cameraTools input {
+  width: 5em;
+}
+#cameraTools input,
+#modePanel input:not([type="file"]),
+#modePanel textarea {
+  background: #202728;
+  border: 1px solid #44504e;
+  border-radius: 5px;
+  color: inherit;
+  font: inherit;
+  padding: 6px;
+}
+#cameraTools label {
+  font-size: 13px;
+}
+canvas.perspective {
+  cursor: grab;
+  touch-action: none;
+}
+canvas.perspective:active {
+  cursor: grabbing;
+}
+#groupsPanel {
+  margin-bottom: 12px;
+}
+#modePanel {
+  margin-top: 16px;
+}
+#modePanel details label {
+  margin: 8px 0;
+}
+#patchInfo {
+  white-space: pre-line;
+}
+#opticsPanel {
+  margin-bottom: 10px;
+}

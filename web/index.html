@@ -28,19 +28,24 @@
         <div class="layoutTools">
           <div class="switch" aria-label="Weergave">
             <button id="front" aria-pressed="true">Podium</button
-            ><button id="top" aria-pressed="false">Plattegrond</button>
+            ><button id="top" aria-pressed="false">Plattegrond</button><button id="three" aria-pressed="false">3D</button>
           </div>
           <button id="edit" aria-pressed="false">Opstelling bewerken</button>
         </div>
+        <div id="cameraTools" hidden>
+          <label>Kijk vanuit <select id="viewpoint"><option value="floor">Dansvloer</option><option value="booth">DJ-booth</option></select></label>
+          <label>Ooghoogte (m)<input type="number" id="eyeHeight" value="1.65" step="0.05" min="0.25" max="12"></label>
+          <button id="recenter">Herstel kijkpunt</button><span>Sleep om rond te kijken · pijltjes om te lopen</span>
+        </div>
         <div class="scene">
           <canvas
-            id="stage"
+            id="stage" tabindex="0"
             aria-label="Podium met moving heads, PARs en floodlights"
           ></canvas>
           <div class="signal" id="status" role="status">Demo</div>
           <div class="orientation" id="orientation">Podiumaanzicht</div>
         </div>
-        <div class="controls">
+        <div id="landing" hidden aria-live="off"></div><div class="controls">
           <label id="lookLabel"
             >Demolook
             <select id="look">
@@ -80,12 +85,11 @@
             publiek.
           </p>
           <label>Naam<input id="objectName" maxlength="80" /></label>
-          <label id="mountField"
-            >Bevestigd aan<select id="mount"></select
-          ></label>
           <label id="placedField"
             ><input type="checkbox" id="placed" /> In podiumbeeld</label
           >
+          <label id="groupField">Lichtgroep<select id="group"></select></label>
+          <details id="groupsPanel"><summary>Lichtgroep bewerken</summary><label>Naam groep<input id="groupName" maxlength="80" placeholder="Bijv. Wash"></label><button id="groupAdd">Groep maken</button> <button id="groupRename">Hernoemen</button><div class="measurements"><label>Δ X (m)<input id="groupX" type="number" value="0" step=".01"></label><label>Δ Y (m)<input id="groupY" type="number" value="0" step=".01"></label><label>Δ hoogte (m)<input id="groupZ" type="number" value="0" step=".01"></label></div><button id="groupMove">Geplaatste groepsleden verschuiven</button></details>
           <div class="measurements">
             <label
               ><span id="xLabel">X (m)</span
@@ -138,17 +142,24 @@
                 required
             /></label>
           </div>
+          <details id="opticsPanel"><summary>Bundel en bewegingsbereik</summary><div class="measurements">
+          <label>Kanteling omlaag (°)<input id="pitch" type="number" min="-180" max="180" step="0.1" required></label>
+          <label>Bundelhoek (°)<input id="spread" type="number" min="1" max="120" step="0.1" required></label>
+          <label id="panField">Panbereik (°)<input id="panTravel" type="number" min="-720" max="720" step="1" required></label>
+          <label id="tiltField">Tiltbereik (°)<input id="tiltTravel" type="number" min="-540" max="540" step="1" required></label></div>
+          <p>0° kanteling is horizontaal. Bij movers geldt de richting bij pan en tilt in de middenstand. Gebruik een negatief bereik om een as om te keren.</p></details>
           <p id="location" class="hint"></p>
           <div class="addObject">
             <label
               >Object toevoegen<select id="newType">
-                <option value="bar">Statief met balk</option>
+                <optgroup label="Armaturen"><option value="par">PAR</option><option value="moving">Moving head</option><option value="flood">Floodlight</option><option value="monitor">Kanaalmonitor</option></optgroup><optgroup label="Decor"><option value="bar">Statief met balk</option>
                 <option value="totem">Trusstotem</option>
                 <option value="booth">DJ-booth</option>
-                <option value="floor">Dansvloer</option>
+                <option value="floor">Dansvloer</option></optgroup>
               </select></label
             ><button id="add" aria-label="Gekozen object toevoegen">+</button>
           </div>
+          <label><input id="showScenery" type="checkbox"> Statieven en truss tonen</label>
           <label id="addressField"
             >DMX-startadres<input
               id="address"
@@ -171,6 +182,18 @@
             <select id="fixture"></select
           ></label>
           <div id="detail"></div>
+        <section id="modePanel">
+          <h3>Fixturemode</h3>
+          <label>DMX-mode<select id="fixtureMode"></select></label>
+          <p id="patchInfo" role="status" class="hint"></p>
+          <details><summary>Profiel of eigen mode</summary>
+            <label class="load">Laad Maestro-fixtureprofiel<input id="profileFile" type="file" accept=".json,application/json"></label>
+            <p>Voor een eigen mode geef je de kanaalnamen in DMX-volgorde op, gescheiden door komma’s. Voor alleen kanaalmonitoring volstaat het aantal.</p>
+            <label>Modenaam<input id="customName" maxlength="80"></label>
+            <label>Aantal kanalen<input id="customCount" type="number" min="1" max="512"></label><label>Kanaalnamen (optioneel), op volgorde<textarea id="customChannels" rows="3"></textarea></label>
+            <button id="customMode">Mode toevoegen</button>
+          </details>
+        </section>
           <h3>DMX-kanalen</h3>
           <div id="channels"></div>
           <p class="hint">
@@ -179,6 +202,7 @@
             kanaalwaarden getoond.
           </p>
         </section>
+
       </aside>
     </main>
     <script type="module" src="/app.js"></script>
