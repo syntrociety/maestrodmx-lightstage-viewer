@@ -22,14 +22,14 @@ export function modeControls(getRig, getFixture, commit) {
     const conflicts = overlap(getRig(), f);
     let info = "DMX " + f.address + "–" + (f.address + f.channels.length - 1);
     if (conflicts.length)
-      info += " · overlap met " + conflicts.map((f) => f.name).join(", ");
+      info += " · overlaps " + conflicts.map((f) => f.name).join(", ");
     if (
       ["moving", "par", "flood"].includes(f.kind) &&
       !f.channels.some((s) => ["R", "G", "B", "W", "Amber"].includes(s)) &&
       !current?.wheel
     )
       info +=
-        "\nDeze mode toont de ruwe kanalen. De kleurmacro’s zijn niet gemodelleerd.";
+        "\nThis mode displays raw channels. Colour macros are not simulated.";
     el("patchInfo").textContent = info;
   }
   function select(modes, m) {
@@ -67,13 +67,13 @@ export function modeControls(getRig, getFixture, commit) {
       (Number.isFinite(n) && n !== channels.length)
     ) {
       el("patchInfo").textContent =
-        "Geef een naam en 1–512 kanalen op. Het aantal moet overeenkomen met de kanaallijst.";
+        "Enter a name and 1–512 channels. The count must match the channel list.";
       return;
     }
     const modes = availableModes(f);
     if (modes.length >= 128 || modes.some((m) => m.name === name)) {
       el("patchInfo").textContent =
-        "Kies een nieuwe, unieke modenaam (maximaal 128 modes).";
+        "Choose a unique mode name (up to 128 modes).";
       return;
     }
     const m = { name, channels };
@@ -84,12 +84,12 @@ export function modeControls(getRig, getFixture, commit) {
     try {
       const file = e.target.files[0];
       if (!file) return;
-      if (file.size > 2000000) throw Error("Profielbestand te groot.");
+      if (file.size > 2000000) throw Error("The profile file is too large.");
       const modes = readProfile(JSON.parse(await file.text()));
       if (f !== getFixture()) return;
       let current = modes.find((m) => sameChannels(m.channels, f.channels));
       if (!current) {
-        let name = "Vorige patch";
+        let name = "Previous patch";
         while (modes.some((m) => m.name === name)) name += " *";
         current = { name, channels: [...f.channels] };
         modes.unshift(current);

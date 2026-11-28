@@ -257,14 +257,14 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
       "rgba(" + state.rgb.join(",") + "," + Math.min(1, a * state.level) + ")";
     if (i === selected && beam)
       result = !active
-        ? "Geen berekende lichtoutput"
+        ? "No visible light output"
         : hit
-          ? "Bundelcentrum op vloer · X " +
+          ? "Beam centre on floor · X " +
             hit[0].toFixed(2) +
             " m · Y " +
             hit[1].toFixed(2) +
             " m"
-          : "Bundelcentrum wijst boven of langs de vloer";
+          : "Beam centre above or parallel to the floor";
     if (active && beam) {
       const u = unit(cross(d, Math.abs(d[2]) > 0.95 ? [1, 0, 0] : [0, 0, 1]));
       const v = cross(d, u);

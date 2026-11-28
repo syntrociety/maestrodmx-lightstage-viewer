@@ -7,7 +7,9 @@ import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
+
+from showlink import IntegrationError, Lexicon, Maestro, show_id
 
 WEB = Path(__file__).resolve().parent / "web"
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
@@ -26,7 +28,7 @@ def decode(packet):
     return int.from_bytes(packet[14:16], "little"), packet[12], packet[18:]
 
 
-ASSETS.update({"/" + name: (name, "text/javascript") for name in ("fixture.js", "modes.js", "scene3d.js")})
+ASSETS.update({"/" + name: (name, "text/javascript") for name in ("fixture.js", "modes.js", "scene3d.js", "showlink.js")})
 
 
 class Receiver:
@@ -74,9 +76,34 @@ class Receiver:
 
 
 class Handler(BaseHTTPRequestHandler):
+    def local_request(self):
+        port = self.server.server_port
+        return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
+
+    def integration(self, action):
+        try:
+            result, status = action(), 200
+        except IntegrationError as exc:
+            result, status = {"error": str(exc)}, 422
+        except (OSError, KeyError, TypeError, ValueError):
+            result, status = {"error": "The integration returned an invalid response."}, 502
+        self.respond(json.dumps(result).encode(), "application/json", status)
+
     def do_GET(self):
-        from urllib.parse import parse_qs
         url = urlparse(self.path)
+        if url.path.startswith("/api/") and not self.local_request():
+            self.send_error(403)
+            return
+        if url.path == "/api/shows":
+            return self.integration(self.server.maestro.shows)
+        if url.path == "/api/tracks":
+            query = parse_qs(url.query).get("q", [""])[0].strip()
+            if not 1 <= len(query) <= 200:
+                self.send_error(400)
+                return
+            return self.integration(lambda: self.server.lexicon.search(query))
+        if url.path == "/api/selected-track":
+            return self.integration(self.server.lexicon.selected)
         if url.path == "/frame":
             key = parse_qs(url.query).get("stream", [""])[0]
             body = json.dumps(self.server.receiver.snapshot(key)).encode()
@@ -89,7 +116,50 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
             return
-        self.send_response(200)
+        self.respond(body, mime)
+
+    def do_POST(self):
+        host = self.headers.get("Host")
+        if (not self.local_request() or self.headers.get("Origin") != f"http://{host}"
+                or self.headers.get("X-Lightstage-Action") != "1"):
+            self.send_error(403)
+            return
+        if self.path not in ("/api/pair", "/api/activate", "/api/assign"):
+            self.send_error(404)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 1 <= length <= 4096:
+                raise ValueError()
+            body = json.loads(self.rfile.read(length))
+            if not isinstance(body, dict):
+                raise ValueError()
+        except ValueError:
+            self.send_error(400)
+            return
+        if self.path == "/api/pair":
+            return self.integration(self.server.lexicon.pair)
+        if self.path == "/api/activate":
+            return self.integration(lambda: self.server.maestro.activate(body.get("showId")))
+        track_id = body.get("trackId")
+        if type(track_id) is not int or track_id < 1:
+            self.send_error(400)
+            return
+        return self.integration(lambda: self.assign(track_id, body.get("showId")))
+
+    def assign(self, track_id, identifier):
+        identifier = show_id(identifier)
+        shows = self.server.maestro.shows()["shows"]
+        selected = next((s for s in shows if s["id"] == identifier), None)
+        if selected is None:
+            raise IntegrationError("This show is no longer on Maestro.")
+        label = selected["name"]
+        if sum(s["name"] == label for s in shows) > 1:
+            label += f" ({identifier[-8:]})"
+        return self.server.lexicon.assign(track_id, identifier, label)
+
+    def respond(self, body, mime, status=200):
+        self.send_response(status)
         self.send_header("Content-Type", mime + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
@@ -107,6 +177,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rig", type=Path, default=WEB / "example.json")
     parser.add_argument("--port", type=int, default=8317)
+    parser.add_argument("--maestro", metavar="MCP_URL", help="Maestro Streamable HTTP MCP endpoint")
+    parser.add_argument("--lexicon-port", type=int, default=48624)
+    parser.add_argument("--lexicon-token-file", type=Path,
+                        default=Path.home() / ".config/lightstage-viewer/lexicon-token")
     parser.add_argument("--open", action="store_true")
     args = parser.parse_args()
     rig = args.rig.read_bytes()
@@ -114,6 +188,8 @@ def main():
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.rig = rig
         server.receiver = Receiver()
+        server.maestro = Maestro(args.maestro)
+        server.lexicon = Lexicon(args.lexicon_port, args.lexicon_token_file)
         threading.Thread(target=server.receiver.listen, daemon=True).start()
         address = f"http://127.0.0.1:{server.server_port}"
         print(f"Lightstage Viewer  {address}  |  ArtDmx UDP 6454", flush=True)

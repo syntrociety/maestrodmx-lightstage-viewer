@@ -31,15 +31,15 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
     };
     el("target").replaceChildren(
       group(
-        "Podiumobjecten",
+        "Stage items",
         rig.structures.map((s) => new Option(s.name, "s:" + s.id)),
       ),
       group(
-        "Armaturen",
+        "Fixtures",
         rig.fixtures.map(
           (f, i) =>
             new Option(
-              f.name + (f.position.placed === false ? " · ongeplaatst" : ""),
+              f.name + (f.position.placed === false ? " · unplaced" : ""),
               "f:" + i,
             ),
         ),
@@ -73,7 +73,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
     el("panField").hidden = el("tiltField").hidden = f?.kind !== "moving";
     if (f) {
       el("group").replaceChildren(
-        new Option("Geen groep", ""),
+        new Option("No group", ""),
         ...getRig().groups.map((g) => new Option(g.name, g.id)),
       );
       el("group").value = f.group || "";
@@ -94,11 +94,11 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
     }
     const w = s || world(getRig(), f);
     el("location").textContent =
-      "Positie in de ruimte · X " +
+      "Position on stage · X " +
       round(w.x) +
       " m · Y " +
       round(w.y) +
-      " m · hoogte " +
+      " m · height " +
       round(w.z) +
       " m";
   }
@@ -164,7 +164,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
   function changeGroup(create) {
     const name = el("groupName").value.trim();
     if (!name) {
-      el("saved").textContent = "Vul een groepsnaam in.";
+      el("saved").textContent = "Enter a group name.";
       return;
     }
     const rig = getRig(),
@@ -206,7 +206,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
       )
     ) {
       el("saved").textContent =
-        "Deze verplaatsing zet een groepslid buiten het bereik.";
+        "This move would place a group member out of bounds.";
       return;
     }
     members.forEach((f, i) =>
@@ -264,7 +264,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
     const rig = getRig(),
       length = f.channels.length;
     if (rig.fixtures.length >= 128) {
-      el("saved").textContent = "De rig bevat al 128 armaturen.";
+      el("saved").textContent = "This rig already contains 128 fixtures.";
       return;
     }
     let address = 1;
@@ -273,7 +273,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
       address = Math.max(address, f.address + f.channels.length);
     }
     if (address + length > 513) {
-      el("saved").textContent = "Geen vrij adresblok van deze lengte.";
+      el("saved").textContent = "No free DMX address range of this size.";
       return;
     }
     f.address = address;
@@ -284,7 +284,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
   }
   el("clone").onclick = () => {
     const f = structuredClone(fixture());
-    f.name += " (kopie)";
+    f.name += " (copy)";
     f.position.placed = true;
     f.position.x = Math.min(100, f.position.x + 0.4);
     appendFixture(f);
@@ -305,7 +305,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = (getRig().name || "podium") + "-opstelling.json";
+    a.download = (getRig().name || "podium") + "-rig.json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };

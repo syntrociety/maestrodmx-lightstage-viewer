@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="nl">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -7,102 +7,122 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <header>
-      <strong><i></i> Lightstage Viewer</strong
-      ><label class="load"
-        >Open rig <input id="file" type="file" accept=".json,application/json"
-      /></label>
+    <header class="appHeader">
+      <div class="brand"><i aria-hidden="true"></i><strong>Lightstage<span> Viewer</span></strong></div>
+      <label class="load">Open rig <input id="file" type="file" accept=".json,application/json" /></label>
     </header>
     <main>
-      <section class="workspace">
+      <section class="workspace" aria-label="Lighting desk">
         <div class="heading">
-          <div>
-            <small>Podiumbeeld</small>
-            <h1 id="rigName">Lichtopstelling</h1>
-          </div>
-          <div class="switch" aria-label="Signaalbron">
-            <button id="demo" aria-pressed="true">Demo</button
-            ><button id="live" aria-pressed="false">Live Art-Net</button>
+          <h1 id="rigName">Lighting rig</h1>
+          <div class="switch" aria-label="Signal source">
+            <button id="demo" aria-pressed="true">Demo</button>
+            <button id="live" aria-pressed="false">Live Art-Net</button>
           </div>
         </div>
-        <div class="layoutTools">
-          <div class="switch" aria-label="Weergave">
-            <button id="front" aria-pressed="true">Podium</button
-            ><button id="top" aria-pressed="false">Plattegrond</button><button id="three" aria-pressed="false">3D</button>
+
+        <section class="stagePanel" aria-label="Stage preview">
+          <div class="layoutTools">
+            <div class="switch" aria-label="View">
+              <button id="front" aria-pressed="true">Stage</button>
+              <button id="top" aria-pressed="false">Floor plan</button>
+              <button id="three" aria-pressed="false">3D</button>
+            </div>
+            <button id="edit" aria-pressed="false">Edit rig</button>
           </div>
-          <button id="edit" aria-pressed="false">Opstelling bewerken</button>
-          <div class="hazeControl">
-            <label for="haze">Nevel</label>
-            <input id="haze" type="range" min="0" max="100" value="35" />
-            <output id="hazeValue" for="haze" aria-hidden="true">35%</output>
+          <div class="scene" id="stageScene">
+            <canvas id="stage" tabindex="0" aria-label="Stage with moving heads, PARs and floodlights"></canvas>
+            <div class="signal" id="status" role="status" data-state="demo">Demo</div>
+            <div class="orientation" id="orientation">Stage view</div>
+            <button id="stageFullscreen" aria-pressed="false">Fullscreen</button>
           </div>
-        </div>
-        <div id="cameraTools" hidden>
-          <label>Kijk vanuit <select id="viewpoint"><option value="floor">Dansvloer</option><option value="booth">DJ-booth</option></select></label>
-          <label>Ooghoogte (m)<input type="number" id="eyeHeight" value="1.65" step="0.05" min="0.25" max="12"></label>
-          <button id="recenter">Herstel kijkpunt</button><span>Sleep om rond te kijken · pijltjes om te lopen</span>
-        </div>
-        <div class="scene">
-          <canvas
-            id="stage" tabindex="0"
-            aria-label="Podium met moving heads, PARs en floodlights"
-          ></canvas>
-          <div class="signal" id="status" role="status">Demo</div>
-          <div class="orientation" id="orientation">Podiumaanzicht</div>
-        </div>
-        <div id="landing" hidden aria-live="off"></div><div class="controls">
-          <label id="lookLabel"
-            >Demolook
-            <select id="look">
-              <option value="warm">Amber</option>
-              <option value="deep">Diepblauw</option>
-              <option value="pulse">Kleurwissel</option>
-            </select></label
-          ><label id="streamLabel" hidden
-            >Bron / universe
-            <select id="stream"></select></label
-          ><button id="pause">Pauzeer demo</button>
-        </div>
-        <details class="musicTools">
-          <summary>Muziek afspelen</summary>
-          <label for="musicFile">Audiobestand</label>
-          <input id="musicFile" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav" />
-          <audio id="musicPlayer" aria-label="Muziekspeler" controls hidden></audio>
-          <p id="musicError" role="status" hidden></p>
-          <p>Stuur de audio-uitgang van je computer naar Line Input op Maestro en kies Live Art-Net om de muziekgestuurde show te zien.</p>
-        </details>
-        <details>
-          <summary>Aansluiten op MaestroDMX</summary>
-          <p>
-            Verbind de computer en Maestro via Ethernet. Open in een kopie van
-            je Stage de Art-Net-uitgang en voeg het LAN-IP van deze computer
-            handmatig als node toe. Patch de testarmaturen op die uitgang met de
-            adressen van je rigbestand. Bij een bestaande Art-Net-uitgang kun je
-            deze computer als extra node toevoegen.
-          </p>
-          <p>
-            Kies Live Art-Net en vervolgens de afzender en het universe uit de
-            ontvangen pakketten. Controleer de universe-offset op Maestro. De
-            fysieke DMX-uitgang krijgt een eigen patch. OSC van een EngineX-deck
-            selecteert shows en bevat geen kanaalwaarden.
-          </p>
+          <div class="stageControls">
+            <div id="cameraTools" hidden>
+              <label>View from <select id="viewpoint"><option value="floor">Dance floor</option><option value="booth">DJ booth</option></select></label>
+              <label class="eyeControl">Eye height (m)<input type="number" id="eyeHeight" value="1.65" step="0.05" min="0.25" max="12" /></label>
+              <button id="recenter" title="Drag to look around. Use arrow keys to move.">Reset camera</button>
+            </div>
+            <div class="hazeControl">
+              <label for="haze">Haze</label>
+              <input id="haze" type="range" min="0" max="100" value="35" />
+              <output id="hazeValue" for="haze" aria-hidden="true">35%</output>
+            </div>
+          </div>
+          <div class="stageReadout">
+            <div id="landing" hidden></div>
+            <div class="controls">
+              <label id="lookLabel">Demo look
+                <select id="look"><option value="warm">Amber</option><option value="deep">Deep blue</option><option value="pulse">Colour cycle</option></select>
+              </label>
+              <label id="streamLabel" hidden>Source / universe <select id="stream"></select></label>
+              <button id="pause">Pause demo</button>
+            </div>
+          </div>
+        </section>
+
+        <details class="connection">
+          <summary>Connect to MaestroDMX</summary>
+          <p>Connect the computer and Maestro over Ethernet. Add the computer as an Art-Net node on a copy of your stage, then patch the fixtures to that output using the rig addresses.</p>
+          <p>Choose Live Art-Net and select the source and universe. Check the universe offset on Maestro. Route music to Line Input for audio reactivity.</p>
         </details>
         <p id="notice" role="alert"></p>
       </section>
-      <aside>
+      <div class="rightRail">
+        <div class="controlDeck">
+          <section id="showTools" class="deckCard" aria-labelledby="showHeading">
+            <h2 id="showHeading">Lighting show</h2>
+            <p id="activeShowName" class="activeShow" hidden></p>
+            <div class="showRow">
+              <label class="srOnly" for="maestroShow">Maestro show</label>
+              <select id="maestroShow" disabled></select>
+              <button id="activateShow" class="primary" disabled>Activate show</button>
+              <button id="reloadShows">Refresh shows</button>
+            </div>
+            <details class="lexiconTools">
+              <summary>Assign to a Lexicon track</summary>
+              <form id="lexiconSearch">
+                <div class="showRow">
+                  <label class="srOnly" for="trackQuery">Track title in Lexicon</label>
+                  <input id="trackQuery" type="search" placeholder="Search by title" maxlength="200" required />
+                  <button type="submit">Search</button>
+                </div>
+                <div class="showRow">
+                  <button id="useSelectedTrack" type="button">Use selected Lexicon track</button>
+                  <button id="pairLexicon" type="button">Connect Lexicon</button>
+                </div>
+              </form>
+              <div class="showRow">
+                <label class="srOnly" for="lexiconTrack">Track</label>
+                <select id="lexiconTrack" disabled></select>
+                <button id="assignShow" class="primary" disabled>Assign show to track</button>
+              </div>
+            </details>
+            <p id="showMessage" role="status"></p>
+          </section>
+
+          <section class="deckCard musicTools" aria-labelledby="musicHeading">
+            <h2 id="musicHeading">Music playback</h2>
+            <label class="srOnly" for="musicFile">Audio file</label>
+            <input id="musicFile" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav" />
+            <audio id="musicPlayer" aria-label="Music player" controls hidden></audio>
+            <p id="musicError" role="status" hidden></p>
+            <p class="hint">Route audio from your computer or mixer to Line Input on Maestro.</p>
+          </section>
+        </div>
+      <aside aria-label="Fixture inspector and layout">
         <section id="editor" hidden>
-          <h2>Opstelling</h2>
-          <label>Onderdeel<select id="target"></select></label>
+          <h2>Rig layout</h2>
+          <label>Item<select id="target"></select></label>
           <p class="hint">
-            Sleep in de plattegrond of vul meters in. Positieve Y loopt richting
-            publiek.
+            Drag in the floor plan or enter coordinates in metres. Positive Y points toward
+            the audience.
           </p>
-          <label>Naam<input id="objectName" maxlength="80" /></label>
+          <label>Name<input id="objectName" maxlength="80" /></label>
           <label id="placedField"
-            ><input type="checkbox" id="placed" /> In podiumbeeld</label
+            ><input type="checkbox" id="placed" /> Show on stage</label
           >
-          <label id="groupField">Lichtgroep<select id="group"></select></label>
-          <details id="groupsPanel"><summary>Lichtgroep bewerken</summary><label>Naam groep<input id="groupName" maxlength="80" placeholder="Bijv. Wash"></label><button id="groupAdd">Groep maken</button> <button id="groupRename">Hernoemen</button><div class="measurements"><label>Δ X (m)<input id="groupX" type="number" value="0" step=".01"></label><label>Δ Y (m)<input id="groupY" type="number" value="0" step=".01"></label><label>Δ hoogte (m)<input id="groupZ" type="number" value="0" step=".01"></label></div><button id="groupMove">Geplaatste groepsleden verschuiven</button></details>
+          <label id="groupField">Fixture group<select id="group"></select></label>
+          <details id="groupsPanel"><summary>Edit fixture group</summary><label>Group name<input id="groupName" maxlength="80" placeholder="e.g. Wash"></label><button id="groupAdd">Create group</button> <button id="groupRename">Rename</button><div class="measurements"><label>Δ X (m)<input id="groupX" type="number" value="0" step=".01"></label><label>Δ Y (m)<input id="groupY" type="number" value="0" step=".01"></label><label>Δ height (m)<input id="groupZ" type="number" value="0" step=".01"></label></div><button id="groupMove">Move placed group members</button></details>
           <div class="measurements">
             <label
               ><span id="xLabel">X (m)</span
@@ -125,11 +145,11 @@
                 required
             /></label>
             <label
-              ><span id="zLabel">Hoogte (m)</span
+              ><span id="zLabel">Height (m)</span
               ><input id="pz" type="number" step="0.01" max="30" required
             /></label>
             <label id="aimField"
-              >Richting (°)<input
+              >Heading (°)<input
                 id="aim"
                 type="number"
                 min="-180"
@@ -137,7 +157,7 @@
                 step="1"
                 required /></label
             ><label id="widthField"
-              >Breedte (m)<input
+              >Width (m)<input
                 id="sw"
                 type="number"
                 min="0.1"
@@ -146,7 +166,7 @@
                 required
             /></label>
             <label id="depthField"
-              >Diepte (m)<input
+              >Depth (m)<input
                 id="sd"
                 type="number"
                 min="0.1"
@@ -155,26 +175,26 @@
                 required
             /></label>
           </div>
-          <details id="opticsPanel"><summary>Bundel en bewegingsbereik</summary><div class="measurements">
-          <label>Kanteling omlaag (°)<input id="pitch" type="number" min="-180" max="180" step="0.1" required></label>
-          <label>Bundelhoek (°)<input id="spread" type="number" min="1" max="120" step="0.1" required></label>
-          <label id="panField">Panbereik (°)<input id="panTravel" type="number" min="-720" max="720" step="1" required></label>
-          <label id="tiltField">Tiltbereik (°)<input id="tiltTravel" type="number" min="-540" max="540" step="1" required></label></div>
-          <p>0° kanteling is horizontaal. Bij movers geldt de richting bij pan en tilt in de middenstand. Gebruik een negatief bereik om een as om te keren.</p></details>
+          <details id="opticsPanel"><summary>Beam and movement range</summary><div class="measurements">
+          <label>Downward tilt (°)<input id="pitch" type="number" min="-180" max="180" step="0.1" required></label>
+          <label>Beam angle (°)<input id="spread" type="number" min="1" max="120" step="0.1" required></label>
+          <label id="panField">Pan range (°)<input id="panTravel" type="number" min="-720" max="720" step="1" required></label>
+          <label id="tiltField">Tilt range (°)<input id="tiltTravel" type="number" min="-540" max="540" step="1" required></label></div>
+          <p>A tilt of 0° is horizontal. For moving heads, heading applies at the pan and tilt midpoint. Enter a negative range to reverse an axis.</p></details>
           <p id="location" class="hint"></p>
           <div class="addObject">
             <label
-              >Object toevoegen<select id="newType">
-                <optgroup label="Armaturen"><option value="par">PAR</option><option value="moving">Moving head</option><option value="flood">Floodlight</option><option value="monitor">Kanaalmonitor</option></optgroup><optgroup label="Decor"><option value="bar">Statief met balk</option>
-                <option value="totem">Trusstotem</option>
-                <option value="booth">DJ-booth</option>
-                <option value="floor">Dansvloer</option></optgroup>
+              >Add item<select id="newType">
+                <optgroup label="Fixtures"><option value="par">PAR</option><option value="moving">Moving head</option><option value="flood">Floodlight</option><option value="monitor">Channel monitor</option></optgroup><optgroup label="Scenery"><option value="bar">Stand with lighting bar</option>
+                <option value="totem">Truss tower</option>
+                <option value="booth">DJ booth</option>
+                <option value="floor">Dance floor</option></optgroup>
               </select></label
-            ><button id="add" aria-label="Gekozen object toevoegen">+</button>
+            ><button id="add" aria-label="Add selected item">+</button>
           </div>
-          <label><input id="showScenery" type="checkbox"> Statieven en truss tonen</label>
+          <label><input id="showScenery" type="checkbox"> Show stands and truss</label>
           <label id="addressField"
-            >DMX-startadres<input
+            >DMX start address<input
               id="address"
               type="number"
               min="1"
@@ -182,41 +202,39 @@
               step="1"
               required
           /></label>
-          <button id="clone">Armatuur dupliceren</button>
-          <button id="remove">Object verwijderen</button>
-          <button id="download">Rig downloaden</button>
+          <button id="clone">Duplicate fixture</button>
+          <button id="remove">Remove item</button>
+          <button id="download">Download rig</button>
           <p id="saved" class="hint" role="status"></p>
         </section>
         <section id="inspector">
-          <small>Inspector</small>
-          <h2>Armaturen</h2>
+          <h2>Fixtures</h2>
           <label
-            >Armatuur
+            >Fixture
             <select id="fixture"></select
           ></label>
           <div id="detail"></div>
         <section id="modePanel">
-          <h3>Fixturemode</h3>
-          <label>DMX-mode<select id="fixtureMode"></select></label>
+          <h3>Fixture mode</h3>
+          <label>DMX mode<select id="fixtureMode"></select></label>
           <p id="patchInfo" role="status" class="hint"></p>
-          <details><summary>Profiel of eigen mode</summary>
-            <label class="load">Laad Maestro-fixtureprofiel<input id="profileFile" type="file" accept=".json,application/json"></label>
-            <p>Voor een eigen mode geef je de kanaalnamen in DMX-volgorde op, gescheiden door komma’s. Voor alleen kanaalmonitoring volstaat het aantal.</p>
-            <label>Modenaam<input id="customName" maxlength="80"></label>
-            <label>Aantal kanalen<input id="customCount" type="number" min="1" max="512"></label><label>Kanaalnamen (optioneel), op volgorde<textarea id="customChannels" rows="3"></textarea></label>
-            <button id="customMode">Mode toevoegen</button>
+          <details><summary>Profile or custom mode</summary>
+            <label class="load">Load Maestro fixture profile<input id="profileFile" type="file" accept=".json,application/json"></label>
+            <p>For a custom mode, enter comma-separated channel names in DMX order. To monitor raw channels, enter the channel count.</p>
+            <label>Mode name<input id="customName" maxlength="80"></label>
+            <label>Channel count<input id="customCount" type="number" min="1" max="512"></label><label>Channel names in order (optional)<textarea id="customChannels" rows="3"></textarea></label>
+            <button id="customMode">Add mode</button>
           </details>
         </section>
-          <h3>DMX-kanalen</h3>
+          <h3 class="channelHeading">DMX channels</h3>
           <div id="channels"></div>
           <p class="hint">
-            Schematische kleuren en bundels. De richting hangt ook af van
-            montage en kalibratie. Shutter, strobe, gobo en zoom worden als
-            kanaalwaarden getoond.
+            Beam directions depend on mounting and calibration. Shutter, strobe, gobo and zoom are shown as channel values.
           </p>
         </section>
 
       </aside>
+      </div>
     </main>
     <script type="module" src="/app.js"></script>
   </body>

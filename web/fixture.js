@@ -14,13 +14,13 @@ const aliases = {
 export function readProfile(data) {
   const rows = data?.fixtureProfile?.mode;
   if (!Array.isArray(rows) || !rows.length)
-    throw Error("Kies een MaestroDMX fixtureprofiel met modes.");
+    throw Error("Choose a MaestroDMX fixture profile with modes.");
   const modes = rows.map((m) => {
     if (
       !Array.isArray(m.attribute) ||
       m.attribute.some((a) => !a || typeof a.name !== "string")
     )
-      throw Error("Kanaallijst ontbreekt in het profiel.");
+      throw Error("The profile has no channel list.");
     const result = {
       name: m.name,
       channels: m.attribute.map((a) => aliases[a.type] || a.name),
@@ -52,7 +52,7 @@ export function readProfile(data) {
 }
 export function validateModes(modes) {
   if (!Array.isArray(modes) || modes.length > 128 || !modes.length)
-    throw Error("Ongeldige modelijst.");
+    throw Error("Invalid mode list.");
   const names = new Set();
   for (const m of modes) {
     if (
@@ -65,7 +65,7 @@ export function validateModes(modes) {
       m.channels.length > 512 ||
       m.channels.some((c) => typeof c !== "string" || !c.trim())
     )
-      throw Error("Een mode heeft een ongeldige naam of kanaalvolgorde.");
+      throw Error("A mode has an invalid name or channel order.");
     names.add(m.name);
     if (
       m.wheel &&
@@ -85,13 +85,13 @@ export function validateModes(modes) {
             s.rgb.some((v) => !Number.isInteger(v) || v < 0 || v > 255),
         ))
     )
-      throw Error("Ongeldige kleuren in het fixtureprofiel.");
+      throw Error("Invalid colours in the fixture profile.");
   }
 }
 export const sameChannels = (a, b) =>
   a.length === b.length && a.every((s, i) => s === b[i]);
 export function availableModes(f) {
-  return f.modes || [{ name: "Huidige patch", channels: f.channels }];
+  return f.modes || [{ name: "Current patch", channels: f.channels }];
 }
 export function currentMode(f) {
   return (
@@ -103,7 +103,7 @@ export function currentMode(f) {
 export function applyMode(f, m) {
   if (f.address + m.channels.length - 1 > 512)
     throw Error(
-      "Deze mode valt buiten kanaal 512. Verlaag eerst het startadres.",
+      "This mode exceeds channel 512. Lower the start address first.",
     );
   f.channels = [...m.channels];
   f.mode = m.name;

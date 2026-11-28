@@ -1,6 +1,7 @@
 import { viewpoint, draw3D, moveCamera, beamRay } from "./scene3d.js";
 import { validateModes, currentMode, photometry } from "./fixture.js";
 import { modeControls } from "./modes.js";
+import "./showlink.js";
 import {
   prepareLayout,
   world,
@@ -12,6 +13,44 @@ import { createEditor } from "./editor.js";
 const el = (id) => document.getElementById(id);
 const canvas = el("stage"),
   ctx = canvas.getContext("2d");
+const stageScene = el("stageScene");
+const fullScreenButton = el("stageFullscreen");
+
+function updateFullscreen() {
+  const expanded = stageScene.classList.contains("expanded");
+  const active = document.fullscreenElement === stageScene || expanded;
+  document.body.classList.toggle("stageExpanded", expanded);
+  fullScreenButton.textContent = active ? "Exit fullscreen" : "Fullscreen";
+  fullScreenButton.setAttribute("aria-pressed", String(active));
+}
+fullScreenButton.onclick = async () => {
+  if (document.fullscreenElement === stageScene) {
+    await document.exitFullscreen();
+  } else if (stageScene.classList.contains("expanded")) {
+    stageScene.classList.remove("expanded");
+  } else {
+    try {
+      if (!stageScene.requestFullscreen) throw Error();
+      await stageScene.requestFullscreen();
+    } catch {
+      stageScene.classList.add("expanded");
+    }
+  }
+  updateFullscreen();
+};
+document.addEventListener("fullscreenchange", updateFullscreen);
+document.addEventListener("keydown", (event) => {
+  if (!stageScene.classList.contains("expanded")) return;
+  if (event.key === "Escape") {
+    stageScene.classList.remove("expanded");
+    updateFullscreen();
+    fullScreenButton.focus();
+  } else if (event.key === "Tab") {
+    event.preventDefault();
+    (document.activeElement === canvas ? fullScreenButton : canvas).focus();
+  }
+});
+
 const hazeControl = el("haze");
 const defaultHaze = Number(hazeControl.defaultValue);
 const hazeKey = "lightstage/haze";
@@ -61,7 +100,7 @@ function validate(data) {
     !data.fixtures.length ||
     data.fixtures.length > 128
   )
-    throw Error("Ongeldige rig of leeg armaturenregister.");
+    throw Error("Invalid rig or empty fixture list.");
   for (const f of data.fixtures) {
     if (
       !f ||
@@ -75,14 +114,14 @@ function validate(data) {
       f.address + f.channels.length - 1 > 512
     )
       throw Error(
-        "Controleer het armatuurtype, de positie en het DMX-adres in het rigbestand.",
+        "Check the fixture type, position and DMX address in the rig file.",
       );
   }
   for (const f of data.fixtures) {
     if (f.modes) {
       validateModes(f.modes);
       if (!currentMode(f))
-        throw Error("De kanaalvolgorde ontbreekt in de modelijst.");
+        throw Error("The channel order is missing from the fixture modes.");
     }
   }
   return prepareLayout(data);
@@ -114,10 +153,10 @@ const modes = modeControls(
 function saveLayout() {
   try {
     localStorage.setItem(storageKey, JSON.stringify(rig));
-    el("saved").textContent = "Opgeslagen in deze browser.";
+    el("saved").textContent = "Saved in this browser.";
   } catch {
     el("saved").textContent =
-      "Browseropslag niet beschikbaar. Download je rig om te bewaren.";
+      "Browser storage is unavailable. Download the rig to save it.";
   }
 }
 function draftKey(data) {
@@ -179,7 +218,7 @@ function install(data, restore = false) {
       }
     } catch {
       el("notice").textContent =
-        "De opgeslagen indeling kon niet worden geladen.";
+        "The saved layout could not be loaded.";
     }
   }
   editor.reset();
@@ -217,7 +256,7 @@ el("file").onchange = async (e) => {
   try {
     const file = e.target.files[0];
     if (!file) return;
-    if (file.size > 500000) throw Error("Rigbestand is te groot.");
+    if (file.size > 500000) throw Error("The rig file is too large.");
     install(JSON.parse(await file.text()));
     el("notice").textContent = "";
   } catch (err) {
@@ -233,9 +272,14 @@ function setMode(next) {
   el("live").setAttribute("aria-pressed", String(mode === "live"));
   el("lookLabel").hidden = el("pause").hidden = mode === "live";
   el("streamLabel").hidden = mode === "demo";
-  el("status").textContent =
-    mode === "demo" ? "Demo · simulatie" : "Wachten op Art-Net";
+  if (mode === "demo") updateSignal("Demo · simulation", "demo");
+  else updateSignal("Waiting for Art-Net", "waiting");
   lastPanel = -1000;
+}
+function updateSignal(message, state) {
+  const signal = el("status");
+  if (signal.textContent !== message) signal.textContent = message;
+  signal.dataset.state = state;
 }
 el("live").onclick = () => setMode("live");
 el("demo").onclick = () => setMode("demo");
@@ -250,14 +294,16 @@ el("musicFile").onchange = (event) => {
   musicUrl = URL.createObjectURL(file);
   musicPlayer.src = musicUrl;
   musicPlayer.hidden = false;
+  if (!el("trackQuery").value)
+    el("trackQuery").value = file.name.replace(/\.[^\.]+$/, "");
 };
 musicPlayer.onerror = () => {
-  musicError.textContent = "Dit audiobestand kan niet worden afgespeeld.";
+  musicError.textContent = "This audio file could not be played.";
   musicError.hidden = false;
 };
 el("pause").onclick = () => {
   paused = !paused;
-  el("pause").textContent = paused ? "Hervat demo" : "Pauzeer demo";
+  el("pause").textContent = paused ? "Resume demo" : "Pause demo";
 };
 el("stream").onchange = () => {
   streamKey = el("stream").value;
@@ -280,7 +326,7 @@ async function poll() {
         const menu = el("stream");
         if (JSON.stringify(options) !== menu.dataset.list) {
           menu.replaceChildren(
-            new Option("Automatisch bij één bron", ""),
+            new Option("Automatic with one source", ""),
             ...options.map((x) => new Option(x, x)),
           );
           menu.value = requested;
@@ -288,18 +334,20 @@ async function poll() {
         }
         frame = d.slots;
         fresh = d.fresh;
-        el("status").textContent =
+        updateSignal(
           d.error ||
           (fresh
-            ? "Live · " + d.selected + " · " + frame.length + " kanalen"
+            ? "Live · " + d.selected + " · " + frame.length + " channels"
             : d.streams.length > 1 && !requested
-              ? "Kies een bron en universe"
-              : "Geen actueel Art-Net-signaal");
+              ? "Select a source and universe"
+              : "No current Art-Net signal"),
+          fresh ? "live" : "waiting",
+        );
       }
     } catch {
       fresh = false;
       frame = [];
-      if (mode === "live") el("status").textContent = "Ontvanger onbereikbaar";
+      if (mode === "live") updateSignal("Receiver unavailable", "waiting");
     }
   }
   setTimeout(poll, 85);
@@ -497,10 +545,13 @@ function paint(ms) {
     canvas.width = width;
     canvas.height = height;
   }
-  ctx.setTransform(width / 1000, 0, 0, height / 560, 0, 0);
+  const { scale, x, y } = stageViewport(width, height);
+  ctx.resetTransform();
+  ctx.clearRect(0, 0, width, height);
+  ctx.setTransform(scale, 0, 0, scale, x, y);
   const bg = ctx.createLinearGradient(0, 0, 0, 560);
-  bg.addColorStop(0, "#0b1014");
-  bg.addColorStop(1, "#1b2427");
+  bg.addColorStop(0, "#091018");
+  bg.addColorStop(1, "#1a292f");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 1000, 560);
   hitAreas = [];
@@ -555,6 +606,7 @@ function updatePanel() {
   const rows = f.channels.map((name, i) => {
     const row = document.createElement("div");
     row.className = "channel";
+    row.style.setProperty("--dmx-progress", ((v[i] || 0) * 100) / 255 + "%");
     for (const value of [f.address + i, name, v[i] ?? "—"]) {
       const s = document.createElement("span");
       s.textContent = value;
@@ -575,10 +627,10 @@ function changeView(top, three = false) {
   el("front").setAttribute("aria-pressed", String(!top && !three));
   el("top").setAttribute("aria-pressed", String(top));
   el("orientation").textContent = three
-    ? "3D · perspectief"
+    ? "3D · perspective"
     : top
-      ? "Plattegrond · publiek onderaan"
-      : "Podiumaanzicht vanuit het publiek";
+      ? "Floor plan · audience at the bottom"
+      : "Stage view from the audience";
   canvas.classList.toggle("editing", editing && top);
 }
 function resetCamera() {
@@ -623,8 +675,8 @@ el("edit").onclick = () => {
   el("inspector").hidden = editing;
   el("edit").setAttribute("aria-pressed", String(editing));
   el("edit").textContent = editing
-    ? "Bewerken afronden"
-    : "Opstelling bewerken";
+    ? "Done editing"
+    : "Edit rig";
   el(editing ? "addressField" : "detail").after(el("modePanel"));
   el("modePanel").hidden = false;
   if (!editing) select(selected);
@@ -633,11 +685,18 @@ el("edit").onclick = () => {
     changeView(true);
   } else changeView(false);
 };
+function stageViewport(width, height) {
+  const scale = perspective
+    ? Math.max(width / 1000, height / 560)
+    : Math.min(width / 1000, height / 560);
+  return { scale, x: (width - 1000 * scale) / 2, y: (height - 560 * scale) / 2 };
+}
 function pointer(e) {
   const r = canvas.getBoundingClientRect();
+  const { scale, x, y } = stageViewport(r.width, r.height);
   return {
-    x: ((e.clientX - r.left) * 1000) / r.width,
-    y: ((e.clientY - r.top) * 560) / r.height,
+    x: (e.clientX - r.left - x) / scale,
+    y: (e.clientY - r.top - y) / scale,
   };
 }
 canvas.onpointerdown = (e) => {
@@ -708,8 +767,9 @@ canvas.onlostpointercapture = (e) => {
 };
 try {
   install(await (await fetch("/rig.json")).json(), true);
+  changeView(false, true);
 } catch (err) {
-  el("notice").textContent = "Rig laden mislukt. " + err.message;
+  el("notice").textContent = "Could not load the rig. " + err.message;
 }
 setMode("demo");
 poll();

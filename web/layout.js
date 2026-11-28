@@ -1,16 +1,16 @@
 // World coordinates in metres. Mounted fixture offsets are relative to the support top.
 export const types = {
-  booth: "DJ-booth",
-  bar: "Statief met balk",
-  totem: "Trusstotem",
-  floor: "Dansvloer",
+  booth: "DJ booth",
+  bar: "Stand with lighting bar",
+  totem: "Truss tower",
+  floor: "Dance floor",
 };
 const bounded = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
 
 export function prepareLayout(rig) {
   if (rig.structures === undefined) rig.structures = [];
   if (!Array.isArray(rig.structures) || rig.structures.length > 100)
-    throw Error("Ongeldige lijst podiumobjecten.");
+    throw Error("Invalid list of stage items.");
   const ids = new Set();
   for (const s of rig.structures) {
     if (
@@ -27,14 +27,14 @@ export function prepareLayout(rig) {
       !bounded(s.depth, 0.1, 100)
     )
       throw Error(
-        "Ongeldige positie, afmetingen of identificatie van een podiumobject.",
+        "Invalid position, size or ID for a stage item.",
       );
     ids.add(s.id);
   }
   for (const f of rig.fixtures) {
     if (f.position === undefined) {
       if (![f.x, f.y].every((n) => bounded(n, 0, 1)))
-        throw Error("Positie ontbreekt bij " + f.name);
+        throw Error("Position missing for " + f.name);
       f.position = {
         x: Math.round((f.x - 0.5) * 1600) / 100,
         y: Math.round(f.y * 800) / 100,
@@ -53,12 +53,12 @@ export function prepareLayout(rig) {
       (p.placed !== undefined && typeof p.placed !== "boolean") ||
       world(rig, f).z < 0
     )
-      throw Error("Controleer de plaatsing van " + f.name);
+      throw Error("Check the position of " + f.name);
   }
   if (rig.groups === undefined) rig.groups = [];
   const groupIds = new Set();
   if (!Array.isArray(rig.groups))
-    throw Error("Ongeldige lijst met lichtgroepen.");
+    throw Error("Invalid list of fixture groups.");
   for (const g of rig.groups) {
     if (
       !g ||
@@ -68,13 +68,13 @@ export function prepareLayout(rig) {
       !g.name.trim() ||
       groupIds.has(g.id)
     )
-      throw Error("Ongeldige lichtgroep.");
+      throw Error("Invalid fixture group.");
     groupIds.add(g.id);
   }
   for (const f of rig.fixtures) {
     const p = f.position;
     if (f.group && !groupIds.has(f.group))
-      throw Error("Onbekende groep bij " + f.name);
+      throw Error("Unknown group for " + f.name);
     for (const [key, lo, hi] of [
       ["pitch", -180, 180],
       ["spread", 1, 120],
@@ -82,7 +82,7 @@ export function prepareLayout(rig) {
       ["tiltTravel", -540, 540],
     ]) {
       if (p[key] !== undefined && !bounded(p[key], lo, hi))
-        throw Error("Ongeldige bundelinstelling bij " + f.name);
+        throw Error("Invalid beam settings for " + f.name);
     }
     if (p.mount) {
       const absolute = world(rig, f);
