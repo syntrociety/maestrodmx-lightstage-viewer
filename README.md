@@ -21,7 +21,11 @@ The browser interface runs at http://127.0.0.1:8317. The receiver listens for Ar
 
 Read the [MaestroDMX Art-Net guide](https://maestrodmx.freshdesk.com/support/solutions/articles/153000252041-art-net-and-maestrodmx) and [Art-Net specification](https://art-net.org.uk/downloads/art-net.pdf) for routing details. EngineX OSC show changes can operate alongside the viewer. The visualizer reads DMX values computed by the lighting controller.
 
+To play a track from the viewer, open **Muziek afspelen**, choose a local audio file, and press Play. The browser sends sound to the computer's audio output. Connect that output to MaestroDMX's stereo RCA line input and select an audio-reactive cue. You can also play from another app using the same output. Check the incoming signal in MaestroDMX under **System → Audio**. [MaestroDMX audio setup](https://maestrodmx.freshdesk.com/support/solutions/articles/153000069597-configuring-audio)
+
 ## Arrange your stage
+
+Use the **Nevel** slider to adjust beam visibility and soften the edges of the light on the floor. At 0% the floor still receives light. The setting is shared by the stage views and saved in your browser.
 
 Choose **Opstelling bewerken**. Switch between **Plattegrond** (top view, drag to move) and **Podium** (audience view with elevation). Use the object dropdown for fixtures that overlap or have not yet been placed. Enter X, Y and height in metres. Positive Y points towards the audience. Use the direction control to aim the schematic light footprint (0° towards the audience, 90° to the right).
 

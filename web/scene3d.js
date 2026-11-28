@@ -103,7 +103,7 @@ export function moveCamera(pose, side, forward) {
   pose.eye[0] += -side * c + forward * s;
   pose.eye[1] += side * s + forward * c;
 }
-export function draw3D(ctx, rig, pose, values, selected, showScenery) {
+export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
   const forward = [
     Math.sin(pose.yaw) * Math.cos(pose.pitch),
     Math.cos(pose.yaw) * Math.cos(pose.pitch),
@@ -118,6 +118,14 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery) {
   const screen = (p) => [500 + (415 * p[0]) / p[2], 280 - (415 * p[1]) / p[2]];
   const queue = [],
     pick = [];
+  const layers =
+    haze.strength > 0
+      ? [
+          [1.12, 0.022, 0.035, 6],
+          [0.86, 0.055, 0.095, 4],
+          [0.55, 0.038, 0.115, 4],
+        ]
+      : [[1, 0, 0.226, 4]];
   function poly(points, fill, stroke, layer = 1, blur = 0) {
     const verts = clip(points.map(camera), (v) => v[2] - near);
     if (verts.length < 3) return;
@@ -267,11 +275,9 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery) {
 
       // The floor cuts each cone at a different angle. Overlapping, feathered
       // silhouettes give both the scattered light and the footprint a soft falloff.
-      for (const [width, air, ground, blur] of [
-        [1.12, 0.022, 0.035, 6],
-        [0.86, 0.055, 0.095, 4],
-        [0.55, 0.038, 0.115, 4],
-      ]) {
+      for (const [baseWidth, air, ground, baseBlur] of layers) {
+        const width = 1 + (baseWidth - 1) * haze.feather;
+        const blur = baseBlur * (0.15 + 0.85 * haze.feather);
         const ends = ring.map(([a, b]) =>
           plus(
             p,
@@ -289,13 +295,13 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery) {
             floor.push(plus(p, minus(a, p), p[2] / (p[2] - a[2])));
           if ((a[2] < 0) !== (b[2] < 0))
             floor.push(plus(a, minus(b, a), -a[2] / (b[2] - a[2])));
-          throughAir.push(...project([p, a, b]));
+          if (air) throughAir.push(...project([p, a, b]));
         }
-        throughAir.push(...project(ends));
+        if (air) throughAir.push(...project(ends));
         if (throughAir.length >= 3) {
           const verts = convexHull(throughAir.map(screen));
           const first = camera(p), last = camera(plus(p, d, length));
-          const glow = air * scatter;
+          const glow = air * scatter * haze.strength;
           let fill = tint(glow);
           if (first[2] >= near && last[2] >= near) {
             const [x, y] = screen(first), [tx, ty] = screen(last);

@@ -12,6 +12,34 @@ import { createEditor } from "./editor.js";
 const el = (id) => document.getElementById(id);
 const canvas = el("stage"),
   ctx = canvas.getContext("2d");
+const hazeControl = el("haze");
+const defaultHaze = Number(hazeControl.defaultValue);
+const hazeKey = "lightstage/haze";
+const haze = { strength: 1, feather: 1 };
+
+function updateHaze() {
+  const percentage = hazeControl.valueAsNumber;
+  const strength = percentage / defaultHaze;
+  haze.strength = strength;
+  haze.feather = (2 * strength) / (1 + strength);
+  el("hazeValue").value = percentage + "%";
+  hazeControl.setAttribute("aria-valuetext", percentage + "%");
+}
+try {
+  const saved = localStorage.getItem(hazeKey);
+  if (saved !== null) hazeControl.value = saved;
+} catch {
+  // The slider still works when browser storage is unavailable.
+}
+updateHaze();
+hazeControl.oninput = updateHaze;
+hazeControl.onchange = () => {
+  try {
+    localStorage.setItem(hazeKey, hazeControl.value);
+  } catch {
+    // The current setting remains active in this tab.
+  }
+};
 const supported = ["moving", "par", "flood", "monitor", "laser"];
 let rig,
   mode = "demo",
@@ -211,6 +239,22 @@ function setMode(next) {
 }
 el("live").onclick = () => setMode("live");
 el("demo").onclick = () => setMode("demo");
+const musicPlayer = el("musicPlayer");
+const musicError = el("musicError");
+let musicUrl = "";
+el("musicFile").onchange = (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  musicError.hidden = true;
+  if (musicUrl) URL.revokeObjectURL(musicUrl);
+  musicUrl = URL.createObjectURL(file);
+  musicPlayer.src = musicUrl;
+  musicPlayer.hidden = false;
+};
+musicPlayer.onerror = () => {
+  musicError.textContent = "Dit audiobestand kan niet worden afgespeeld.";
+  musicError.hidden = false;
+};
 el("pause").onclick = () => {
   paused = !paused;
   el("pause").textContent = paused ? "Hervat demo" : "Pauzeer demo";
@@ -318,27 +362,30 @@ function drawFixture(f, i) {
     Math.min(72, cam.scale * (flood ? 1.2 : moving ? 0.38 : 0.48)),
   );
   if (!monitor && brightness > 0) {
+    const { strength, feather } = haze;
     ctx.save();
     ctx.globalCompositeOperation = "screen";
-    ctx.filter = "blur(" + (4 * canvas.width) / 1000 + "px)";
-    for (const [width, opacity] of [[1, 0.07], [0.7, 0.13], [0.42, 0.1]]) {
-      const grad = ctx.createLinearGradient(x, y, endX, endY);
-      grad.addColorStop(0, dye(level * opacity));
-      grad.addColorStop(1, dye(0));
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(x - 2, y);
-      ctx.lineTo(endX - radius * width, endY);
-      ctx.quadraticCurveTo(endX, endY + 8 * width, endX + radius * width, endY);
-      ctx.lineTo(x + 2, y);
-      ctx.fill();
+    if (strength > 0) {
+      ctx.filter = "blur(" + (4 * feather * canvas.width) / 1000 + "px)";
+      for (const [width, opacity] of [[1, 0.07], [0.7, 0.13], [0.42, 0.1]]) {
+        const grad = ctx.createLinearGradient(x, y, endX, endY);
+        grad.addColorStop(0, dye(level * opacity * strength));
+        grad.addColorStop(1, dye(0));
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(x - 2, y);
+        ctx.lineTo(endX - radius * width, endY);
+        ctx.quadraticCurveTo(endX, endY + 8 * width, endX + radius * width, endY);
+        ctx.lineTo(x + 2, y);
+        ctx.fill();
+      }
+      ctx.filter = "none";
     }
-    ctx.filter = "none";
     ctx.translate(endX, endY);
     ctx.scale(1, 0.35);
     const spot = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
     spot.addColorStop(0, dye(level * 0.48));
-    spot.addColorStop(0.5, dye(level * 0.17));
+    spot.addColorStop(0.9 - 0.4 * feather, dye(level * (0.44 - 0.27 * feather)));
     spot.addColorStop(1, dye(0));
     ctx.fillStyle = spot;
     if (ray.hit) ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
@@ -459,7 +506,7 @@ function paint(ms) {
   hitAreas = [];
   structureHits = [];
   if (rig && perspective) {
-    const view = draw3D(ctx, rig, pose, values, selected, scenery);
+    const view = draw3D(ctx, rig, pose, values, selected, scenery, haze);
     hitAreas = view.hits;
     if (ms - lastPanel > 125) {
       updatePanel();

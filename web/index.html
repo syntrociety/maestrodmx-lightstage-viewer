@@ -31,6 +31,11 @@
             ><button id="top" aria-pressed="false">Plattegrond</button><button id="three" aria-pressed="false">3D</button>
           </div>
           <button id="edit" aria-pressed="false">Opstelling bewerken</button>
+          <div class="hazeControl">
+            <label for="haze">Nevel</label>
+            <input id="haze" type="range" min="0" max="100" value="35" />
+            <output id="hazeValue" for="haze" aria-hidden="true">35%</output>
+          </div>
         </div>
         <div id="cameraTools" hidden>
           <label>Kijk vanuit <select id="viewpoint"><option value="floor">Dansvloer</option><option value="booth">DJ-booth</option></select></label>
@@ -58,6 +63,14 @@
             <select id="stream"></select></label
           ><button id="pause">Pauzeer demo</button>
         </div>
+        <details class="musicTools">
+          <summary>Muziek afspelen</summary>
+          <label for="musicFile">Audiobestand</label>
+          <input id="musicFile" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav" />
+          <audio id="musicPlayer" aria-label="Muziekspeler" controls hidden></audio>
+          <p id="musicError" role="status" hidden></p>
+          <p>Stuur de audio-uitgang van je computer naar Line Input op Maestro en kies Live Art-Net om de muziekgestuurde show te zien.</p>
+        </details>
         <details>
           <summary>Aansluiten op MaestroDMX</summary>
           <p>

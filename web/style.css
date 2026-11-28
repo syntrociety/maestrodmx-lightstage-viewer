@@ -51,7 +51,8 @@ select {
 }
 .load:focus-within,
 button:focus-visible,
-select:focus-visible {
+select:focus-visible,
+.hazeControl input:focus-visible {
   outline: 2px solid #c8ef87;
 }
 main {
@@ -231,6 +232,47 @@ details p {
   gap: 8px;
   margin: 0 0 12px;
 }
+.hazeControl {
+  display: flex;
+  flex: 0 1 240px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.layoutTools {
+  flex-wrap: wrap;
+}
+.hazeControl input {
+  flex: 1;
+  min-width: 60px;
+  height: 32px;
+  margin: 0;
+  accent-color: #c8ef87;
+  cursor: pointer;
+}
+.hazeControl output {
+  min-width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.musicTools label,
+.musicTools input,
+.musicTools audio {
+  display: block;
+  margin-top: 8px;
+  max-width: 100%;
+}
+.musicTools audio {
+  width: min(100%, 420px);
+}
+#musicError {
+  color: #edbd82;
+}
+@media (max-width: 540px) {
+  .hazeControl {
+    flex-basis: 100%;
+  }
+}
 #edit[aria-pressed="true"] {
   border-color: #c8ef87;
   color: #d8f9a7;
@@ -283,9 +325,6 @@ canvas.editing:active {
   cursor: grabbing;
 }
 @media (max-width: 850px) {
-  .layoutTools {
-    flex-wrap: wrap;
-  }
   .measurements {
     max-width: 440px;
   }
