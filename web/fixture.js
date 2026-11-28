@@ -109,9 +109,11 @@ export function applyMode(f, m) {
   f.mode = m.name;
 }
 export function overlap(rig, f) {
+  if (f.enabled === false) return [];
   return rig.fixtures.filter(
     (other) =>
       other !== f &&
+      other.enabled !== false &&
       f.address < other.address + other.channels.length &&
       other.address < f.address + f.channels.length,
   );

@@ -25,10 +25,29 @@ function clip(vertices, distance) {
       da = distance(a),
       db = distance(b);
     if (da >= 0) out.push(a);
-    if (da < 0 !== db < 0) out.push(plus(a, minus(b, a), da / (da - db)));
+    if ((da < 0) !== (db < 0)) out.push(plus(a, minus(b, a), da / (da - db)));
   }
   return out;
 }
+function convexHull(points) {
+  const sorted = points.sort(([x, y], [a, b]) => x - a || y - b);
+  function half(vertices) {
+    const side = [];
+    for (const p of vertices) {
+      while (side.length >= 2) {
+        const a = side[side.length - 2], b = side[side.length - 1];
+        if ((b[0] - a[0]) * (p[1] - a[1]) > (b[1] - a[1]) * (p[0] - a[0]))
+          break;
+        side.pop();
+      }
+      side.push(p);
+    }
+    side.pop();
+    return side;
+  }
+  return half(sorted).concat(half([...sorted].reverse()));
+}
+
 export function beamRay(rig, f, state) {
   const w = world(rig, f),
     o = optics(f),
@@ -99,7 +118,7 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery) {
   const screen = (p) => [500 + (415 * p[0]) / p[2], 280 - (415 * p[1]) / p[2]];
   const queue = [],
     pick = [];
-  function poly(points, fill, stroke, layer = 1, width = 1) {
+  function poly(points, fill, stroke, layer = 1, blur = 0) {
     const verts = clip(points.map(camera), (v) => v[2] - near);
     if (verts.length < 3) return;
     queue.push({
@@ -107,7 +126,8 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery) {
       fill,
       stroke,
       layer,
-      width,
+      width: 1,
+      blur,
       depth: verts.reduce((s, p) => s + p[2], 0) / verts.length,
     });
   }
@@ -238,33 +258,61 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery) {
             " m"
           : "Bundelcentrum wijst boven of langs de vloer";
     if (active && beam) {
-      const u = unit(cross(d, Math.abs(d[2]) > 0.95 ? [1, 0, 0] : [0, 0, 1])),
-        v = cross(d, u);
-      const slope = Math.tan((spread * rad) / 2),
-        length = Math.max(20, extent * 2);
-      const edge = ring.map(([a, b]) =>
-        plus(plus(d, u, a * slope), v, b * slope),
-      );
-      const ends = edge.map((r) => plus(p, r, length));
-      // The floor cuts the convex beam. Its boundary meets cone generators or the far cap.
-      const floor = [];
-      for (let j = 0; j < edge.length; j++) {
-        const a = ends[j],
-          b = ends[(j + 1) % edge.length];
-        if (a[2] <= 0 && edge[j][2] < 0)
-          floor.push(plus(p, edge[j], -p[2] / edge[j][2]));
-        if (a[2] < 0 !== b[2] < 0)
-          floor.push(plus(a, minus(b, a), -a[2] / (b[2] - a[2])));
-        const side = clip([p, a, b], (v) => v[2]);
-        if (side.length >= 3) poly(side, tint(0.055), null, 1);
-      }
-      if (floor.length >= 3) {
-        let polygon = floor;
+      const u = unit(cross(d, Math.abs(d[2]) > 0.95 ? [1, 0, 0] : [0, 0, 1]));
+      const v = cross(d, u);
+      const slope = Math.tan((spread * rad) / 2);
+      const length = Math.min(25, extent * 1.25);
+      const scatter = Math.min(1, 15 / spread);
+      const depth = camera(plus(p, d, Math.min(length, 3)))[2];
+
+      // The floor cuts each cone at a different angle. Overlapping, feathered
+      // silhouettes give both the scattered light and the footprint a soft falloff.
+      for (const [width, air, ground, blur] of [
+        [1.12, 0.022, 0.035, 6],
+        [0.86, 0.055, 0.095, 4],
+        [0.55, 0.038, 0.115, 4],
+      ]) {
+        const ends = ring.map(([a, b]) =>
+          plus(
+            p,
+            plus(plus(d, u, a * slope * width), v, b * slope * width),
+            length,
+          ),
+        );
+        const floor = [];
+        const throughAir = [];
+        const project = (face) =>
+          clip(clip(face, (q) => q[2]).map(camera), (q) => q[2] - near);
+        for (let j = 0; j < ends.length; j++) {
+          const a = ends[j], b = ends[(j + 1) % ends.length];
+          if (a[2] <= 0 && p[2] > a[2])
+            floor.push(plus(p, minus(a, p), p[2] / (p[2] - a[2])));
+          if ((a[2] < 0) !== (b[2] < 0))
+            floor.push(plus(a, minus(b, a), -a[2] / (b[2] - a[2])));
+          throughAir.push(...project([p, a, b]));
+        }
+        throughAir.push(...project(ends));
+        if (throughAir.length >= 3) {
+          const verts = convexHull(throughAir.map(screen));
+          const first = camera(p), last = camera(plus(p, d, length));
+          const glow = air * scatter;
+          let fill = tint(glow);
+          if (first[2] >= near && last[2] >= near) {
+            const [x, y] = screen(first), [tx, ty] = screen(last);
+            if (Math.hypot(x - tx, y - ty) > 1) {
+              fill = ctx.createLinearGradient(x, y, tx, ty);
+              fill.addColorStop(0, tint(glow * 1.4));
+              fill.addColorStop(0.55, tint(glow));
+              fill.addColorStop(1, tint(0));
+            }
+          }
+          if (verts.length >= 3) queue.push({ verts, fill, depth, layer: 1, blur });
+        }
+        let patch = floor;
         for (const axis of [0, 1])
           for (const sign of [-1, 1])
-            polygon = clip(polygon, (q) => extent - sign * q[axis]);
-        if (polygon.length >= 3)
-          poly(polygon, tint(0.57), i === selected ? "#e5ebc9" : null, 0);
+            patch = clip(patch, (q) => extent - sign * q[axis]);
+        if (patch.length >= 3) poly(patch, tint(ground), null, 0, blur);
       }
     }
     // Instrument housings stay visible when channels are dark.
@@ -300,7 +348,15 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery) {
     if (q.verts.length > 2) ctx.closePath();
     if (q.fill) {
       ctx.fillStyle = q.fill;
+      if (q.blur) {
+        ctx.filter = "blur(" + (q.blur * ctx.canvas.width) / 1000 + "px)";
+        ctx.globalCompositeOperation = "screen";
+      }
       ctx.fill();
+      if (q.blur) {
+        ctx.filter = "none";
+        ctx.globalCompositeOperation = "source-over";
+      }
     }
     if (q.stroke) {
       ctx.strokeStyle = q.stroke;

@@ -155,6 +155,8 @@ function install(data, restore = false) {
     }
   }
   editor.reset();
+  scenery = rig.showScenery === true;
+  el("showScenery").checked = scenery;
   pose = viewpoint(rig, el("viewpoint").value);
   el("saved").textContent = "";
   selected = 0;
@@ -283,6 +285,7 @@ function demoValues(f, i, t) {
   return f.channels.map((c) => Math.round(values[c] || 0));
 }
 function values(f, i) {
+  if (f.enabled === false) return [];
   if (mode === "demo") return demoValues(f, i, demoTime);
   return fresh
     ? frame.slice(f.address - 1, f.address - 1 + f.channels.length)
@@ -317,20 +320,25 @@ function drawFixture(f, i) {
   if (!monitor && brightness > 0) {
     ctx.save();
     ctx.globalCompositeOperation = "screen";
-    const grad = ctx.createLinearGradient(x, y, endX, endY);
-    grad.addColorStop(0, dye(level * 0.55));
-    grad.addColorStop(1, dye(level * 0.025));
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(x - 3, y);
-    ctx.lineTo(endX - radius, endY);
-    ctx.quadraticCurveTo(endX, endY + 12, endX + radius, endY);
-    ctx.lineTo(x + 3, y);
-    ctx.fill();
+    ctx.filter = "blur(" + (4 * canvas.width) / 1000 + "px)";
+    for (const [width, opacity] of [[1, 0.07], [0.7, 0.13], [0.42, 0.1]]) {
+      const grad = ctx.createLinearGradient(x, y, endX, endY);
+      grad.addColorStop(0, dye(level * opacity));
+      grad.addColorStop(1, dye(0));
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(x - 2, y);
+      ctx.lineTo(endX - radius * width, endY);
+      ctx.quadraticCurveTo(endX, endY + 8 * width, endX + radius * width, endY);
+      ctx.lineTo(x + 2, y);
+      ctx.fill();
+    }
+    ctx.filter = "none";
     ctx.translate(endX, endY);
     ctx.scale(1, 0.35);
     const spot = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
-    spot.addColorStop(0, dye(level * 0.82));
+    spot.addColorStop(0, dye(level * 0.48));
+    spot.addColorStop(0.5, dye(level * 0.17));
     spot.addColorStop(1, dye(0));
     ctx.fillStyle = spot;
     if (ray.hit) ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
@@ -543,7 +551,8 @@ el("eyeHeight").onchange = (e) => {
   else e.target.value = pose.eye[2];
 };
 el("showScenery").onchange = (e) => {
-  scenery = e.target.checked;
+  scenery = rig.showScenery = e.target.checked;
+  saveLayout();
 };
 canvas.onkeydown = (e) => {
   if (!perspective) return;
