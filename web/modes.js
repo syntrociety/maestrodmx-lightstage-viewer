@@ -30,6 +30,10 @@ export function modeControls(getRig, getFixture, commit) {
     )
       info +=
         "\nThis mode displays raw channels. Colour macros are not simulated.";
+    const managed = !!f.maestroId;
+    el("fixtureModeField").hidden = el("profileTools").hidden = managed;
+    if (managed)
+      info = "Patched on the Maestro Stage · " + f.channels.length + " channels\n" + info;
     el("patchInfo").textContent = info;
   }
   function select(modes, m) {

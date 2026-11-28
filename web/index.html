@@ -4,258 +4,285 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Lightstage Viewer</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#040506" />
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <header class="appHeader">
-      <div class="brand"><i aria-hidden="true"></i><strong>Lightstage<span> Viewer</span></strong></div>
-      <label class="load">Open rig <input id="file" type="file" accept=".json,application/json" /></label>
-    </header>
-    <main>
-      <section class="workspace" aria-label="Lighting desk">
-        <div class="heading">
-          <h1 id="rigName">Lighting rig</h1>
-          <div class="switch" aria-label="Signal source">
-            <button id="demo" aria-pressed="true">Demo</button>
-            <button id="live" aria-pressed="false">Live Art-Net</button>
-          </div>
-        </div>
+    <div class="stageViewport" id="stageScene">
+      <canvas id="stage" tabindex="0" aria-label="Stage with moving heads, PARs and floodlights"></canvas>
+    </div>
 
-        <section class="stagePanel" aria-label="Stage preview">
-          <div class="layoutTools">
-            <div class="switch" aria-label="View">
-              <button id="front" aria-pressed="true">Stage</button>
-              <button id="top" aria-pressed="false">Floor plan</button>
-              <button id="three" aria-pressed="false">3D</button>
-            </div>
-            <button id="edit" aria-pressed="false">Edit rig</button>
-          </div>
-          <div class="stageViewport" id="stageScene">
-          <div class="scene">
-            <canvas id="stage" tabindex="0" aria-label="Stage with moving heads, PARs and floodlights"></canvas>
-            <div class="signal" id="status" role="status" data-state="demo">Demo</div>
-            <div class="orientation" id="orientation">Stage view</div>
-            <div class="stageActions">
-              <button id="fullscreenControls" aria-controls="stageControls" aria-expanded="false" hidden>Show controls</button>
-              <button id="stageFullscreen" aria-pressed="false">Fullscreen</button>
-            </div>
-          </div>
-          <div class="stageControls" id="stageControls">
-            <div id="cameraTools" hidden>
-              <label>View from <select id="viewpoint"><option value="floor">Dance floor</option><option value="booth">DJ booth</option></select></label>
-              <label class="eyeControl">Eye height (m)<input type="number" id="eyeHeight" value="1.65" step="0.05" min="0.25" max="12" /></label>
-              <button id="recenter" title="Drag to look around. Use arrow keys to move.">Reset camera</button>
-            </div>
-            <div class="hazeControl">
-              <label for="haze">Haze</label>
-              <input id="haze" type="range" min="0" max="100" value="35" />
-              <output id="hazeValue" for="haze" aria-hidden="true">35%</output>
-            </div>
-          </div>
-          </div>
-          <div class="stageReadout">
-            <div id="landing" hidden></div>
-            <div class="controls">
-              <label id="lookLabel">Demo look
-                <select id="look"><option value="warm">Amber</option><option value="deep">Deep blue</option><option value="pulse">Colour cycle</option></select>
-              </label>
-              <label id="streamLabel" hidden>Source / universe <select id="stream"></select></label>
-              <button id="pause">Pause demo</button>
-            </div>
-          </div>
-        </section>
+    <header class="hudTop">
+      <div class="brand glass">
+        <svg class="logo" width="24" height="24" viewBox="0 0 26 26" fill="none" aria-hidden="true"><path d="M13 3 5 22h16Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="13" cy="4" r="2.5" fill="currentColor"/></svg>
+        <strong>Lightstage</strong>
+        <span class="divider" aria-hidden="true"></span>
+        <h1 id="rigName">Lighting rig</h1>
+        <span id="stageSource" class="mono muted"></span>
+      </div>
 
-        <details class="connection">
-          <summary>Connect to MaestroDMX</summary>
-          <p>Connect the computer and Maestro over Ethernet. Add the computer as an Art-Net node on a copy of your stage, then patch the fixtures to that output using the rig addresses.</p>
-          <p>Choose Live Art-Net and select the source and universe. Check the universe offset on Maestro. Route music to Line Input for audio reactivity.</p>
-        </details>
-        <p id="notice" role="alert"></p>
-      </section>
-      <div class="rightRail">
-        <div class="controlDeck">
-          <section id="showTools" class="deckCard" aria-labelledby="showHeading">
-            <h2 id="showHeading">Lighting show</h2>
-            <div id="activeShow" class="activeShow" hidden>
-              <span>Loaded on Maestro</span>
-              <strong id="activeShowName"></strong>
+      <div class="switch glass" role="group" aria-label="View">
+        <button id="front" aria-pressed="true">Front</button>
+        <button id="top" aria-pressed="false">Floor plan</button>
+        <button id="three" aria-pressed="false">3D</button>
+        <span class="divider" aria-hidden="true"></span>
+        <button id="showView" aria-pressed="false" hidden>Show</button>
+      </div>
+
+      <div class="topActions">
+        <span id="maestroLamp" class="glass chip lamp" data-state="checking" title="Checking the Maestro connection" hidden>
+          <span class="lampDot" aria-hidden="true"></span>Maestro<span class="srOnly" id="maestroLampState" role="status">checking connection</span>
+        </span>
+        <details id="signalMenu" class="popover">
+          <summary class="glass chip"><span id="status" role="status" data-state="demo">Simulation</span></summary>
+          <div class="popPanel glass">
+            <div class="switch" role="group" aria-label="Signal source">
+              <button id="demo" aria-pressed="true">Simulation</button>
+              <button id="live" aria-pressed="false">Art-Net in</button>
             </div>
-            <div class="showPicker">
-              <label for="maestroShow">Selected show</label>
-              <select id="maestroShow" disabled></select>
-            </div>
-            <div id="showActions" class="showRow">
-              <button id="activateShow" class="primary" disabled>Activate show</button>
-              <button id="reloadShows">Refresh shows</button>
-            </div>
-            <p id="showMessage" class="actionMessage" role="status"></p>
-            <details id="lexiconTools" class="lexiconTools">
-              <summary>Assign to a Lexicon track</summary>
-              <div class="lexiconConnection">
-                <p id="lexiconState">Check Lexicon connection.</p>
-                <button id="pairLexicon" type="button">Connect Lexicon</button>
-              </div>
-              <form id="lexiconSearch" hidden>
-                <div class="showRow">
-                  <label class="srOnly" for="trackQuery">Track title in Lexicon</label>
-                  <input id="trackQuery" type="search" placeholder="Search by title" maxlength="200" required />
-                  <button type="submit">Search</button>
-                </div>
-                <div class="showRow">
-                  <button id="useSelectedTrack" type="button">Use selected Lexicon track</button>
-                </div>
-              </form>
-              <div id="lexiconAssignment" hidden>
-                <div class="showPicker">
-                  <label for="lexiconTrack">Track</label>
-                  <select id="lexiconTrack" disabled></select>
-                </div>
-                <p id="assignmentTarget" class="hint"></p>
-                <button id="assignShow" class="primary" aria-describedby="assignmentTarget" disabled>Assign show to track</button>
-              </div>
-              <p id="lexiconMessage" class="actionMessage" role="status"></p>
+            <label id="lookLabel" class="field">Simulate
+              <select id="look">
+                <option value="warm">Offline look · Amber</option>
+                <option value="deep">Offline look · Deep blue</option>
+                <option value="pulse">Offline look · Colour cycle</option>
+              </select>
+            </label>
+            <button id="pause">Pause simulation</button>
+            <label id="streamLabel" class="field" hidden>Sender / universe <select id="stream"></select></label>
+            <p class="hint">Simulation approximates Maestro's patterns with a steady beat. Art-Net in shows the DMX values Maestro actually sends.</p>
+            <details class="connection">
+              <summary>Receive Art-Net from MaestroDMX</summary>
+              <p>Connect the computer and Maestro over Ethernet. On a copy of your Stage, add the computer as an Art-Net node and patch the fixtures to that output at the same addresses.</p>
+              <p>Choose Art-Net in, then the sender and universe. Check the universe offset on Maestro.</p>
             </details>
-          </section>
+          </div>
+        </details>
+        <button id="edit" class="iconButton glass" aria-pressed="false" title="Edit layout">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 5h9M15 5h2M3 15h3M9 15h8"/><circle cx="13.5" cy="5" r="2"/><circle cx="7.5" cy="15" r="2"/></svg>
+          <span class="srOnly" id="editLabel">Edit layout</span>
+        </button>
+        <label class="iconButton glass load" title="Open layout file">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5V16h14V8.5H9.5L8 6.5Z"/><path d="M3 6.5V4h5l1.5 2"/></svg>
+          <span class="srOnly">Open layout file</span>
+          <input id="file" type="file" accept=".json,application/json" />
+        </label>
+        <button id="togglePanels" class="iconButton glass" aria-pressed="false" title="Hide panels">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M7 3.5v13M13 3.5v13"/></svg>
+          <span class="srOnly">Hide panels</span>
+        </button>
+        <button id="stageFullscreen" class="iconButton glass" aria-pressed="false" title="Fullscreen">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg>
+          <span class="srOnly">Fullscreen</span>
+        </button>
+      </div>
+    </header>
 
-          <section class="deckCard musicTools" aria-labelledby="musicHeading">
-            <h2 id="musicHeading">Music playback</h2>
-            <div class="musicPicker">
-              <label class="load" for="musicFile">Choose audio file</label>
-              <input id="musicFile" class="srOnly" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav" />
-              <span id="musicFileName">No file selected</span>
-            </div>
-            <audio id="musicPlayer" aria-label="Music player" controls hidden></audio>
-            <p id="musicError" role="status" hidden></p>
-            <p class="hint">Route audio from your computer or mixer to Line Input on Maestro.</p>
-          </section>
+    <p id="notice" role="alert"></p>
+
+    <section id="zonesPanel" class="hudLeft glass panel collapsible" data-panel="zones" aria-labelledby="zonesHeading" hidden>
+      <h2 class="panelHeading"><button type="button" class="panelTitle" id="zonesHeading" aria-expanded="true" aria-controls="zonesBody"><span class="eyebrow">Zones · now playing</span><svg class="chevron" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 5.5 3.5 3.5 3.5-3.5"/></svg></button></h2>
+      <div class="panelBody" id="zonesBody">
+        <ol id="zoneList" class="zoneList"></ol>
+        <p class="hint">Maestro chooses movement and colour per fixture from the music.</p>
+      </div>
+    </section>
+
+    <aside class="hudRight glass panel collapsible" data-panel="fixture" aria-labelledby="rightHeading">
+      <h2 class="panelHeading"><button type="button" class="panelTitle" id="rightHeading" aria-expanded="true" aria-controls="rightBody"><span class="eyebrow" id="rightTitle">Fixture</span><svg class="chevron" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 5.5 3.5 3.5 3.5-3.5"/></svg></button></h2>
+      <div class="panelBody" id="rightBody">
+      <section id="editor" hidden>
+        <p id="managedHint" class="hint managed" hidden></p>
+        <label>Item<select id="target"></select></label>
+        <p class="hint">Drag in the floor plan or enter coordinates in metres. Positive Y points toward the audience.</p>
+        <label>Name<input id="objectName" maxlength="80" /></label>
+        <label id="placedField" class="check"><input type="checkbox" id="placed" /> Show on stage</label>
+        <label id="groupField">Fixture group<select id="group"></select></label>
+        <details id="groupsPanel"><summary>Edit fixture group</summary><label>Group name<input id="groupName" maxlength="80" placeholder="e.g. Wash" /></label><button id="groupAdd">Create group</button> <button id="groupRename">Rename</button><div class="measurements"><label>Δ X (m)<input id="groupX" type="number" value="0" step=".01" /></label><label>Δ Y (m)<input id="groupY" type="number" value="0" step=".01" /></label><label>Δ height (m)<input id="groupZ" type="number" value="0" step=".01" /></label></div><button id="groupMove">Move placed group members</button></details>
+        <div class="measurements">
+          <label><span id="xLabel">X (m)</span><input id="px" type="number" step="0.01" min="-100" max="100" required /></label>
+          <label><span id="yLabel">Y (m)</span><input id="py" type="number" step="0.01" min="-100" max="100" required /></label>
+          <label><span id="zLabel">Height (m)</span><input id="pz" type="number" step="0.01" max="30" required /></label>
+          <label id="aimField">Heading (°)<input id="aim" type="number" min="-180" max="180" step="1" required /></label>
+          <label id="widthField">Width (m)<input id="sw" type="number" min="0.1" max="100" step="0.01" required /></label>
+          <label id="depthField">Depth (m)<input id="sd" type="number" min="0.1" max="100" step="0.01" required /></label>
         </div>
-      <aside aria-label="Fixture inspector and layout">
-        <section id="editor" hidden>
-          <h2>Rig layout</h2>
-          <label>Item<select id="target"></select></label>
-          <p class="hint">
-            Drag in the floor plan or enter coordinates in metres. Positive Y points toward
-            the audience.
-          </p>
-          <label>Name<input id="objectName" maxlength="80" /></label>
-          <label id="placedField"
-            ><input type="checkbox" id="placed" /> Show on stage</label
-          >
-          <label id="groupField">Fixture group<select id="group"></select></label>
-          <details id="groupsPanel"><summary>Edit fixture group</summary><label>Group name<input id="groupName" maxlength="80" placeholder="e.g. Wash"></label><button id="groupAdd">Create group</button> <button id="groupRename">Rename</button><div class="measurements"><label>Δ X (m)<input id="groupX" type="number" value="0" step=".01"></label><label>Δ Y (m)<input id="groupY" type="number" value="0" step=".01"></label><label>Δ height (m)<input id="groupZ" type="number" value="0" step=".01"></label></div><button id="groupMove">Move placed group members</button></details>
-          <div class="measurements">
-            <label
-              ><span id="xLabel">X (m)</span
-              ><input
-                id="px"
-                type="number"
-                step="0.01"
-                min="-100"
-                max="100"
-                required
-            /></label>
-            <label
-              ><span id="yLabel">Y (m)</span
-              ><input
-                id="py"
-                type="number"
-                step="0.01"
-                min="-100"
-                max="100"
-                required
-            /></label>
-            <label
-              ><span id="zLabel">Height (m)</span
-              ><input id="pz" type="number" step="0.01" max="30" required
-            /></label>
-            <label id="aimField"
-              >Heading (°)<input
-                id="aim"
-                type="number"
-                min="-180"
-                max="180"
-                step="1"
-                required /></label
-            ><label id="widthField"
-              >Width (m)<input
-                id="sw"
-                type="number"
-                min="0.1"
-                max="100"
-                step="0.01"
-                required
-            /></label>
-            <label id="depthField"
-              >Depth (m)<input
-                id="sd"
-                type="number"
-                min="0.1"
-                max="100"
-                step="0.01"
-                required
-            /></label>
-          </div>
-          <details id="opticsPanel"><summary>Beam and movement range</summary><div class="measurements">
-          <label>Downward tilt (°)<input id="pitch" type="number" min="-180" max="180" step="0.1" required></label>
-          <label>Beam angle (°)<input id="spread" type="number" min="1" max="120" step="0.1" required></label>
-          <label id="panField">Pan range (°)<input id="panTravel" type="number" min="-720" max="720" step="1" required></label>
-          <label id="tiltField">Tilt range (°)<input id="tiltTravel" type="number" min="-540" max="540" step="1" required></label></div>
+        <details id="opticsPanel"><summary>Beam and movement range</summary><div class="measurements">
+          <label>Downward tilt (°)<input id="pitch" type="number" min="-180" max="180" step="0.1" required /></label>
+          <label>Beam angle (°)<input id="spread" type="number" min="1" max="120" step="0.1" required /></label>
+          <label id="panField">Pan range (°)<input id="panTravel" type="number" min="-720" max="720" step="1" required /></label>
+          <label id="tiltField">Tilt range (°)<input id="tiltTravel" type="number" min="-540" max="540" step="1" required /></label></div>
           <p>A tilt of 0° is horizontal. For moving heads, heading applies at the pan and tilt midpoint. Enter a negative range to reverse an axis.</p></details>
-          <p id="location" class="hint"></p>
-          <div class="addObject">
-            <label
-              >Add item<select id="newType">
-                <optgroup label="Fixtures"><option value="par">PAR</option><option value="moving">Moving head</option><option value="flood">Floodlight</option><option value="monitor">Channel monitor</option></optgroup><optgroup label="Scenery"><option value="bar">Stand with lighting bar</option>
-                <option value="totem">Truss tower</option>
-                <option value="booth">DJ booth</option>
-                <option value="floor">Dance floor</option></optgroup>
-              </select></label
-            ><button id="add" aria-label="Add selected item">+</button>
-          </div>
-          <label><input id="showScenery" type="checkbox"> Show stands and truss</label>
-          <label id="addressField"
-            >DMX start address<input
-              id="address"
-              type="number"
-              min="1"
-              max="512"
-              step="1"
-              required
-          /></label>
+        <p id="location" class="hint"></p>
+        <div class="addObject">
+          <label>Add item<select id="newType">
+            <optgroup id="fixtureTypes" label="Fixtures"><option value="par">PAR</option><option value="moving">Moving head</option><option value="flood">Floodlight</option><option value="monitor">Channel monitor</option></optgroup>
+            <optgroup label="Scenery"><option value="bar">Stand with lighting bar</option><option value="totem">Truss tower</option><option value="booth">DJ booth</option><option value="floor">Dance floor</option></optgroup>
+          </select></label><button id="add" aria-label="Add selected item">+</button>
+        </div>
+        <label class="check"><input id="showScenery" type="checkbox" /> Show stands and truss</label>
+        <label id="addressField">DMX start address<input id="address" type="number" min="1" max="512" step="1" required /></label>
+        <div class="buttonRow">
           <button id="clone">Duplicate fixture</button>
           <button id="remove">Remove item</button>
-          <button id="download">Download rig</button>
-          <p id="saved" class="hint" role="status"></p>
-        </section>
-        <section id="inspector">
-          <h2>Fixtures</h2>
-          <label
-            >Fixture
-            <select id="fixture"></select
-          ></label>
+          <button id="download">Download layout</button>
+        </div>
+        <p id="saved" class="hint" role="status"></p>
+      </section>
+
+      <section id="inspector">
+        <div class="inspectorHead">
+          <span class="hint" id="fixtureMeta">Fixture</span>
+          <label class="srOnly" for="fixture">Fixture</label>
+          <select id="fixture"></select>
           <div id="detail"></div>
+        </div>
+        <div class="outputRow">
+          <div id="aimPad" class="aimPad" aria-hidden="true"><span class="crossX"></span><span class="crossY"></span><span id="aimDot" class="aimDot"></span><span id="aimText" class="aimText"></span></div>
+          <div id="outputTile" class="outputTile"><span class="eyebrow" id="outputLabel">Brightness</span><strong id="outputLevel">—</strong></div>
+        </div>
         <section id="modePanel">
-          <h3>Fixture mode</h3>
-          <label>DMX mode<select id="fixtureMode"></select></label>
+          <h3>DMX mode</h3>
+          <label id="fixtureModeField">Mode<select id="fixtureMode"></select></label>
           <p id="patchInfo" role="status" class="hint"></p>
-          <details><summary>Profile or custom mode</summary>
-            <label class="load">Load Maestro fixture profile<input id="profileFile" type="file" accept=".json,application/json"></label>
+          <details id="profileTools"><summary>Profile or custom mode</summary>
+            <label class="load">Load Maestro fixture profile<input id="profileFile" type="file" accept=".json,application/json" /></label>
             <p>For a custom mode, enter comma-separated channel names in DMX order. To monitor raw channels, enter the channel count.</p>
-            <label>Mode name<input id="customName" maxlength="80"></label>
-            <label>Channel count<input id="customCount" type="number" min="1" max="512"></label><label>Channel names in order (optional)<textarea id="customChannels" rows="3"></textarea></label>
+            <label>Mode name<input id="customName" maxlength="80" /></label>
+            <label>Channel count<input id="customCount" type="number" min="1" max="512" /></label><label>Channel names in order (optional)<textarea id="customChannels" rows="3"></textarea></label>
             <button id="customMode">Add mode</button>
           </details>
         </section>
-          <h3 class="channelHeading" id="channelHeading">DMX channels</h3>
-          <div id="channels" role="list" aria-labelledby="channelHeading" tabindex="0"></div>
-          <p class="hint">
-            Beam directions depend on mounting and calibration. Shutter, strobe, gobo and zoom are shown as channel values.
-          </p>
-        </section>
-
-      </aside>
+        <h3 class="channelHeading" id="channelHeading">DMX channels</h3>
+        <div id="channels" role="list" aria-labelledby="channelHeading" tabindex="0"></div>
+        <p class="hint">Beam directions depend on mounting and calibration. Shutter, strobe, gobo and zoom are shown as channel values.</p>
+      </section>
       </div>
-    </main>
+    </aside>
+
+    <section id="cueWorkspace" class="cueWorkspace" aria-label="Show and cues" hidden>
+      <div class="cueList glass panel">
+        <label class="field">Show<select id="cueShow"></select></label>
+        <p class="eyebrow cueListHead"><span id="cueCount">Cues</span><span>Zones</span></p>
+        <ol id="cueItems" class="cueItems"></ol>
+      </div>
+      <form id="cueEditor" class="cueEditor glass panel" novalidate>
+        <div class="cueHead">
+          <div class="cueTitle">
+            <label class="field cueNameField"><span id="cueNumber">Cue</span><input id="cueName" maxlength="256" required /></label>
+            <button type="button" id="cuePlay" title="Start the show from this cue on Maestro">Play Cue</button>
+          </div>
+          <div class="cueTiming">
+            <label class="field">Duration Type<select id="cueDurationType"><option value="infinite">Infinite</option><option value="fixed">Fixed Duration</option></select></label>
+            <label class="field" id="cueDurationField" hidden>Duration (s)<input id="cueDuration" type="number" min="0.1" max="86400" step="0.1" /></label>
+            <label class="field">Transition<select id="cueTransition"><option value="TRANSITION_TYPE_CROSSFADE">Crossfade</option><option value="TRANSITION_TYPE_FADE">Fade</option></select></label>
+            <label class="field">In Duration (s)<input id="cueIn" type="number" min="0" max="600" step="0.1" /></label>
+            <label class="field">Out Duration (s)<input id="cueOut" type="number" min="0" max="600" step="0.1" /></label>
+          </div>
+        </div>
+        <div id="cueZones" class="zoneGrid"></div>
+        <div class="cueBar">
+          <div class="backupState">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5 3.5 5v5c0 4 2.8 6.6 6.5 7.5 3.7-.9 6.5-3.5 6.5-7.5V5z"/><path d="m7 10 2 2 4-4"/></svg>
+            <div><strong id="backupTitle">Download Show runs first</strong><span id="backupInfo">A copy is saved before the first Save Cue.</span></div>
+          </div>
+          <div id="cueChanges" class="cueChanges" role="status"></div>
+          <button type="button" id="cueRevert">Revert</button>
+          <button type="button" id="cuePreview" class="previewButton" aria-pressed="false">Preview</button>
+          <button type="button" id="cueSaveNew">Save as New</button>
+          <button type="submit" id="cueSave" class="primary">Save Cue</button>
+        </div>
+        <p id="cueMessage" class="actionMessage" role="status"></p>
+      </form>
+    </section>
+
+    <div class="hudCamera">
+      <span class="tag" id="orientation">Front view from the audience</span>
+      <div id="cameraTools" class="glass cameraTools" hidden>
+        <label>View from <select id="viewpoint"><option value="floor">Dance floor</option><option value="booth">DJ booth</option></select></label>
+        <label class="eyeControl">Eye height (m)<input type="number" id="eyeHeight" value="1.65" step="0.05" min="0.25" max="12" /></label>
+        <button id="recenter" title="Drag to look around. Use arrow keys to move.">Reset camera</button>
+      </div>
+      <span class="tag" id="landing" hidden></span>
+    </div>
+
+    <footer class="hudDock glass">
+      <section id="showTools" class="dockShow" aria-labelledby="showHeading">
+        <h2 id="showHeading" class="srOnly">Show</h2>
+        <div id="activeShow" class="dockGroup nowPlaying" hidden>
+          <span class="eyebrow"><span class="dot" id="showDot"></span><span id="showStatus">Show</span></span>
+          <div class="controlRow nowPlayingText">
+            <strong id="activeShowName"></strong>
+            <span id="cueInfo" class="mono"></span>
+          </div>
+        </div>
+        <div id="transport" class="dockGroup" role="group" aria-labelledby="cueLabel" hidden>
+          <span class="eyebrow" id="cueLabel">Cue</span>
+          <div class="controlRow">
+            <button id="prevCue" class="iconButton" aria-label="Previous cue" title="Previous cue"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 3h2v10H3zM13 3v10L6 8z"/></svg></button>
+            <button id="playPause" class="iconButton" aria-label="Pause" title="Pause"><svg id="pauseIcon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 3h3v10H4zM9 3h3v10H9z"/></svg><svg id="playIcon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" hidden><path d="M4 2.5v11l9-5.5z"/></svg></button>
+            <button id="nextCue" class="iconButton" aria-label="Next cue" title="Next cue"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M11 3h2v10h-2zM3 3v10l7-5z"/></svg></button>
+          </div>
+        </div>
+        <div class="dockGroup showPicker">
+          <label for="maestroShow" class="eyebrow">Choose show</label>
+          <div class="controlRow">
+            <select id="maestroShow" disabled></select>
+            <button id="reloadShows" class="iconButton" aria-label="Refresh shows" title="Refresh shows"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.5h-2.5"/></svg></button>
+            <div id="showActions" class="contents"><button id="activateShow" class="primary" disabled>Load Show</button></div>
+            <details id="lexiconTools" class="popover up lexiconTools">
+              <summary class="iconButton" title="Link the chosen show to a Lexicon track"><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.8 2.8 0 0 1 4 4L11 8.5M9 11.5l-1.2 1.2a2.8 2.8 0 0 1-4-4L5 7.5"/></svg><span class="srOnly">Link the chosen show to a Lexicon track</span></summary>
+              <div class="popPanel glass">
+                <h2>Link to a Lexicon track</h2>
+                <div class="lexiconConnection">
+                  <p id="lexiconState">Check Lexicon connection.</p>
+                  <button id="pairLexicon" type="button">Connect Lexicon</button>
+                </div>
+                <form id="lexiconSearch" hidden>
+                  <div class="pickerRow">
+                    <label class="srOnly" for="trackQuery">Track title in Lexicon</label>
+                    <input id="trackQuery" type="search" placeholder="Search by title" maxlength="200" required />
+                    <button type="submit">Search</button>
+                  </div>
+                  <button id="useSelectedTrack" type="button">Use selected Lexicon track</button>
+                </form>
+                <div id="lexiconAssignment" hidden>
+                  <label class="field" for="lexiconTrack">Track</label>
+                  <select id="lexiconTrack" disabled></select>
+                  <p id="assignmentTarget" class="hint"></p>
+                  <button id="assignShow" class="primary" aria-describedby="assignmentTarget" disabled>Assign show to track</button>
+                </div>
+                <p id="lexiconMessage" class="actionMessage" role="status"></p>
+              </div>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <span class="dockDivider" aria-hidden="true"></span>
+
+      <section class="dockGroup dockMusic" aria-labelledby="musicHeading">
+        <h2 id="musicHeading" class="eyebrow">Music → Maestro Audio</h2>
+        <div class="controlRow">
+          <label class="iconButton load" for="musicFile" title="Choose audio file"><svg width="16" height="16" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M5 3.5v11l9-5.5z"/></svg><span class="srOnly">Choose audio file</span></label>
+          <input id="musicFile" class="srOnly" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav" />
+          <div class="musicText">
+            <span id="musicFileName" class="muted">No file · route the computer's output to Maestro's audio input</span>
+            <audio id="musicPlayer" aria-label="Music player" controls hidden></audio>
+            <p id="musicError" role="status" hidden></p>
+          </div>
+        </div>
+      </section>
+
+      <span class="dockDivider" aria-hidden="true"></span>
+
+      <div class="dockGroup hazeControl">
+        <label for="haze" class="eyebrow"><span>Preview haze</span><output id="hazeValue" for="haze" aria-hidden="true">35%</output></label>
+        <div class="controlRow"><input id="haze" type="range" min="0" max="100" value="35" /></div>
+      </div>
+    </footer>
+    <p id="showMessage" class="actionMessage toast" role="status"></p>
+
     <script type="module" src="/app.js"></script>
   </body>
 </html>

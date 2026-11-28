@@ -68,6 +68,18 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
       el(id).hidden = !!s;
     for (const id of ["widthField", "depthField", "remove"]) el(id).hidden = !s;
     el("modePanel").hidden = !!s;
+    // Name, patch and fixture group belong to the Maestro Stage.
+    const managed = !!f?.maestroId;
+    el("objectName").disabled = el("address").disabled = el("group").disabled = managed;
+    if (managed) el("groupsPanel").hidden = el("clone").hidden = true;
+    el("managedHint").hidden = !managed;
+    el("managedHint").textContent = managed
+      ? "Name, DMX address and fixture group come from the Maestro Stage. Change them on Maestro. This layout keeps only position and beam settings."
+      : "";
+    const maestroRig = !!getRig().source;
+    el("fixtureTypes").disabled = maestroRig;
+    if (maestroRig && el("newType").selectedOptions[0]?.parentElement?.id === "fixtureTypes")
+      el("newType").value = "bar";
     el("opticsPanel").hidden =
       !f || !["moving", "par", "flood"].includes(f.kind);
     el("panField").hidden = el("tiltField").hidden = f?.kind !== "moving";
@@ -264,7 +276,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
     const rig = getRig(),
       length = f.channels.length;
     if (rig.fixtures.length >= 128) {
-      el("saved").textContent = "This rig already contains 128 fixtures.";
+      el("saved").textContent = "This layout already contains 128 fixtures.";
       return;
     }
     let address = 1;
@@ -305,7 +317,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = (getRig().name || "podium") + "-rig.json";
+    a.download = (getRig().name || "podium") + "-layout.json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };

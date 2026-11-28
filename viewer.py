@@ -14,7 +14,8 @@ from showlink import IntegrationError, Lexicon, Maestro, show_id
 WEB = Path(__file__).resolve().parent / "web"
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/layout.js": ("layout.js", "text/javascript"), "/editor.js": ("editor.js", "text/javascript"),
-          "/style.css": ("style.css", "text/css"), "/example.json": ("example.json", "application/json")}
+          "/style.css": ("style.css", "text/css"), "/example.json": ("example.json", "application/json"),
+          "/favicon.svg": ("favicon.svg", "image/svg+xml")}
 
 
 def decode(packet):
@@ -28,7 +29,9 @@ def decode(packet):
     return int.from_bytes(packet[14:16], "little"), packet[12], packet[18:]
 
 
-ASSETS.update({"/" + name: (name, "text/javascript") for name in ("fixture.js", "modes.js", "scene3d.js", "showlink.js")})
+ASSETS.update({"/" + name: (name, "text/javascript") for name in ("fixture.js", "modes.js", "scene3d.js", "showlink.js",
+                                                                      "stagelink.js", "simulate.js", "state.js",
+                                                                      "maestro.js", "cues.js")})
 
 
 class Receiver:
@@ -96,6 +99,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         if url.path == "/api/shows":
             return self.integration(self.server.maestro.shows)
+        if url.path == "/api/stage":
+            return self.integration(self.server.maestro.stage)
+        if url.path == "/api/playback":
+            return self.integration(self.server.maestro.playback)
+        if url.path == "/api/show":
+            identifier = parse_qs(url.query).get("id", [""])[0]
+            return self.integration(lambda: self.server.maestro.show(identifier))
         if url.path == "/api/tracks":
             query = parse_qs(url.query).get("q", [""])[0].strip()
             if not 1 <= len(query) <= 200:
@@ -126,12 +136,13 @@ class Handler(BaseHTTPRequestHandler):
                 or self.headers.get("X-Lightstage-Action") != "1"):
             self.send_error(403)
             return
-        if self.path not in ("/api/pair", "/api/activate", "/api/assign"):
+        if self.path not in ("/api/pair", "/api/activate", "/api/assign", "/api/transport",
+                             "/api/preview", "/api/preview-end", "/api/cue"):
             self.send_error(404)
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 1 <= length <= 4096:
+            if not 1 <= length <= 32768:
                 raise ValueError()
             body = json.loads(self.rfile.read(length))
             if not isinstance(body, dict):
@@ -141,8 +152,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/pair":
             return self.integration(self.server.lexicon.pair)
+        maestro = self.server.maestro
         if self.path == "/api/activate":
-            return self.integration(lambda: self.server.maestro.activate(body.get("showId")))
+            return self.integration(lambda: maestro.activate(body.get("showId")))
+        if self.path == "/api/transport":
+            return self.integration(lambda: maestro.transport(body.get("action"), body.get("index")))
+        if self.path == "/api/preview":
+            return self.integration(lambda: maestro.preview(body.get("showId"), body.get("cueId"), body.get("change")))
+        if self.path == "/api/preview-end":
+            return self.integration(maestro.preview_end)
+        if self.path == "/api/cue":
+            return self.integration(lambda: maestro.save_cue(
+                body.get("showId"), body.get("cueId"), body.get("change"), body.get("asNew") is True))
         track_id = body.get("trackId")
         if type(track_id) is not int or track_id < 1:
             self.send_error(400)
@@ -183,6 +204,9 @@ def main():
     parser.add_argument("--lexicon-port", type=int, default=48624)
     parser.add_argument("--lexicon-token-file", type=Path,
                         default=Path.home() / ".config/lightstage-viewer/lexicon-token")
+    parser.add_argument("--backup-dir", type=Path,
+                        default=Path.home() / ".config/lightstage-viewer/show-backups",
+                        help="Folder for the Download Show copy made before the first Save Cue")
     parser.add_argument("--open", action="store_true")
     args = parser.parse_args()
     rig = args.rig.read_bytes()
@@ -190,7 +214,7 @@ def main():
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.rig = rig
         server.receiver = Receiver()
-        server.maestro = Maestro(args.maestro)
+        server.maestro = Maestro(args.maestro, str(args.backup_dir))
         server.lexicon = Lexicon(args.lexicon_port, args.lexicon_token_file)
         threading.Thread(target=server.receiver.listen, daemon=True).start()
         address = f"http://127.0.0.1:{server.server_port}"

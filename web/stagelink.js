@@ -1,0 +1,102 @@
+// Maestro owns the Stage: fixture names, patch, channel order and fixture groups.
+// The viewer keeps only what Maestro does not know: 3D position, beam optics and drawing style.
+const roles = {
+  MASTER_DIMMER: "Dimmer",
+  DIMMER: "Dimmer",
+  RED: "R",
+  GREEN: "G",
+  BLUE: "B",
+  WARM_WHITE: "W",
+  COOL_WHITE: "W",
+  WHITE: "W",
+  AMBER: "Amber",
+  PAN: "Pan",
+  TILT: "Tilt",
+  PAN_FINE: "PanFine",
+  TILT_FINE: "TiltFine",
+};
+
+function wheelFrom(attributes) {
+  const index = attributes.findIndex(
+    (a) => a.type === "COLOR_WHEEL" && a.colorWheelSetting?.colors?.length,
+  );
+  if (index < 0) return undefined;
+  const stops = attributes[index].colorWheelSetting.colors.flatMap((c) => {
+    const rgb = c.color?.[0];
+    const valid = [c.lowValue, c.highValue].every(
+      (v) => Number.isInteger(v) && v >= 0 && v <= 255,
+    );
+    return rgb && valid && c.highValue >= c.lowValue
+      ? [
+          {
+            min: c.lowValue,
+            max: c.highValue,
+            rgb: [rgb.r, rgb.g, rgb.b].map((v) =>
+              Math.max(0, Math.min(255, Math.round((v || 0) * 255))),
+            ),
+          },
+        ]
+      : [];
+  });
+  return stops.length ? { index, stops } : undefined;
+}
+
+function kindFor(types) {
+  if (types.includes("PAN") && types.includes("TILT")) return "moving";
+  if (types.some((t) => ["RED", "GREEN", "BLUE", "WARM_WHITE", "COOL_WHITE", "WHITE"].includes(t)))
+    return "par";
+  return "monitor";
+}
+
+export function mergeStage(rig, stage) {
+  const used = new Set();
+  const claim = (test) => {
+    const index = rig.fixtures.findIndex((f, i) => !used.has(i) && test(f));
+    if (index < 0) return null;
+    used.add(index);
+    return rig.fixtures[index];
+  };
+  const fixtures = [];
+  for (const unit of stage.fixtures) {
+    const attributes = unit.attributes;
+    const types = attributes.map((a) => a.type);
+    for (let k = 0; k < unit.count; k++) {
+      const maestroId = unit.count > 1 ? unit.id + "#" + (k + 1) : unit.id;
+      const address = unit.address + k * attributes.length;
+      const name = unit.count > 1 ? unit.name + " · " + (k + 1) : unit.name;
+      const local =
+        claim((f) => f.maestroId === maestroId) ||
+        claim((f) => !f.maestroId && f.address === address) ||
+        claim((f) => !f.maestroId && f.name === name);
+      const channels = attributes.map((a) => roles[a.type] || a.name || "Slot");
+      const wheel = wheelFrom(attributes);
+      fixtures.push({
+        name,
+        kind: local?.kind || kindFor(types),
+        address,
+        channels,
+        labels: attributes.map((a) => a.name || a.type),
+        modes: [{ name: "Maestro Stage", channels, ...(wheel ? { wheel } : {}) }],
+        mode: "Maestro Stage",
+        group: unit.group || "",
+        enabled: unit.enabled,
+        maestroId,
+        note: local?.note || "",
+        position: local?.position
+          ? structuredClone(local.position)
+          : { x: 0, y: 2, z: 1, placed: false },
+      });
+    }
+  }
+  const valid = fixtures
+    .filter((f) => f.address >= 1 && f.address + f.channels.length - 1 <= 512)
+    .sort((a, b) => a.address - b.address);
+  return {
+    ...rig,
+    fixtures: valid,
+    groups: stage.groups.map((g) => ({ id: g.id, name: g.name, zone: g.zone })),
+    source: { type: "maestro", id: stage.id, name: stage.name },
+  };
+}
+
+export const fromMaestro = (rig) => rig?.source?.type === "maestro";

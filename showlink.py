@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import time
 from contextlib import contextmanager
 from threading import Lock
 from time import monotonic, sleep
@@ -43,10 +44,79 @@ def show_id(value):
         raise IntegrationError("Choose a valid Maestro show.") from None
 
 
+def colour_hex(colour):
+    """Approximate a Maestro palette colour (0–1 channels) as a screen colour."""
+    def part(key):
+        value = colour.get(key, 0)
+        return value if isinstance(value, (int, float)) else 0
+    white, amber = part("w") * 0.5, part("am") * 0.35
+    rgb = (part("r") + white + amber, part("g") + white + amber * 0.55, part("b") + white)
+    return "#" + "".join(f"{round(max(0, min(1, v)) * 255):02x}" for v in rgb)
+
+
+CUE_FIELDS = {"name", "duration", "transition"}
+ZONE_FIELDS = {"patternId", "paletteId", "brightness", "motion", "motionSpeed", "intensity",
+               "background", "speed", "energy", "variance", "decay", "shape", "audioReactivity",
+               "blackout", "blackoutOnSilence", "allowBlackout", "allowBlinder", "allowStrobe",
+               "allowFog", "allowEffect"}
+TRANSPORT = {"next": "show_next_cue", "previous": "show_previous_cue",
+             "play": "show_play", "pause": "show_pause"}
+
+
+def merged_cue(current, change):
+    """Apply only known cue and zone fields to a copy of the stored cue."""
+    if not isinstance(change, dict):
+        raise IntegrationError("The cue change is invalid.")
+    cue = json.loads(json.dumps(current))
+    for key in CUE_FIELDS & change.keys():
+        value = change[key]
+        if key == "name" and (not isinstance(value, str) or not 1 <= len(value.strip()) <= 256):
+            raise IntegrationError("Enter a cue name.")
+        if key == "duration" and (not isinstance(value, (int, float)) or not (value == -1 or 0 < value <= 86400)):
+            raise IntegrationError("Duration must be Infinite or a positive number of seconds.")
+        if key == "transition":
+            if not isinstance(value, dict):
+                raise IntegrationError("The transition is invalid.")
+            transition = dict(cue.get("transition") or {})
+            for part in ("inDuration", "outDuration"):
+                if part in value:
+                    if not isinstance(value[part], (int, float)) or not 0 <= value[part] <= 600:
+                        raise IntegrationError("In and Out Duration must be 0–600 seconds.")
+                    transition[part] = value[part]
+            if "type" in value:
+                if value["type"] not in ("TRANSITION_TYPE_FADE", "TRANSITION_TYPE_CROSSFADE"):
+                    raise IntegrationError("Choose Fade or Crossfade.")
+                transition["type"] = value["type"]
+            value = transition
+        cue[key] = value.strip() if isinstance(value, str) else value
+    zones = change.get("params", [])
+    if not isinstance(zones, list):
+        raise IntegrationError("The zone settings are invalid.")
+    stored = {p.get("zone"): p for p in cue.get("params", [])}
+    for entry in zones:
+        if not isinstance(entry, dict) or entry.get("zone") not in stored:
+            raise IntegrationError("A zone in this change is not part of the cue.")
+        target = stored[entry["zone"]]
+        for key in ZONE_FIELDS & entry.keys():
+            value = entry[key]
+            if isinstance(value, bool) or isinstance(value, str):
+                target[key] = value
+            elif isinstance(value, (int, float)) and 0 <= value <= 1:
+                target[key] = value
+            elif value is None and key == "paletteId":
+                target.pop(key, None)
+            else:
+                raise IntegrationError(f"Invalid value for {key}.")
+    return cue
+
+
 class Maestro:
-    def __init__(self, endpoint):
+    def __init__(self, endpoint, backup_dir=None):
         self.endpoint = endpoint
         self.lock = Lock()
+        self.cache = {}
+        self.backup_dir = backup_dir
+        self.backups = {}
 
     @contextmanager
     def session(self):
@@ -129,6 +199,181 @@ class Maestro:
                 if monotonic() >= until:
                     raise IntegrationError("The show is loaded. Maestro has yet to confirm playback.")
                 sleep(0.2)
+
+    def stage(self):
+        """Fixtures, patch and fixture groups of the active Stage, expanded per physical unit."""
+        if not self.endpoint:
+            return {"configured": False}
+        with self.session() as call:
+            stage = call("get_active_stage")
+        groups = [{"id": g["id"], "name": g["name"], "zone": g.get("zone"),
+                   "enabled": g.get("enabled", True)} for g in stage.get("fixtureGroup", [])]
+        fixtures = []
+        for f in stage.get("fixture", []):
+            attributes = []
+            for a in f.get("attribute", []):
+                entry = {"name": str(a.get("name", "")), "type": str(a.get("type", ""))}
+                if a.get("colorWheelSetting"):
+                    entry["colorWheelSetting"] = a["colorWheelSetting"]
+                attributes.append(entry)
+            if not attributes:
+                continue
+            fixtures.append({
+                "id": f["id"], "name": f["name"], "group": f.get("fixtureGroupId"),
+                "enabled": bool(f.get("enabled", True)) and f.get("port") is not None,
+                "address": int(f.get("index", 0)) + 1, "count": max(1, int(f.get("fixtureCount", 1))),
+                "port": f.get("port"), "attributes": attributes,
+            })
+        return {"configured": True, "id": stage.get("id"), "name": stage.get("name", "Stage"),
+                "groups": groups, "fixtures": fixtures}
+
+    def _show_context(self, call, show_identifier, refresh=False):
+        """Cache the loaded show, zone names and palettes; they change far less often than playback."""
+        cache = self.cache
+        stale = monotonic() - cache.get("at", 0) > 20
+        if refresh or stale or cache.get("showId") != show_identifier:
+            show = call("get_show", show_id=show_identifier) if show_identifier else {}
+            show = show.get("show", show)
+            zones = call("get_zone_configs").get("zones", [])
+            if refresh or stale or "palettes" not in cache:
+                cache["palettes"] = call("get_color_palettes").get("palettes", [])
+            cache.update(showId=show_identifier, show=show, at=monotonic(),
+                         zones={z.get("zone"): z.get("name") or f"Zone {z.get('zone')}" for z in zones})
+        return cache
+
+    def palettes(self, show):
+        """Every palette the show can use, with screen colours; groups resolve to their members."""
+        entries = {}
+        for p in self.cache.get("palettes", []) + (show.get("color") or {}).get("palettes", []):
+            if p.get("paletteId"):
+                entries[str(p["paletteId"])] = p
+        resolved = {}
+        for pid, p in entries.items():
+            colours = [colour_hex(c) for c in p.get("colors", [])]
+            if not colours and p.get("children"):
+                for child in p["children"]:
+                    member = entries.get(str(child.get("id")))
+                    colours += [colour_hex(c) for c in (member or {}).get("colors", [])[:1]]
+            resolved[pid] = {"id": pid, "name": p.get("name", pid), "colors": colours[:8],
+                             "group": p.get("type") == "GROUP", "readOnly": bool(p.get("readOnly"))}
+        return resolved
+
+    def playback(self):
+        if not self.endpoint:
+            return {"configured": False}
+        with self.session() as call:
+            state = call("get_playback_state")
+            context = self._show_context(call, state.get("showId") or "")
+        show = context.get("show") or {}
+        palettes = self.palettes(show)
+        cue = state.get("currentCue") or {}
+        params = state.get("params") or cue.get("params") or []
+        zones = []
+        for p in sorted(params, key=lambda p: p.get("zone", 0)):
+            palette = palettes.get(str(p.get("paletteId")))
+            zones.append({
+                "zone": p.get("zone"), "name": context["zones"].get(p.get("zone"), f"Zone {p.get('zone')}"),
+                "pattern": p.get("patternId", ""), "brightness": p.get("brightness", 0),
+                "palette": palette, "params": p,
+            })
+        status = str(state.get("status", "")).replace("PATTERN_STATUS_", "").title()
+        mode = str(state.get("mode", "")).replace("PATTERN_MODE_", "").title()
+        return {
+            "configured": True, "status": status, "mode": mode,
+            "show": {"id": show.get("id"), "name": show.get("name"), "cueCount": len(show.get("cues", []))},
+            "cue": {"index": state.get("playIndex", -1), "name": cue.get("name", ""), "id": cue.get("id")},
+            "preview": bool(state.get("previewEnabled")), "zones": zones,
+        }
+
+    def transport(self, action, index=None):
+        if action == "start":
+            if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < 98:
+                raise IntegrationError("Choose a cue in the loaded show.")
+            with self.lock, self.session() as call:
+                call("show_start_cue", index=index)
+        elif action in TRANSPORT:
+            with self.lock, self.session() as call:
+                call(TRANSPORT[action])
+        else:
+            raise IntegrationError("Unknown show command.")
+        return self.playback()
+
+    def show(self, identifier):
+        identifier = show_id(identifier)
+        with self.session() as call:
+            context = self._show_context(call, identifier, refresh=True)
+            if "patterns" not in self.cache:
+                info = call("get_pattern_info")
+                self.cache["patterns"] = [
+                    {"id": p["id"], "name": p.get("name", p["id"]), "family": m.get("name", ""),
+                     "description": p.get("description", ""),
+                     "params": [{"param": x["param"], "name": x.get("name")} for x in p.get("params", [])],
+                     "advanced": [{"param": x["param"], "name": x.get("name")} for x in p.get("advancedParams", [])]}
+                    for m in info.get("manifests", []) for p in m.get("patterns", [])]
+        show = context["show"]
+        if show.get("id") != identifier:
+            raise IntegrationError("This show is no longer on Maestro.")
+        return {"show": {k: show.get(k) for k in ("id", "name", "description", "cues")},
+                "zones": context["zones"], "palettes": list(self.palettes(show).values()),
+                "patterns": self.cache["patterns"]}
+
+    def backup(self, call, identifier):
+        """Download Show once per show and session before the first save."""
+        if identifier in self.backups:
+            return self.backups[identifier]
+        if not self.backup_dir:
+            raise IntegrationError("No backup folder is configured.")
+        exported = call("export_show", show_id=identifier)
+        if not exported.get("show"):
+            raise IntegrationError("Maestro did not return a show backup. Nothing was saved.")
+        name = re.sub(r"[^A-Za-z0-9_-]+", "-", exported["show"].get("name", "show")).strip("-")[:60] or "show"
+        os.makedirs(self.backup_dir, mode=0o700, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        path = os.path.join(self.backup_dir, f"{stamp}-{name}-{identifier[:8]}.json")
+        with open(path, "x", encoding="utf-8") as handle:
+            json.dump(exported, handle, indent=1)
+        self.backups[identifier] = path
+        return path
+
+    def stored_cue(self, call, identifier, cue_id):
+        show = call("get_show", show_id=identifier)
+        show = show.get("show", show)
+        cues = show.get("cues", [])
+        for index, cue in enumerate(cues):
+            if cue.get("id") == cue_id:
+                return show, index, cue
+        raise IntegrationError("This cue is no longer in the show.")
+
+    def preview(self, identifier, cue_id, change):
+        identifier = show_id(identifier)
+        with self.lock, self.session() as call:
+            state = call("get_playback_state")
+            if state.get("showId") != identifier:
+                raise IntegrationError("Load this show on Maestro to preview its cues.")
+            _, _, stored = self.stored_cue(call, identifier, cue_id)
+            cue = merged_cue(stored, change)
+            call("show_preview_cue", cue_json=json.dumps(cue))
+        return {"preview": True}
+
+    def preview_end(self):
+        with self.lock, self.session() as call:
+            call("show_preview_end")
+        return {"preview": False}
+
+    def save_cue(self, identifier, cue_id, change, as_new=False):
+        identifier = show_id(identifier)
+        with self.lock, self.session() as call:
+            _, index, stored = self.stored_cue(call, identifier, cue_id)
+            cue = merged_cue(stored, change)
+            path = self.backup(call, identifier)
+            if as_new:
+                cue.pop("id", None)
+                call("add_cue", show_id=identifier, cue_json=json.dumps(cue), index=index + 1)
+            else:
+                call("update_cue", show_id=identifier, cue_json=json.dumps(cue))
+            _, _, saved = self.stored_cue(call, identifier, cue_id) if not as_new else (None, None, cue)
+        self.cache.pop("at", None)
+        return {"backup": path, "cue": saved}
 
 
 def with_marker(comment, marker):

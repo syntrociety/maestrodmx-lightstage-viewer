@@ -1,7 +1,12 @@
 import { viewpoint, draw3D, moveCamera, beamRay } from "./scene3d.js";
-import { validateModes, currentMode, photometry } from "./fixture.js";
+import { validateModes, currentMode, photometry, optics } from "./fixture.js";
 import { modeControls } from "./modes.js";
 import "./showlink.js";
+import "./maestro.js";
+import "./cues.js";
+import { mergeStage, fromMaestro } from "./stagelink.js";
+import { cueLook, lookToSlots } from "./simulate.js";
+import { shared, emit } from "./state.js";
 import {
   prepareLayout,
   world,
@@ -15,62 +20,58 @@ const canvas = el("stage"),
   ctx = canvas.getContext("2d");
 const stageScene = el("stageScene");
 const fullScreenButton = el("stageFullscreen");
-const fullScreenControls = el("fullscreenControls");
-
-function toggleFullscreenControls(shown) {
-  stageScene.classList.toggle("showControls", shown);
-  fullScreenControls.textContent = shown ? "Hide controls" : "Show controls";
-  fullScreenControls.setAttribute("aria-expanded", String(shown));
-}
-fullScreenControls.onclick = () =>
-  toggleFullscreenControls(!stageScene.classList.contains("showControls"));
+const panelsButton = el("togglePanels");
 
 function updateFullscreen() {
-  const expanded = stageScene.classList.contains("expanded");
-  const active = document.fullscreenElement === stageScene || expanded;
-  document.body.classList.toggle("stageExpanded", active);
-  stageScene.classList.toggle("fullscreenActive", active);
-  fullScreenControls.hidden = !active;
-  if (!active) toggleFullscreenControls(false);
-  fullScreenButton.textContent = active ? "Exit fullscreen" : "Fullscreen";
+  const active = !!document.fullscreenElement;
   fullScreenButton.setAttribute("aria-pressed", String(active));
-}
-async function exitFullscreen() {
-  if (document.fullscreenElement === stageScene) {
-    await document.exitFullscreen();
-  }
-  stageScene.classList.remove("expanded");
-  updateFullscreen();
-  fullScreenButton.focus({ preventScroll: true });
+  fullScreenButton.title = active ? "Exit fullscreen" : "Fullscreen";
+  fullScreenButton.querySelector(".srOnly").textContent = fullScreenButton.title;
 }
 fullScreenButton.onclick = async () => {
-  if (stageScene.classList.contains("fullscreenActive")) {
-    await exitFullscreen();
-  } else {
-    try {
-      if (!stageScene.requestFullscreen) throw Error();
-      await stageScene.requestFullscreen();
-    } catch {
-      stageScene.classList.add("expanded");
-    }
-    updateFullscreen();
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    el("notice").textContent = "This browser blocked fullscreen. Use Hide panels instead.";
   }
 };
 document.addEventListener("fullscreenchange", updateFullscreen);
-document.addEventListener("webkitfullscreenchange", updateFullscreen);
+function setPanels(hidden) {
+  document.body.classList.toggle("panelsHidden", hidden);
+  panelsButton.setAttribute("aria-pressed", String(hidden));
+  panelsButton.title = hidden ? "Show panels" : "Hide panels";
+  panelsButton.querySelector(".srOnly").textContent = panelsButton.title;
+}
+panelsButton.onclick = () => setPanels(!document.body.classList.contains("panelsHidden"));
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && stageScene.classList.contains("fullscreenActive")) {
-    event.preventDefault();
-    exitFullscreen().catch(updateFullscreen);
-  } else if (event.key === "Tab" && stageScene.classList.contains("expanded")) {
-    event.preventDefault();
-    const controls = Array.from(stageScene.querySelectorAll("canvas, button, select, input"))
-      .filter((control) => control.getClientRects().length && !control.disabled);
-    const current = controls.indexOf(document.activeElement);
-    const step = event.shiftKey ? -1 : 1;
-    controls[(current + step + controls.length) % controls.length]?.focus();
-  }
+  if (event.key === "Escape" && document.body.classList.contains("panelsHidden")) setPanels(false);
 });
+
+// Panels collapse to their title bar; the choice is remembered per panel in this browser.
+for (const panel of document.querySelectorAll(".collapsible")) {
+  const title = panel.querySelector(".panelTitle");
+  const key = "lightstage/panel/" + panel.dataset.panel;
+  const setCollapsed = (collapsed) => {
+    panel.classList.toggle("collapsed", collapsed);
+    title.setAttribute("aria-expanded", String(!collapsed));
+    title.title = collapsed ? "Expand panel" : "Collapse panel";
+  };
+  try {
+    setCollapsed(localStorage.getItem(key) === "1");
+  } catch {
+    setCollapsed(false);
+  }
+  title.onclick = () => {
+    const collapsed = !panel.classList.contains("collapsed");
+    setCollapsed(collapsed);
+    try {
+      localStorage.setItem(key, collapsed ? "1" : "0");
+    } catch {
+      // The panel still collapses for this visit.
+    }
+  };
+}
 
 const hazeControl = el("haze");
 const defaultHaze = Number(hazeControl.defaultValue);
@@ -242,6 +243,10 @@ function install(data, restore = false) {
         "The saved layout could not be loaded.";
     }
   }
+  refreshRig();
+  if (!restore) saveLayout();
+}
+function refreshRig() {
   editor.reset();
   scenery = rig.showScenery === true;
   el("showScenery").checked = scenery;
@@ -249,19 +254,51 @@ function install(data, restore = false) {
   el("saved").textContent = "";
   selected = 0;
   el("rigName").textContent = rig.name;
+  el("stageSource").textContent = fromMaestro(rig) ? "Maestro Stage · " + rig.source.name : "Local layout";
   el("fixture").replaceChildren(
     ...rig.fixtures.map((f, i) => new Option(f.name, String(i))),
   );
   select(0);
-  if (!restore) saveLayout();
+  if (editing) editor.select("f:0");
 }
+// Maestro owns names, patch and fixture groups; this viewer keeps only positions and optics.
+async function adoptMaestroStage() {
+  try {
+    const response = await fetch("/api/stage");
+    const stage = await response.json();
+    if (!response.ok || stage.error) throw Error(stage.error || "No answer from the viewer.");
+    if (!stage.configured) return;
+    if (!stage.fixtures.length) throw Error("The active Stage has no fixtures.");
+    rig = validate(mergeStage(rig, stage));
+    refreshRig();
+    saveLayout();
+    emit("rig", rig);
+  } catch (err) {
+    el("notice").textContent =
+      "The Maestro Stage could not be loaded (" + err.message + "). Showing the local layout.";
+  }
+}
+const zoneOf = (f) => {
+  const g = rig.groups.find((g) => g.id === f.group);
+  if (!g) return null;
+  return g.zone ?? shared.playback?.zones?.find((z) => z.name === g.name)?.zone ?? null;
+};
 function select(i) {
   selected = i;
   el("fixture").value = String(i);
   const f = rig.fixtures[i];
   el("channels").scrollTop = 0;
-  el("detail").textContent =
-    [rig.groups.find((g) => g.id === f.group)?.name, f.note].filter(Boolean).join(" · ");
+  const group = rig.groups.find((g) => g.id === f.group);
+  const zone = zoneOf(f);
+  el("fixtureMeta").textContent =
+    "Fixture " + (i + 1) + " / " + rig.fixtures.length +
+    (group ? " · " + (zone ? "Zone " + zone + " " : "") + group.name : "");
+  if (!editing) el("rightTitle").textContent = el("fixtureMeta").textContent;
+  el("detail").textContent = [f.enabled === false ? "Disabled on Maestro" : "", f.note]
+    .filter(Boolean)
+    .join(" · ");
+  shared.selectedGroup = f.group || "";
+  emit("selection", f);
   lastPanel = -1000;
   if (editing) editor.select("f:" + i);
   modes.sync();
@@ -274,6 +311,7 @@ el("file").onchange = async (e) => {
     if (file.size > 500000) throw Error("The rig file is too large.");
     install(JSON.parse(await file.text()));
     el("notice").textContent = "";
+    await adoptMaestroStage();
   } catch (err) {
     el("notice").textContent = err.message;
   }
@@ -287,7 +325,7 @@ function setMode(next) {
   el("live").setAttribute("aria-pressed", String(mode === "live"));
   el("lookLabel").hidden = el("pause").hidden = mode === "live";
   el("streamLabel").hidden = mode === "demo";
-  if (mode === "demo") updateSignal("Demo · simulation", "demo");
+  if (mode === "demo") updateSignal(simulationLabel(), "demo");
   else updateSignal("Waiting for Art-Net", "waiting");
   lastPanel = -1000;
 }
@@ -319,7 +357,7 @@ musicPlayer.onerror = () => {
 };
 el("pause").onclick = () => {
   paused = !paused;
-  el("pause").textContent = paused ? "Resume demo" : "Pause demo";
+  el("pause").textContent = paused ? "Resume simulation" : "Pause simulation";
 };
 el("stream").onchange = () => {
   streamKey = el("stream").value;
@@ -353,7 +391,7 @@ async function poll() {
         updateSignal(
           d.error ||
           (fresh
-            ? "Live · " + d.selected + " · " + frame.length + " channels"
+            ? "Art-Net in · " + d.selected + " · " + frame.length + " ch"
             : d.streams.length > 1 && !requested
               ? "Select a source and universe"
               : "No current Art-Net signal"),
@@ -365,11 +403,38 @@ async function poll() {
       frame = [];
       if (mode === "live") updateSignal("Receiver unavailable", "waiting");
     }
-  }
+  } else updateSignal(simulationLabel(), "demo");
   setTimeout(poll, 85);
 }
 
+// Simulation follows a real cue: the one being edited, the one Maestro plays, or a chosen cue.
+function simulationSource() {
+  if (shared.editing) return shared.editing;
+  const look = el("look").value;
+  const zones = shared.playback?.zones;
+  if (look === "now" && zones?.length)
+    return {
+      label: shared.playback.cue?.name || "now playing",
+      params: zones.map((z) => z.params),
+      palettes: Object.fromEntries(zones.filter((z) => z.palette).map((z) => [z.palette.id, z.palette])),
+    };
+  if (look.startsWith("cue:") && shared.playingShow) {
+    const cue = shared.playingShow.show.cues[Number(look.slice(4))];
+    if (cue) return { label: cue.name, params: cue.params, palettes: shared.playingShow.paletteMap };
+  }
+  return null;
+}
+function simulationLabel() {
+  const source = simulationSource();
+  return "Simulation" + (source ? " · " + source.label : "");
+}
 function demoValues(f, i, t) {
+  const source = simulationSource();
+  if (source) {
+    const zone = zoneOf(f);
+    const params = source.params.find((p) => p.zone === zone);
+    return lookToSlots(f, cueLook(params, source.palettes, t, i));
+  }
   const look = el("look").value;
   const palette =
     look === "deep"
@@ -561,15 +626,15 @@ function paint(ms) {
     canvas.width = width;
     canvas.height = height;
   }
-  const { scale, x, y } = stageViewport(width, height);
+  insets = measureInsets();
+  const { scale, x, y } = stageViewport(width, height, dpr);
   ctx.resetTransform();
-  ctx.clearRect(0, 0, width, height);
-  ctx.setTransform(scale, 0, 0, scale, x, y);
-  const bg = ctx.createLinearGradient(0, 0, 0, 560);
-  bg.addColorStop(0, "#091018");
-  bg.addColorStop(1, "#1a292f");
+  const bg = ctx.createLinearGradient(0, 0, 0, height);
+  bg.addColorStop(0, "#05080c");
+  bg.addColorStop(1, "#111b21");
   ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 1000, 560);
+  ctx.fillRect(0, 0, width, height);
+  ctx.setTransform(scale, 0, 0, scale, x, y);
   hitAreas = [];
   structureHits = [];
   if (rig && perspective) {
@@ -624,7 +689,7 @@ function updatePanel() {
     row.className = "channel";
     row.setAttribute("role", "listitem");
     row.style.setProperty("--dmx-progress", ((v[i] || 0) * 100) / 255 + "%");
-    for (const value of [f.address + i, name, v[i] ?? "—"]) {
+    for (const value of [f.address + i, f.labels?.[i] || name, v[i] ?? "—"]) {
       const s = document.createElement("span");
       s.textContent = value;
       row.append(s);
@@ -632,6 +697,25 @@ function updatePanel() {
     return row;
   });
   panel.replaceChildren(...rows);
+  const state = photometry(f, v);
+  const lit = v.length > 0 && state.level > 0 && Math.max(...state.rgb) > 0;
+  const rgb = state.rgb.map((c) => Math.round(c));
+  el("outputLevel").textContent = v.length ? Math.round(state.level * 100) + "%" : "—";
+  el("outputTile").style.background = lit
+    ? "linear-gradient(160deg, rgb(" + rgb + "), rgba(" + rgb + ",0.35))"
+    : "";
+  el("outputTile").style.boxShadow = lit ? "0 0 26px rgba(" + rgb + "," + (0.2 + state.level * 0.4) + ")" : "";
+  const moving = f.kind === "moving" && v.length > 0;
+  el("aimPad").parentElement.classList.toggle("single", !moving);
+  if (moving) {
+    const o = optics(f);
+    el("aimDot").style.left = state.pan * 100 + "%";
+    el("aimDot").style.top = state.tilt * 100 + "%";
+    el("aimText").textContent =
+      "Pan " + Math.round((state.pan - 0.5) * o.panTravel) + "° · Tilt " + Math.round((state.tilt - 0.5) * o.tiltTravel) + "°";
+  }
+  el("outputLabel").textContent =
+    f.enabled === false ? "Disabled on Maestro" : !v.length ? "No signal" : moving ? "Brightness" : "Brightness · fixed fixture";
 }
 function changeView(top, three = false) {
   perspective = three;
@@ -647,7 +731,7 @@ function changeView(top, three = false) {
     ? "3D · perspective"
     : top
       ? "Floor plan · audience at the bottom"
-      : "Stage view from the audience";
+      : "Front view from the audience";
   canvas.classList.toggle("editing", editing && top);
 }
 function resetCamera() {
@@ -691,10 +775,10 @@ el("edit").onclick = () => {
   el("editor").hidden = !editing;
   el("inspector").hidden = editing;
   el("edit").setAttribute("aria-pressed", String(editing));
-  el("edit").textContent = editing
-    ? "Done editing"
-    : "Edit rig";
-  el(editing ? "addressField" : "detail").after(el("modePanel"));
+  el("edit").title = el("editLabel").textContent = editing ? "Done editing layout" : "Edit layout";
+  el("rightTitle").textContent = editing ? "Layout" : el("fixtureMeta").textContent;
+  if (editing) el("addressField").after(el("modePanel"));
+  else el("channelHeading").before(el("modePanel"));
   el("modePanel").hidden = false;
   if (!editing) select(selected);
   if (editing) {
@@ -702,11 +786,35 @@ el("edit").onclick = () => {
     changeView(true);
   } else changeView(false);
 };
-function stageViewport(width, height) {
-  const scale = perspective
-    ? Math.max(width / 1000, height / 560)
-    : Math.min(width / 1000, height / 560);
-  return { scale, x: (width - 1000 * scale) / 2, y: (height - 560 * scale) / 2 };
+let insets = { l: 0, r: 0, t: 0, b: 0 };
+function measureInsets() {
+  const none = { l: 0, r: 0, t: 0, b: 0 };
+  if (perspective || getComputedStyle(stageScene).position !== "fixed") return none;
+  const c = canvas.getBoundingClientRect();
+  const box = (selector) => {
+    const node = document.querySelector(selector);
+    return node && !node.hidden && !node.classList.contains("collapsed") && node.getClientRects().length
+      ? node.getBoundingClientRect()
+      : null;
+  };
+  const left = box(".hudLeft"), right = box(".hudRight"), top = box(".hudTop"), dock = box(".hudDock");
+  return {
+    l: left ? Math.max(0, left.right - c.left + 12) : 0,
+    r: right ? Math.max(0, c.right - right.left + 12) : 0,
+    t: top ? Math.max(0, top.bottom - c.top + 8) : 0,
+    b: dock ? Math.max(0, c.bottom - dock.top + 8) : 0,
+  };
+}
+function stageViewport(width, height, ratio = 1) {
+  if (perspective) {
+    const scale = Math.max(width / 1000, height / 560);
+    return { scale, x: (width - 1000 * scale) / 2, y: (height - 560 * scale) / 2 };
+  }
+  let { l, r, t, b } = insets;
+  if (width / ratio - l - r < 320 || height / ratio - t - b < 200) l = r = t = b = 0;
+  const w = width - (l + r) * ratio, h = height - (t + b) * ratio;
+  const scale = Math.min(w / 1000, h / 560);
+  return { scale, x: l * ratio + (w - 1000 * scale) / 2, y: t * ratio + (h - 560 * scale) / 2 };
 }
 function pointer(e) {
   const r = canvas.getBoundingClientRect();
@@ -782,12 +890,20 @@ canvas.onlostpointercapture = (e) => {
     drag = null;
   }
 };
+shared.events.addEventListener("zone-select", (event) => {
+  const i = rig?.fixtures.findIndex((f) => zoneOf(f) === event.detail);
+  if (i >= 0) select(i);
+});
+shared.events.addEventListener("cue-mode", (event) => {
+  document.body.classList.toggle("cueMode", event.detail);
+});
 try {
   install(await (await fetch("/rig.json")).json(), true);
   changeView(false, true);
 } catch (err) {
-  el("notice").textContent = "Could not load the rig. " + err.message;
+  el("notice").textContent = "Could not load the layout. " + err.message;
 }
+await adoptMaestroStage();
 setMode("demo");
 poll();
 requestAnimationFrame(paint);

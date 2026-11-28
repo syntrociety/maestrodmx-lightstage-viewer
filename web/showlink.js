@@ -1,3 +1,4 @@
+import { emit } from "./state.js";
 const el = (id) => document.getElementById(id);
 const shows = el("maestroShow");
 const tracks = el("lexiconTrack");
@@ -120,12 +121,13 @@ shows.onchange = tracks.onchange = sync;
 el("activateShow").onclick = () => run("show", async () => {
   const result = await api("activate", { showId: shows.value });
   showActive(result.name);
+  emit("show-loaded", result);
   const live = el("live");
   if (live.getAttribute("aria-pressed") !== "true") live.click();
   return result.playing
     ? "Playing " + result.name
     : "Loaded " + result.name + ". This show has no cues yet.";
-}, "Activating show…");
+}, "Loading show…");
 el("pairLexicon").onclick = () => run("lexicon", async () => {
   await api("pair", {});
   setConnection(true);

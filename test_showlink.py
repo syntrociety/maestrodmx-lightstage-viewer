@@ -34,3 +34,78 @@ class ShowLinkTests(TestCase):
                 api.assert_called_with("/track", "PATCH", {
                     "id": 42, "edits": {"comment": "Mix note " + marker, "tags": [2, 6]},
                 })
+
+
+from contextlib import contextmanager
+import json
+import os
+
+from showlink import IntegrationError, Maestro, colour_hex, merged_cue
+
+CUE = {
+    "id": "cue-1", "name": "L01 - Lift", "duration": -1,
+    "transition": {"inDuration": 1, "outDuration": 1, "type": "TRANSITION_TYPE_CROSSFADE"},
+    "params": [
+        {"zone": 1, "patternId": "Beam", "paletteId": "p1", "brightness": 0.52, "motion": 0.42},
+        {"zone": 3, "patternId": "All Black", "brightness": 0},
+    ],
+}
+SHOW_ID = "b0444317-730a-4138-8697-92179cd2d69b"
+
+
+class FakeMaestro(Maestro):
+    def __init__(self, backup_dir):
+        super().__init__("http://maestro.test/mcp", backup_dir)
+        self.calls = []
+        self.cue = json.loads(json.dumps(CUE))
+
+    @contextmanager
+    def session(self):
+        def call(name, **arguments):
+            self.calls.append((name, arguments))
+            if name == "get_show":
+                return {"show": {"id": SHOW_ID, "name": "01 - CORE", "cues": [self.cue]}}
+            if name == "export_show":
+                return {"show": {"id": SHOW_ID, "name": "01 - CORE", "cues": [self.cue]}, "version": 1}
+            if name == "update_cue":
+                self.cue = json.loads(arguments["cue_json"])
+            return {}
+        yield call
+
+
+class CueEditingTests(TestCase):
+    def test_merges_only_known_fields_and_keeps_the_cue_id(self):
+        cue = merged_cue(CUE, {
+            "name": " Lift ", "id": "other", "transition": {"inDuration": 2.5},
+            "params": [{"zone": 1, "brightness": 0.6, "patternId": "Dance", "zone_hack": 1}],
+        })
+        self.assertEqual(cue["id"], "cue-1")
+        self.assertEqual(cue["name"], "Lift")
+        self.assertEqual(cue["transition"], {"inDuration": 2.5, "outDuration": 1, "type": "TRANSITION_TYPE_CROSSFADE"})
+        self.assertEqual(cue["params"][0]["brightness"], 0.6)
+        self.assertEqual(cue["params"][0]["patternId"], "Dance")
+        self.assertNotIn("zone_hack", cue["params"][0])
+        self.assertEqual(CUE["params"][0]["brightness"], 0.52)
+
+    def test_rejects_unknown_zones_and_out_of_range_values(self):
+        for change in ({"params": [{"zone": 9, "brightness": 0.5}]},
+                       {"params": [{"zone": 1, "brightness": 1.5}]},
+                       {"duration": 0}, {"transition": {"type": "SNAP"}}):
+            with self.assertRaises(IntegrationError):
+                merged_cue(CUE, change)
+
+    def test_saves_one_cue_after_a_single_show_backup(self):
+        with TemporaryDirectory() as temp:
+            maestro = FakeMaestro(temp)
+            first = maestro.save_cue(SHOW_ID, "cue-1", {"params": [{"zone": 1, "brightness": 0.6}]})
+            maestro.save_cue(SHOW_ID, "cue-1", {"params": [{"zone": 1, "brightness": 0.7}]})
+            names = [name for name, _ in maestro.calls]
+            self.assertEqual(names.count("export_show"), 1)
+            self.assertLess(names.index("export_show"), names.index("update_cue"))
+            self.assertNotIn("show_update", names)
+            self.assertTrue(os.path.exists(first["backup"]))
+            self.assertEqual(maestro.cue["params"][0]["brightness"], 0.7)
+
+    def test_colour_hex_mixes_white_and_amber(self):
+        self.assertEqual(colour_hex({"r": 1, "g": 0, "b": 0}), "#ff0000")
+        self.assertEqual(colour_hex({"r": 0, "g": 0, "b": 0, "w": 2}), "#ffffff")
