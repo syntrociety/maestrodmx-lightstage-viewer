@@ -10,6 +10,7 @@ from ipaddress import IPv4Address
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from fixture_manual import MAX_PDF_BYTES, extract_manual
 from showlink import IntegrationError, Lexicon, Maestro, show_id
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -35,6 +36,14 @@ def decode(packet):
 ASSETS.update({"/" + name: (name, "text/javascript") for name in ("fixture.js", "modes.js", "scene3d.js", "showlink.js",
                                                                       "stagelink.js", "simulate.js", "state.js",
                                                                       "maestro.js", "cues.js", "models.js", "ui.js")})
+
+ASSETS.update({
+    "/profiles": ("profiles.html", "text/html"),
+    "/profiles.css": ("profiles.css", "text/css"),
+    "/profiles.js": ("profiles.js", "text/javascript"),
+    "/profile-export.js": ("profile-export.js", "text/javascript"),
+    "/fixture-catalog.json": ("fixture-catalog.json", "application/json"),
+})
 
 
 class Receiver:
@@ -148,6 +157,8 @@ class Handler(BaseHTTPRequestHandler):
                 or self.headers.get("X-Lightstage-Action") != "1"):
             self.send_error(403)
             return
+        if self.path == "/api/fixture-manual":
+            return self.fixture_manual()
         if self.path not in ("/api/pair", "/api/activate", "/api/assign", "/api/transport",
                              "/api/preview", "/api/preview-end", "/api/cue"):
             self.send_error(404)
@@ -185,6 +196,27 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         return self.integration(lambda: self.assign(track_id, body.get("showId")))
+
+    def fixture_manual(self):
+        if self.headers.get_content_type() != "application/pdf":
+            self.send_error(415)
+            return
+        try:
+            lengths = self.headers.get_all("Content-Length", [])
+            if len(lengths) != 1:
+                raise ValueError()
+            length = int(lengths[0])
+        except ValueError:
+            self.send_error(400)
+            return
+        if not 5 <= length <= MAX_PDF_BYTES:
+            self.send_error(413)
+            return
+        pdf = self.rfile.read(length)
+        if len(pdf) != length:
+            self.send_error(400)
+            return
+        return self.integration(lambda: extract_manual(pdf))
 
     def assign(self, track_id, identifier):
         identifier = show_id(identifier)

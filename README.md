@@ -40,6 +40,10 @@ python3 viewer.py --rig docs/demo/demo-layout.json --maestro http://127.0.0.1:83
 - [User guide](docs/user-guide.md): the screen, views, placing fixtures, show and cue editing, simulation, Art-Net, music, Lexicon, keyboard and troubleshooting.
 - [Architecture](docs/architecture.md): server, API, safety rules for writing to Maestro, frontend modules and tests.
 
+## Fixture profiles from PDF
+
+Open **Profiles** from the stage or visit `/profiles`. Choose a catalog fixture or use **Read PDF manual** to extract DMX tables from a text PDF. On macOS install Poppler with `brew install poppler` if `pdftotext` is missing. See the [fixture review workflow](docs/user-guide.md#build-a-fixture-profile-from-a-manual).
+
 ## Art-Net in
 
 1. Put MaestroDMX and the computer on the same Ethernet network.

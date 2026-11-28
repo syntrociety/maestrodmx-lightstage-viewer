@@ -88,10 +88,12 @@ Fixture positions and scenery are saved separately for each Maestro Stage in thi
 
 ### Build a fixture profile from a manual
 
-1. Check the existing Maestro profile library for the exact model and revision.
-2. Use the manufacturer's DMX tables to verify each mode's channel count, channel order, coarse and fine axes, colour emitters and function ranges. Record the manual revision and page for each mode. Confirm the mode on the physical fixture.
-3. For a new profile, create the modes in Maestro, then export the profile JSON. The viewer can read those modes under **DMX mode → Profile or custom mode** when a fixture uses a local layout. In a connected Stage, import the JSON into Maestro's fixture library, patch it on a copy of the Stage, then use **Read the Stage from Maestro again** in the viewer.
-4. Check the channel values and footprint in the viewer before applying the patch. Confirm shutter, reset, laser, fog and strobe ranges from the manual before using the profile on hardware.
+1. Open **Profiles** from the stage. Choose a catalog draft or select **Read PDF manual** and open the manufacturer’s text PDF. Extraction uses local Poppler and reads up to the first 120 pages of files up to 12 MB. Scans without selectable text need OCR first. Tables the parser cannot read completely are skipped.
+2. Select each DMX mode. Confirm channel order, addresses within the mode, role and proposed defaults against the cited chart. Expand **Manual values** to see the original value ranges. Maestro types and defaults are editable.
+3. **Compare Maestro JSON** loads a previous export side by side. Compare identical mode sizes carefully where the fixture has more than one personality with the same channel count. Include only the modes that belong to your hardware revision.
+4. Mark every included mode reviewed to enable **Download Maestro JSON**. In Maestro choose **Fixture Profiles → Add Profile → Upload Profile File**. The download contains fresh profile and mode IDs. To try the profile with your rig, patch it on a copy of the Stage and use **Read the Stage from Maestro again** in the viewer.
+
+The catalog includes Ayra Compar 50, Showtec Shark Beam FX One, LightmaXX Nano Spot ARC, BeamZ BBP94 and MHL74, Laserworld CS-1000RGB MK3 and JEM ZR25. The laser export keeps its defaults off. A decoder needs an exact manufacturer and model before a profile can be reviewed.
 
 ## Show and cues
 

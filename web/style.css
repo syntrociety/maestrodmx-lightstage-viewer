@@ -791,3 +791,6 @@ select[aria-expanded="true"] { border-color: var(--accent); }
 .cueLoading { padding: 10px 12px; font-size: 13px; color: var(--muted); animation: pulseText 1.4s ease-in-out infinite; }
 @keyframes pulseText { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .cueLoading { animation: none; } }
+
+.fixtureProfilesLink { text-decoration: none; color: var(--ink); }
+:is(.panelsHidden, .stageFullscreenFallback) .fixtureProfilesLink { display: none; }

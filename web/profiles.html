@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Fixture profiles · Lightstage Viewer</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/profiles.css">
+</head>
+<body class="profilesPage">
+  <header class="profileHeader">
+    <a href="/" class="profileBrand">Lightstage</a>
+    <a href="/" class="profileBack">Back to stage</a>
+  </header>
+  <main class="profileMain">
+    <section class="profileIntro">
+      <h1>Fixture profiles</h1>
+      <p class="muted">Read DMX tables from a PDF, review each mode, then download a MaestroDMX profile.</p>
+    </section>
+    <div class="profileWorkspace">
+      <aside class="glass panel profileSources" aria-label="Profile sources">
+        <h2>Start a profile</h2>
+        <label class="profileUpload load">Read PDF manual<input id="manualFile" type="file" accept=".pdf,application/pdf"></label>
+        <p id="importStatus" class="hint" role="status"></p>
+        <h2>Fixture catalog</h2>
+        <div id="fixtureCatalog" class="fixtureCatalog"></div>
+      </aside>
+      <section class="glass panel profileEditor" aria-label="Profile review">
+        <div class="profileEditorHead">
+          <div>
+            <p id="profileSource" class="hint"></p>
+            <h2 id="profileHeading">Choose a fixture or open a PDF</h2>
+          </div>
+          <button id="exportProfile" type="button" class="primary" disabled>Download Maestro JSON</button>
+        </div>
+        <p id="exportStatus" class="hint" role="status"></p>
+        <div id="profileFields" class="profileFields" hidden>
+          <label class="field">Manufacturer<input id="profileMaker" maxlength="100"></label>
+          <label class="field">Fixture name<input id="profileName" maxlength="100"></label>
+          <label class="field">Part number<input id="profilePart" maxlength="80"></label>
+        </div>
+        <ul id="profileNotes" class="profileNotes"></ul>
+        <div id="profileModeTools" class="profileModeTools" hidden>
+          <label class="field">DMX mode<select id="profileModes"></select></label>
+          <label class="field">Mode name<input id="modeName" maxlength="80"></label>
+          <label class="field compareMode" hidden>Compare with<select id="compareMode"></select></label>
+          <label class="load compareLoad">Compare Maestro JSON<input id="compareFile" type="file" accept=".json,application/json"></label>
+        </div>
+        <section id="profileModeReview" aria-label="DMX mode review" hidden>
+          <div class="modeReviewControls">
+            <label class="check"><input type="checkbox" id="includeMode"> Include this mode</label>
+            <label class="check"><input type="checkbox" id="reviewMode"> I checked this mode against the manual</label>
+            <span id="modeEvidence" class="hint"></span>
+          </div>
+          <div class="channelTableScroll">
+            <table class="profileChannels">
+              <thead><tr><th scope="col">DMX</th><th scope="col">Channel</th><th scope="col">Maestro type</th><th scope="col">Default</th><th scope="col">Manual values</th><th id="comparisonHeader" scope="col" hidden>Existing profile</th></tr></thead>
+              <tbody id="profileChannels"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="/profiles.js"></script>
+</body>
+</html>

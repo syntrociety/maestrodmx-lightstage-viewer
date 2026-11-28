@@ -1,0 +1,243 @@
+[
+  {
+    "manufacturer": "Ayra",
+    "name": "Compar 50",
+    "part": "",
+    "category": "PARs",
+    "warnings": ["The two 3-channel modes have different slot functions. Match the fixture menu identifier."],
+    "source": "Ayra Compar 50 / 60 · channel tables",
+    "url": "https://www.bax-shop.nl/downloads/products/9000-0031-9625/ayra_compar_50_60_rgbawuv_led_spot_manual_en.pdf",
+    "modes": [
+      {"name": "2 Channel", "count": 2, "channels": [
+        {"number": 1, "page": 9, "name": "Dimmer", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "DIMMER", "default": null},
+        {"number": 2, "page": 9, "name": "Colour preset", "ranges": [{"low": 0, "high": 3, "label": "Colour 1"}, {"low": 4, "high": 7, "label": "Colour 2", "page": 9}, {"low": 8, "high": 11, "label": "Colour 3", "page": 9}, {"low": 12, "high": 15, "label": "Colour 4", "page": 9}, {"low": 16, "high": 19, "label": "Colour 5", "page": 9}, {"low": 20, "high": 23, "label": "Colour 6", "page": 9}, {"low": 24, "high": 27, "label": "Colour 7", "page": 9}, {"low": 28, "high": 31, "label": "Colour 8", "page": 9}, {"low": 32, "high": 35, "label": "Colour 9", "page": 9}, {"low": 36, "high": 39, "label": "Colour 10", "page": 9}, {"low": 40, "high": 43, "label": "Colour 11", "page": 9}, {"low": 44, "high": 47, "label": "Colour 12", "page": 9}, {"low": 48, "high": 51, "label": "Colour 13", "page": 9}, {"low": 52, "high": 55, "label": "Colour 14", "page": 9}, {"low": 56, "high": 59, "label": "Colour 15", "page": 10}, {"low": 60, "high": 63, "label": "Colour 16", "page": 10}, {"low": 64, "high": 67, "label": "Colour 17", "page": 10}, {"low": 68, "high": 71, "label": "Colour 18", "page": 10}, {"low": 72, "high": 75, "label": "Colour 19", "page": 10}, {"low": 76, "high": 79, "label": "Colour 20", "page": 10}, {"low": 80, "high": 83, "label": "Colour 21", "page": 10}, {"low": 84, "high": 87, "label": "Colour 22", "page": 10}, {"low": 88, "high": 91, "label": "Colour 23", "page": 10}, {"low": 92, "high": 95, "label": "Colour 24", "page": 10}, {"low": 96, "high": 99, "label": "Colour 25", "page": 10}, {"low": 100, "high": 103, "label": "Colour 26", "page": 10}, {"low": 104, "high": 107, "label": "Colour 27", "page": 10}, {"low": 108, "high": 111, "label": "Colour 28", "page": 10}, {"low": 112, "high": 115, "label": "Colour 29", "page": 10}, {"low": 116, "high": 119, "label": "Colour 30", "page": 10}, {"low": 120, "high": 123, "label": "Colour 31", "page": 10}, {"low": 124, "high": 127, "label": "Colour 32", "page": 10}, {"low": 128, "high": 131, "label": "Colour 33", "page": 10}, {"low": 132, "high": 135, "label": "Colour 34", "page": 10}, {"low": 136, "high": 139, "label": "Colour 35", "page": 10}, {"low": 140, "high": 143, "label": "Colour 36", "page": 10}, {"low": 144, "high": 147, "label": "Colour 37", "page": 10}, {"low": 148, "high": 151, "label": "Colour 38", "page": 10}, {"low": 152, "high": 159, "label": "Colour 39", "page": 10}, {"low": 160, "high": 163, "label": "Colour 40", "page": 10}, {"low": 164, "high": 167, "label": "Colour 41", "page": 10}, {"low": 168, "high": 171, "label": "Colour 42", "page": 10}, {"low": 172, "high": 175, "label": "Colour 43", "page": 10}, {"low": 176, "high": 179, "label": "Colour 44", "page": 10}, {"low": 180, "high": 183, "label": "Colour 45", "page": 10}, {"low": 184, "high": 187, "label": "Colour 46", "page": 10}, {"low": 188, "high": 191, "label": "Colour 47", "page": 10}, {"low": 192, "high": 195, "label": "Colour 48", "page": 10}, {"low": 196, "high": 199, "label": "Colour 49", "page": 10}, {"low": 200, "high": 203, "label": "Colour 50", "page": 10}, {"low": 204, "high": 207, "label": "Colour 51", "page": 10}, {"low": 208, "high": 211, "label": "Colour 52", "page": 10}, {"low": 212, "high": 215, "label": "Colour 53", "page": 10}, {"low": 216, "high": 219, "label": "Colour 54", "page": 10}, {"low": 220, "high": 223, "label": "Colour 55", "page": 10}, {"low": 224, "high": 227, "label": "Colour 56", "page": 10}, {"low": 228, "high": 231, "label": "Colour 57", "page": 10}, {"low": 232, "high": 235, "label": "Colour 58", "page": 10}, {"low": 236, "high": 239, "label": "Colour 59", "page": 10}, {"low": 240, "high": 243, "label": "Colour 60", "page": 10}, {"low": 244, "high": 247, "label": "Colour 61", "page": 10}, {"low": 248, "high": 255, "label": "Colour 62", "page": 10}], "kind": "STATIC", "default": 0}
+      ]},
+      {"name": "3 Channel 1", "count": 3, "channels": [
+        {"number": 1, "page": 10, "name": "Red", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "RED", "default": null},
+        {"number": 2, "page": 10, "name": "Green", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "GREEN", "default": null},
+        {"number": 3, "page": 10, "name": "Blue", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "BLUE", "default": null}
+      ]},
+      {"name": "3 Channel 2", "count": 3, "channels": [
+        {"number": 1, "page": 11, "name": "Dimmer", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "DIMMER", "default": null},
+        {"number": 2, "page": 11, "name": "Strobe", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "SHUTTER", "default": 0},
+        {"number": 3, "page": 11, "name": "Colour macros", "ranges": [{"low": 0, "high": 4, "label": "Blackout"}, {"low": 5, "high": 80, "label": "Colour 1-15", "page": 11}, {"low": 81, "high": 150, "label": "Variable speed", "page": 11}, {"low": 151, "high": 220, "label": "Variable speed", "page": 11}, {"low": 221, "high": 255, "label": "Sound-controlled", "page": 11}], "kind": "STATIC", "default": 0}
+      ]},
+      {"name": "4 Channel", "count": 4, "channels": [
+        {"number": 1, "page": 11, "name": "Red", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "RED", "default": null},
+        {"number": 2, "page": 11, "name": "Green", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "GREEN", "default": null},
+        {"number": 3, "page": 11, "name": "Blue", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "BLUE", "default": null},
+        {"number": 4, "page": 11, "name": "White", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "WARM_WHITE", "default": null}
+      ]},
+      {"name": "5 Channel", "count": 5, "channels": [
+        {"number": 1, "page": 11, "name": "Red", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "RED", "default": null},
+        {"number": 2, "page": 11, "name": "Green", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "GREEN", "default": null},
+        {"number": 3, "page": 11, "name": "Blue", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "BLUE", "default": null},
+        {"number": 4, "page": 11, "name": "White", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "WARM_WHITE", "default": null},
+        {"number": 5, "page": 11, "name": "Amber", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "AMBER", "default": null}
+      ]},
+      {"name": "6 Channel", "count": 6, "channels": [
+        {"number": 1, "page": 11, "name": "Red", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "RED", "default": null},
+        {"number": 2, "page": 11, "name": "Green", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "GREEN", "default": null},
+        {"number": 3, "page": 11, "name": "Blue", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "BLUE", "default": null},
+        {"number": 4, "page": 11, "name": "White", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "WARM_WHITE", "default": null},
+        {"number": 5, "page": 11, "name": "Amber", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "AMBER", "default": null},
+        {"number": 6, "page": 11, "name": "UV", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "UV", "default": null}
+      ]},
+      {"name": "9 Channel", "count": 9, "channels": [
+        {"number": 1, "page": 11, "name": "Master dimmer", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "DIMMER", "default": null},
+        {"number": 2, "page": 11, "name": "Strobe", "ranges": [{"low": 0, "high": 255, "label": "(slow - fast)"}], "kind": "SHUTTER", "default": 0},
+        {"number": 3, "page": 12, "name": "Red", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "RED", "default": null},
+        {"number": 4, "page": 12, "name": "Green", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "GREEN", "default": null},
+        {"number": 5, "page": 12, "name": "Blue", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "BLUE", "default": null},
+        {"number": 6, "page": 12, "name": "White", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "WARM_WHITE", "default": null},
+        {"number": 7, "page": 12, "name": "Amber", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "AMBER", "default": null},
+        {"number": 8, "page": 12, "name": "UV", "ranges": [{"low": 0, "high": 255, "label": "Value"}], "kind": "UV", "default": null},
+        {"number": 9, "page": 12, "name": "Operating mode selection", "ranges": [{"low": 0, "high": 4, "label": "No function"}, {"low": 5, "high": 80, "label": "Colour macro (1-63)", "page": 12}, {"low": 81, "high": 150, "label": "Variable speed", "page": 12}, {"low": 151, "high": 220, "label": "Variable speed", "page": 12}, {"low": 221, "high": 255, "label": "Sound-controlled", "page": 12}], "kind": "STATIC", "default": 0}
+      ]}
+    ]
+  },
+  {
+    "manufacturer": "Showtec",
+    "name": "Shark Beam FX One",
+    "part": "45024",
+    "category": "Moving Heads",
+    "warnings": ["The channel table and product specifications differ on tilt travel. Confirm travel on the fixture before calibration."],
+    "source": "Showtec 45024 · English manual V1",
+    "url": "https://www.realpro.lv/sites/default/files/downloads/45024_manual_gb_v1.pdf",
+    "modes": [
+      {"name": "8 Channel", "count": 8, "channels": [
+        {"number": 1, "page": 20, "name": "Horizontal movement (Pan)", "ranges": [{"low": 0, "high": 255, "label": "See manual"}], "kind": "PAN", "default": null},
+        {"number": 2, "page": 20, "name": "Vertical movement (Tilt)", "ranges": [{"low": 0, "high": 255, "label": "See manual"}], "kind": "TILT", "default": null},
+        {"number": 3, "page": 20, "name": "Dimmer", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 20}], "kind": "DIMMER", "default": null},
+        {"number": 4, "page": 20, "name": "Strobe/Shutter", "ranges": [{"low": 0, "high": 9, "label": "Shutter open", "page": 20}, {"low": 10, "high": 250, "label": "See manual", "page": 20}, {"low": 251, "high": 255, "label": "Shutter open", "page": 20}], "kind": "SHUTTER", "default": 255},
+        {"number": 5, "page": 20, "name": "Color Macros", "ranges": [{"low": 0, "high": 10, "label": "Not functional", "page": 20}, {"low": 11, "high": 20, "label": "Red", "rgbw": [255, 0, 0, 0], "page": 20}, {"low": 21, "high": 30, "label": "Green", "rgbw": [0, 255, 0, 0], "page": 20}, {"low": 31, "high": 40, "label": "Blue", "rgbw": [0, 0, 255, 0], "page": 20}, {"low": 41, "high": 50, "label": "White", "rgbw": [0, 0, 0, 255], "page": 20}, {"low": 51, "high": 60, "label": "Red+White", "rgbw": [255, 0, 0, 255], "page": 20}, {"low": 61, "high": 70, "label": "Green+White", "rgbw": [0, 255, 0, 255], "page": 20}, {"low": 71, "high": 80, "label": "Blue+White", "rgbw": [0, 0, 255, 255], "page": 20}, {"low": 81, "high": 90, "label": "Red+Green", "rgbw": [255, 255, 0, 0], "page": 20}, {"low": 91, "high": 100, "label": "Green+Blue", "rgbw": [0, 255, 255, 0], "page": 20}, {"low": 101, "high": 110, "label": "Red+Blue", "rgbw": [255, 0, 255, 0], "page": 20}, {"low": 111, "high": 120, "label": "Red+Green+Blue", "rgbw": [255, 255, 255, 0], "page": 20}, {"low": 121, "high": 130, "label": "Green+Blue+White", "rgbw": [0, 255, 255, 255], "page": 20}, {"low": 131, "high": 140, "label": "Red+Blue+White", "rgbw": [255, 0, 255, 255], "page": 20}, {"low": 141, "high": 150, "label": "Red+Green+Blue+White", "rgbw": [255, 255, 255, 255], "page": 20}, {"low": 151, "high": 200, "label": "Variable speed", "page": 20}, {"low": 201, "high": 255, "label": "Variable speed", "page": 20}], "kind": "COLOR_WHEEL", "default": null},
+        {"number": 6, "page": 20, "name": "Zoom", "ranges": [{"low": 0, "high": 255, "label": "See manual", "page": 20}], "kind": "ZOOM", "default": null},
+        {"number": 7, "page": 20, "name": "Beam", "ranges": [{"low": 0, "high": 100, "label": "See manual", "page": 20}, {"low": 101, "high": 133, "label": "Variable speed", "page": 20}, {"low": 134, "high": 194, "label": "Variable speed", "page": 20}, {"low": 195, "high": 255, "label": "Variable speed", "page": 20}], "kind": "STATIC", "default": 0},
+        {"number": 8, "page": 21, "name": "Functions", "ranges": [{"low": 0, "high": 10, "label": "Not functional", "page": 21}, {"low": 11, "high": 20, "label": "Built-in program 1", "page": 21}, {"low": 21, "high": 30, "label": "Built-in program 2", "page": 21}, {"low": 31, "high": 40, "label": "Built-in program 3", "page": 21}, {"low": 41, "high": 50, "label": "Built-in program 4", "page": 21}, {"low": 51, "high": 60, "label": "Built-in program 5", "page": 21}, {"low": 61, "high": 70, "label": "Built-in program 6", "page": 21}, {"low": 71, "high": 80, "label": "Built-in program 7", "page": 21}, {"low": 81, "high": 90, "label": "Built-in program 8", "page": 21}, {"low": 91, "high": 230, "label": "Sound program", "page": 21}, {"low": 231, "high": 240, "label": "Reset", "page": 21}, {"low": 241, "high": 255, "label": "Not functional", "page": 21}], "kind": "STATIC", "default": 0}
+      ]},
+      {"name": "16 Channel", "count": 16, "channels": [
+        {"number": 1, "page": 21, "name": "Horizontal movement (Pan)", "ranges": [{"low": 0, "high": 255, "label": "See manual"}], "kind": "PAN", "default": null},
+        {"number": 2, "page": 21, "name": "Pan fine 16 bit", "ranges": [], "kind": "PAN_FINE", "default": null},
+        {"number": 3, "page": 21, "name": "Vertical movement (Tilt)", "ranges": [{"low": 0, "high": 255, "label": "See manual"}], "kind": "TILT", "default": null},
+        {"number": 4, "page": 21, "name": "Tilt fine 16 bit", "ranges": [], "kind": "TILT_FINE", "default": null},
+        {"number": 5, "page": 21, "name": "PAN/TILT Speed", "ranges": [{"low": 0, "high": 255, "label": "See manual", "page": 21}], "kind": "STATIC", "default": 0},
+        {"number": 6, "page": 21, "name": "Dimmer", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 21}], "kind": "DIMMER", "default": null},
+        {"number": 7, "page": 21, "name": "Strobe/Shutter", "ranges": [{"low": 0, "high": 9, "label": "Shutter open", "page": 21}, {"low": 10, "high": 250, "label": "See manual", "page": 21}, {"low": 251, "high": 255, "label": "Shutter open", "page": 21}], "kind": "SHUTTER", "default": 255},
+        {"number": 8, "page": 21, "name": "Red Dimmer intensity", "ranges": [{"low": 0, "high": 255, "label": "See manual", "page": 21}], "kind": "RED", "default": null},
+        {"number": 9, "page": 21, "name": "Green Dimmer intensity", "ranges": [{"low": 0, "high": 255, "label": "See manual", "page": 21}], "kind": "GREEN", "default": null},
+        {"number": 10, "page": 21, "name": "Blue Dimmer intensity", "ranges": [{"low": 0, "high": 255, "label": "See manual", "page": 21}], "kind": "BLUE", "default": null},
+        {"number": 11, "page": 21, "name": "White Dimmer intensity", "ranges": [{"low": 0, "high": 255, "label": "See manual", "page": 21}], "kind": "WARM_WHITE", "default": null},
+        {"number": 12, "page": 21, "name": "Color Temperature", "ranges": [{"low": 0, "high": 255, "label": "See manual", "page": 21}], "kind": "STATIC", "default": 0},
+        {"number": 13, "page": 22, "name": "Color Macros", "ranges": [{"low": 0, "high": 10, "label": "Not functional", "page": 22}, {"low": 11, "high": 20, "label": "Red", "rgbw": [255, 0, 0, 0], "page": 22}, {"low": 21, "high": 30, "label": "Green", "rgbw": [0, 255, 0, 0], "page": 22}, {"low": 31, "high": 40, "label": "Blue", "rgbw": [0, 0, 255, 0], "page": 22}, {"low": 41, "high": 50, "label": "White", "rgbw": [0, 0, 0, 255], "page": 22}, {"low": 51, "high": 60, "label": "Red+White", "rgbw": [255, 0, 0, 255], "page": 22}, {"low": 61, "high": 70, "label": "Green+White", "rgbw": [0, 255, 0, 255], "page": 22}, {"low": 71, "high": 80, "label": "Blue+White", "rgbw": [0, 0, 255, 255], "page": 22}, {"low": 81, "high": 90, "label": "Red+Green", "rgbw": [255, 255, 0, 0], "page": 22}, {"low": 91, "high": 100, "label": "Green+Blue", "rgbw": [0, 255, 255, 0], "page": 22}, {"low": 101, "high": 110, "label": "Red+Blue", "rgbw": [255, 0, 255, 0], "page": 22}, {"low": 111, "high": 120, "label": "Red+Green+Blue", "rgbw": [255, 255, 255, 0], "page": 22}, {"low": 121, "high": 130, "label": "Green+Blue+White", "rgbw": [0, 255, 255, 255], "page": 22}, {"low": 131, "high": 140, "label": "Red+Blue+White", "rgbw": [255, 0, 255, 255], "page": 22}, {"low": 141, "high": 150, "label": "Red+Green+Blue+White", "rgbw": [255, 255, 255, 255], "page": 22}, {"low": 151, "high": 200, "label": "Variable speed", "page": 22}, {"low": 201, "high": 255, "label": "Variable speed", "page": 22}], "kind": "STATIC", "default": 0},
+        {"number": 14, "page": 22, "name": "Zoom", "ranges": [{"low": 0, "high": 255, "label": "See manual", "page": 22}], "kind": "ZOOM", "default": null},
+        {"number": 15, "page": 22, "name": "Beam", "ranges": [{"low": 0, "high": 100, "label": "See manual", "page": 22}, {"low": 101, "high": 133, "label": "Variable speed", "page": 22}, {"low": 134, "high": 194, "label": "Variable speed", "page": 22}, {"low": 195, "high": 255, "label": "Variable speed", "page": 22}], "kind": "STATIC", "default": 0},
+        {"number": 16, "page": 22, "name": "Functions", "ranges": [{"low": 0, "high": 10, "label": "Not functional", "page": 22}, {"low": 11, "high": 20, "label": "Built-in program 1", "page": 22}, {"low": 21, "high": 30, "label": "Built-in program 2", "page": 22}, {"low": 31, "high": 40, "label": "Built-in program 3", "page": 22}, {"low": 41, "high": 50, "label": "Built-in program 4", "page": 22}, {"low": 51, "high": 60, "label": "Built-in program 5", "page": 22}, {"low": 61, "high": 70, "label": "Built-in program 6", "page": 22}, {"low": 71, "high": 80, "label": "Built-in program 7", "page": 22}, {"low": 81, "high": 90, "label": "Built-in program 8", "page": 22}, {"low": 91, "high": 230, "label": "Sound program", "page": 22}, {"low": 231, "high": 240, "label": "Reset", "page": 22}, {"low": 241, "high": 255, "label": "Not functional", "page": 22}], "kind": "STATIC", "default": 0}
+      ]}
+    ]
+  },
+  {
+    "manufacturer": "LightmaXX",
+    "name": "Nano Spot ARC",
+    "part": "LIG0016092-000",
+    "category": "PARs",
+    "warnings": ["Choose d001 for 4 channels or A001 for 8. The mode code is part of the fixture menu."],
+    "source": "LightmaXX · manual March 2019",
+    "url": "https://www.biotobt.de/wp-content/uploads/2023/06/nano_spot_arc.pdf",
+    "modes": [
+      {"name": "4 Channel", "count": 4, "channels": [
+        {"number": 1, "page": 17, "name": "Red", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 17}], "kind": "RED", "default": null},
+        {"number": 2, "page": 17, "name": "Green", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 17}], "kind": "GREEN", "default": null},
+        {"number": 3, "page": 17, "name": "Blue", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 17}], "kind": "BLUE", "default": null},
+        {"number": 4, "page": 17, "name": "White", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 17}], "kind": "WARM_WHITE", "default": null}
+      ]},
+      {"name": "8 Channel", "count": 8, "channels": [
+        {"number": 1, "page": 18, "name": "Master dimmer", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 18}], "kind": "DIMMER", "default": null},
+        {"number": 2, "page": 18, "name": "Red", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 18}], "kind": "RED", "default": null},
+        {"number": 3, "page": 18, "name": "Green", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 18}], "kind": "GREEN", "default": null},
+        {"number": 4, "page": 18, "name": "Blue", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 18}], "kind": "BLUE", "default": null},
+        {"number": 5, "page": 18, "name": "White", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 18}], "kind": "WARM_WHITE", "default": null},
+        {"number": 6, "page": 18, "name": "Strobe", "ranges": [{"low": 0, "high": 255, "label": "Variable speed", "page": 18}], "kind": "SHUTTER", "default": 0},
+        {"number": 7, "page": 18, "name": "Function", "ranges": [{"low": 0, "high": 50, "label": "See manual"}, {"low": 51, "high": 100, "label": "Color macros", "page": 18}, {"low": 101, "high": 150, "label": "Fixed colour change", "page": 18}, {"low": 151, "high": 200, "label": "Color change fade", "page": 18}, {"low": 201, "high": 250, "label": "Pulsating colour change", "page": 18}, {"low": 251, "high": 255, "label": "Music control", "page": 18}], "kind": "STATIC", "default": 0},
+        {"number": 8, "page": 18, "name": "Function speed", "ranges": [{"low": 0, "high": 255, "label": "Variable speed", "page": 18}], "kind": "STATIC", "default": 0}
+      ]}
+    ]
+  },
+  {
+    "manufacturer": "BeamZ",
+    "name": "BBP94 Battery Uplight Par",
+    "part": "150.589",
+    "category": "PARs",
+    "warnings": [],
+    "source": "BeamZ 150.589 · manual V2.3",
+    "url": "https://www.beamzlighting.com/product/bbp94-battery-uplight-par-4x-10w/",
+    "modes": [
+      {"name": "6 Channel", "count": 6, "channels": [
+        {"number": 1, "page": 32, "name": "Red", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 32}], "kind": "RED", "default": null},
+        {"number": 2, "page": 32, "name": "Green", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 32}], "kind": "GREEN", "default": null},
+        {"number": 3, "page": 32, "name": "Blue", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 32}], "kind": "BLUE", "default": null},
+        {"number": 4, "page": 32, "name": "White", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 32}], "kind": "WARM_WHITE", "default": null},
+        {"number": 5, "page": 32, "name": "Amber", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 32}], "kind": "AMBER", "default": null},
+        {"number": 6, "page": 32, "name": "UV", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 32}], "kind": "UV", "default": null}
+      ]},
+      {"name": "10 Channel", "count": 10, "channels": [
+        {"number": 1, "page": 32, "name": "Master dimmer", "ranges": [{"low": 0, "high": 255, "label": "Variable level"}], "kind": "DIMMER", "default": null},
+        {"number": 2, "page": 32, "name": "Red", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 32}], "kind": "RED", "default": null},
+        {"number": 3, "page": 32, "name": "Green", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 32}], "kind": "GREEN", "default": null},
+        {"number": 4, "page": 32, "name": "Blue", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 32}], "kind": "BLUE", "default": null},
+        {"number": 5, "page": 32, "name": "White", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 32}], "kind": "WARM_WHITE", "default": null},
+        {"number": 6, "page": 32, "name": "Amber", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 32}], "kind": "AMBER", "default": null},
+        {"number": 7, "page": 32, "name": "UV", "ranges": [{"low": 0, "high": 255, "label": "Variable level", "page": 32}], "kind": "UV", "default": null},
+        {"number": 8, "page": 32, "name": "Strobe", "ranges": [{"low": 0, "high": 4, "label": "No function"}, {"low": 5, "high": 255, "label": "Variable speed", "page": 32}], "kind": "SHUTTER", "default": 0},
+        {"number": 9, "page": 32, "name": "Program", "ranges": [{"low": 0, "high": 50, "label": "No function"}, {"low": 51, "high": 100, "label": "See manual", "page": 32}, {"low": 101, "high": 150, "label": "Colour jumping", "page": 32}, {"low": 151, "high": 200, "label": "Colour gradual change", "page": 32}, {"low": 201, "high": 250, "label": "Colour pulse change", "page": 32}, {"low": 251, "high": 255, "label": "Sound control", "page": 32}], "kind": "STATIC", "default": 0},
+        {"number": 10, "page": 32, "name": "Program speed", "ranges": [{"low": 0, "high": 255, "label": "Variable speed"}], "kind": "STATIC", "default": 0}
+      ]}
+    ]
+  },
+  {
+    "manufacturer": "BeamZ",
+    "name": "MHL74",
+    "part": "150.518",
+    "category": "Moving Heads",
+    "warnings": ["Confirm part number and firmware. This manual may cover different modes than older MHL74 profiles.", "The reviewed V2.4 chart documents 7 and 12 channels. Existing library exports can include 8- and 13-channel entries from another revision."],
+    "source": "BeamZ MHL74 · manual V2.4",
+    "url": "https://www.beamzlighting.com/product/mhl74-led-wash-moving-head-7x10w-white/",
+    "modes": [
+      {"name": "12 Channel", "count": 12, "channels": [
+        {"number": 1, "page": 22, "name": "PAN", "ranges": [{"low": 0, "high": 0, "label": "Stop"}, {"low": 1, "high": 255, "label": "See manual", "page": 22}], "kind": "PAN", "default": null},
+        {"number": 2, "page": 22, "name": "PAN Fine", "ranges": [{"low": 0, "high": 0, "label": "Stop"}, {"low": 1, "high": 255, "label": "See manual", "page": 22}], "kind": "PAN_FINE", "default": null},
+        {"number": 3, "page": 22, "name": "TILT", "ranges": [{"low": 0, "high": 0, "label": "Stop", "page": 22}, {"low": 1, "high": 255, "label": "See manual", "page": 22}], "kind": "TILT", "default": null},
+        {"number": 4, "page": 22, "name": "TILT Fine", "ranges": [{"low": 0, "high": 0, "label": "Stop", "page": 22}, {"low": 1, "high": 255, "label": "See manual", "page": 22}], "kind": "TILT_FINE", "default": null},
+        {"number": 5, "page": 22, "name": "Dimming", "ranges": [{"low": 0, "high": 0, "label": "Close", "page": 22}, {"low": 11, "high": 255, "label": "Variable level", "page": 22}], "kind": "DIMMER", "default": null},
+        {"number": 6, "page": 22, "name": "Red", "ranges": [{"low": 0, "high": 0, "label": "Close", "page": 22}, {"low": 11, "high": 255, "label": "Variable level", "page": 22}], "kind": "RED", "default": null},
+        {"number": 7, "page": 22, "name": "Green", "ranges": [{"low": 0, "high": 0, "label": "Close", "page": 22}, {"low": 11, "high": 255, "label": "Variable level", "page": 22}], "kind": "GREEN", "default": null},
+        {"number": 8, "page": 22, "name": "Blue", "ranges": [{"low": 0, "high": 0, "label": "Close", "page": 22}, {"low": 11, "high": 255, "label": "Variable level", "page": 22}], "kind": "BLUE", "default": null},
+        {"number": 9, "page": 22, "name": "White", "ranges": [{"low": 0, "high": 0, "label": "Close", "page": 22}, {"low": 11, "high": 255, "label": "Variable level", "page": 22}], "kind": "WARM_WHITE", "default": null},
+        {"number": 10, "page": 22, "name": "Auto Colour", "ranges": [{"low": 0, "high": 9, "label": "Close", "page": 22}, {"low": 10, "high": 255, "label": "Adjust mixed colour", "page": 22}], "kind": "STATIC", "default": 0},
+        {"number": 11, "page": 22, "name": "Strobe", "ranges": [{"low": 0, "high": 9, "label": "No strobe", "page": 22}, {"low": 10, "high": 255, "label": "Variable speed", "page": 22}], "kind": "SHUTTER", "default": 0},
+        {"number": 12, "page": 22, "name": "Sound active", "ranges": [{"low": 0, "high": 127, "label": "Sound active Off", "page": 22}, {"low": 128, "high": 255, "label": "Sound active On", "page": 22}], "kind": "STATIC", "default": 0}
+      ]},
+      {"name": "7 Channel", "count": 7, "channels": [
+        {"number": 1, "page": 22, "name": "PAN", "ranges": [{"low": 0, "high": 0, "label": "Stop"}, {"low": 1, "high": 255, "label": "See manual", "page": 22}], "kind": "PAN", "default": null},
+        {"number": 2, "page": 22, "name": "TILT", "ranges": [{"low": 0, "high": 0, "label": "Stop", "page": 22}, {"low": 1, "high": 255, "label": "See manual", "page": 22}], "kind": "TILT", "default": null},
+        {"number": 3, "page": 22, "name": "Dimming", "ranges": [{"low": 0, "high": 0, "label": "Close", "page": 22}, {"low": 11, "high": 255, "label": "Variable level", "page": 22}], "kind": "DIMMER", "default": null},
+        {"number": 4, "page": 22, "name": "Red", "ranges": [{"low": 0, "high": 0, "label": "Close", "page": 22}, {"low": 11, "high": 255, "label": "Variable level", "page": 22}], "kind": "RED", "default": null},
+        {"number": 5, "page": 22, "name": "Green", "ranges": [{"low": 0, "high": 0, "label": "Close", "page": 22}, {"low": 11, "high": 255, "label": "Variable level", "page": 22}], "kind": "GREEN", "default": null},
+        {"number": 6, "page": 22, "name": "Blue", "ranges": [{"low": 0, "high": 0, "label": "Close", "page": 22}, {"low": 11, "high": 255, "label": "Variable level", "page": 22}], "kind": "BLUE", "default": null},
+        {"number": 7, "page": 22, "name": "White", "ranges": [{"low": 0, "high": 0, "label": "Close", "page": 22}, {"low": 11, "high": 255, "label": "Variable level", "page": 22}], "kind": "WARM_WHITE", "default": null}
+      ]}
+    ]
+  },
+  {
+    "manufacturer": "Laserworld",
+    "name": "CS-1000RGB MK3",
+    "part": "",
+    "category": "Lasers",
+    "warnings": ["This draft keeps the laser off. Check the exact hardware revision before using it.", "The Maestro download uses fixed off defaults for the entire fixture."],
+    "source": "Laserworld CS-1000RGB MK3 · 2020–2022",
+    "url": "https://www.laserworld.com/de/download-file-49-CS_1000RGB_D_E_F_MKIII_web.html",
+    "modes": [
+      {"name": "13 Channel", "count": 13, "channels": [
+        {"number": 1, "page": 6, "name": "Operation mode", "ranges": [{"low": 0, "high": 49, "label": "Laser off"}, {"low": 50, "high": 99, "label": "Sound-to-Light mode", "page": 6}, {"low": 100, "high": 149, "label": "Stand-alone mode", "page": 6}, {"low": 150, "high": 255, "label": "DMX mode", "page": 6}], "kind": "STATIC", "default": 0},
+        {"number": 2, "page": 6, "name": "Pattern select", "ranges": [{"low": 0, "high": 255, "label": "Pattern selection"}], "kind": "STATIC", "default": 0},
+        {"number": 3, "page": 6, "name": "Rotation (Z-axis)", "ranges": [{"low": 0, "high": 127, "label": "Rotation angle selection"}, {"low": 128, "high": 191, "label": "Rotation counter-clockwise speed", "page": 6}, {"low": 192, "high": 255, "label": "Rotation clockwise speed", "page": 6}], "kind": "STATIC", "default": 0},
+        {"number": 4, "page": 6, "name": "Rotation X-axis", "ranges": [{"low": 0, "high": 127, "label": "See manual"}, {"low": 128, "high": 255, "label": "Rotation X automatic", "page": 6}], "kind": "STATIC", "default": 0},
+        {"number": 5, "page": 6, "name": "Rotation Y-axis", "ranges": [{"low": 0, "high": 127, "label": "See manual"}, {"low": 128, "high": 255, "label": "Rotation Y automatic", "page": 6}], "kind": "STATIC", "default": 0},
+        {"number": 6, "page": 6, "name": "Offset X-axis", "ranges": [{"low": 0, "high": 127, "label": "See manual"}, {"low": 128, "high": 255, "label": "Movement X automatic", "page": 6}], "kind": "STATIC", "default": 0},
+        {"number": 7, "page": 6, "name": "Offset Y-axis", "ranges": [{"low": 0, "high": 127, "label": "See manual"}, {"low": 128, "high": 255, "label": "Movement Y automatic", "page": 6}], "kind": "STATIC", "default": 0},
+        {"number": 8, "page": 6, "name": "Size X", "ranges": [{"low": 0, "high": 255, "label": "See manual"}], "kind": "STATIC", "default": 0},
+        {"number": 9, "page": 6, "name": "Size Y", "ranges": [{"low": 0, "high": 255, "label": "See manual"}], "kind": "STATIC", "default": 0},
+        {"number": 10, "page": 6, "name": "Drawing effect", "ranges": [{"low": 0, "high": 255, "label": "Drawing speed"}], "kind": "STATIC", "default": 0},
+        {"number": 11, "page": 6, "name": "Scan speed / Points", "ranges": [{"low": 0, "high": 127, "label": "Scan speed"}, {"low": 128, "high": 255, "label": "Point speed", "page": 6}], "kind": "STATIC", "default": 0},
+        {"number": 12, "page": 7, "name": "Color change", "ranges": [{"low": 0, "high": 24, "label": "Original color"}, {"low": 25, "high": 49, "label": "Purple", "page": 7}, {"low": 50, "high": 74, "label": "Red", "page": 7}, {"low": 75, "high": 99, "label": "Yellow", "page": 7}, {"low": 100, "high": 124, "label": "Green", "page": 7}, {"low": 125, "high": 149, "label": "Cyan", "page": 7}, {"low": 150, "high": 174, "label": "Blue", "page": 7}, {"low": 175, "high": 199, "label": "White", "page": 7}, {"low": 200, "high": 224, "label": "Automatic effect", "page": 7}, {"low": 225, "high": 255, "label": "See manual", "page": 7}], "kind": "STATIC", "default": 0},
+        {"number": 13, "page": 7, "name": "Color speed", "ranges": [{"low": 0, "high": 255, "label": "Automatic effect"}], "kind": "STATIC", "default": 0}
+      ]}
+    ]
+  },
+  {
+    "manufacturer": "JEM",
+    "name": "ZR25",
+    "part": "",
+    "category": "Atmospheric Effects",
+    "url": "https://www.martin.com/en-US/site_elements/jem-zr25-zr35-zr45-user-manual-8808a94f-7984-4921-84cd-42af50a789ed",
+    "source": "Martin JEM ZR series · DMX control, pp. 19–20",
+    "warnings": ["Two-channel receive requires firmware 1v4 or newer. Match the hardware's RECEIVE setting."],
+    "modes": [
+      {"name": "1 Channel (RECEIVE 1C)", "count": 1, "channels": [
+        {"number": 1, "name": "Fog output", "kind": "FOG", "default": null, "ranges": [{"low": 0, "high": 12, "label": "Idle"}, {"low": 13, "high": 240, "label": "Variable fog"}, {"low": 241, "high": 255, "label": "Full output"}], "page": 19}
+      ]},
+      {"name": "2 Channel (RECEIVE 2C)", "count": 2, "channels": [
+        {"number": 1, "name": "Fog output", "kind": "FOG", "default": null, "ranges": [{"low": 0, "high": 12, "label": "Idle"}, {"low": 13, "high": 240, "label": "Variable fog"}, {"low": 241, "high": 255, "label": "Full output"}], "page": 20},
+        {"number": 2, "name": "Control functions", "kind": "STATIC", "default": 0, "ranges": [{"low": 0, "high": 50, "label": "Idle"}, {"low": 51, "high": 100, "label": "Prime"}, {"low": 101, "high": 150, "label": "Idle"}, {"low": 151, "high": 200, "label": "Shutdown"}, {"low": 201, "high": 255, "label": "Standby"}], "page": 20}
+      ]}
+    ]
+  },
+  {
+    "manufacturer": "",
+    "name": "LED Decoder",
+    "part": "",
+    "category": "",
+    "warnings": ["The patch name does not identify a manufacturer, model or DIP-switch mapping. Read the exact label and supply its PDF manual."],
+    "modes": [
+    ]
+  }
+]

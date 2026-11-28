@@ -83,3 +83,15 @@ class BrowserBoundaryTests(unittest.TestCase):
         handler.headers["Content-Type"] = "text/plain"
         handler.do_POST()
         handler.send_error.assert_called_once_with(415)
+
+    def test_pdf_import_preserves_origin_and_upload_limits(self):
+        handler = self.handler("/api/fixture-manual")
+        handler.do_POST()
+        handler.send_error.assert_called_once_with(403)
+        handler.send_error.reset_mock()
+        handler.headers["Origin"] = "http://localhost:8317"
+        handler.headers["X-Lightstage-Action"] = "1"
+        handler.headers["Content-Type"] = "application/pdf"
+        handler.headers["Content-Length"] = str(13 * 1024 * 1024)
+        handler.do_POST()
+        handler.send_error.assert_called_once_with(413)
