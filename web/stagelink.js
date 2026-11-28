@@ -10,6 +10,7 @@ const roles = {
   COOL_WHITE: "W",
   WHITE: "W",
   AMBER: "Amber",
+  UV: "UV",
   PAN: "Pan",
   TILT: "Tilt",
   PAN_FINE: "PanFine",
@@ -63,6 +64,13 @@ export function mergeStage(rig, stage) {
   );
   const free = (f) => !f.maestroId || !liveIds.has(f.maestroId);
   const fixtures = [];
+  const addressCounts = new Map();
+  for (const unit of stage.fixtures) {
+    for (let k = 0; k < unit.count; k++) {
+      const address = unit.address + k * unit.attributes.length;
+      addressCounts.set(address, (addressCounts.get(address) || 0) + 1);
+    }
+  }
   for (const unit of stage.fixtures) {
     const attributes = unit.attributes;
     const types = attributes.map((a) => a.type);
@@ -72,8 +80,8 @@ export function mergeStage(rig, stage) {
       const name = unit.count > 1 ? unit.name + " · " + (k + 1) : unit.name;
       const local =
         claim((f) => f.maestroId === maestroId) ||
-        claim((f) => free(f) && f.address === address) ||
-        claim((f) => free(f) && f.name === name);
+        claim((f) => free(f) && f.name === name) ||
+        (addressCounts.get(address) === 1 && claim((f) => free(f) && f.address === address));
       const channels = attributes.map((a) => roles[a.type] || a.name || "Slot");
       const wheel = wheelFrom(attributes);
       // What Maestro holds fixed per channel, and the share of pan/tilt it may use.
@@ -89,6 +97,8 @@ export function mergeStage(rig, stage) {
         mode: "Maestro Stage",
         group: unit.group || "",
         enabled: unit.enabled,
+        output: unit.output ?? null,
+        universe: unit.universe ?? null,
         maestroId,
         ...(statics.some((v) => v !== null) ? { statics } : {}),
         ...(limit("PAN") || limit("TILT") ? { limits: { pan: limit("PAN"), tilt: limit("TILT") } } : {}),
@@ -106,9 +116,27 @@ export function mergeStage(rig, stage) {
   return {
     ...rig,
     fixtures: valid,
-    groups: stage.groups.map((g) => ({ id: g.id, name: g.name, zone: g.zone })),
+    groups: stage.groups.map((g) => ({ id: g.id, name: g.name, zone: g.zone, enabled: g.enabled !== false })),
     source: { type: "maestro", id: stage.id, name: stage.name, dropped },
   };
 }
 
 export const fromMaestro = (rig) => rig?.source?.type === "maestro";
+
+// A Stage may have multiple outputs, including USB fixtures at the same DMX address.
+export function liveOutput(rig, universe) {
+  if (!fromMaestro(rig)) return undefined;
+  if (!Number.isInteger(universe)) return null;
+  const outputs = new Set(rig.fixtures
+    .filter((f) => f.enabled !== false && f.universe === universe && f.output)
+    .map((f) => f.output));
+  return outputs.size === 1 ? [...outputs][0] : null;
+}
+
+export function simulationEnabled(rig, fixture) {
+  return fixture.enabled !== false && !rig.groups.some((g) => g.id === fixture.group && g.enabled === false);
+}
+
+export function stageLayoutKey(stage) {
+  return "lightstage/stage/" + encodeURIComponent(stage.id ?? stage.name);
+}

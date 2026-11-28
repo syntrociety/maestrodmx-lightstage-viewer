@@ -116,6 +116,8 @@ class CueEditingTests(TestCase):
         self.assertEqual(palettes["8"]["colors"], ["#006e95", "#ffa400"])
         self.assertEqual(palettes["9"]["colors"], ["#006e95", "#ffa400"])
         self.assertEqual(palettes["u1"]["colors"], ["#0000ff"])
+        self.assertEqual(palettes["u1"]["colorChannels"], [{"r": 0, "g": 0, "b": 1}])
+        self.assertEqual(palettes["8"]["colorChannels"], palettes["9"]["colorChannels"])
 
     def test_colour_hex_mixes_white_and_amber(self):
         self.assertEqual(colour_hex({"r": 1, "g": 0, "b": 0}), "#ff0000")
@@ -132,19 +134,46 @@ class StageAndValidationTests(TestCase):
         self.assertEqual(cue["params"][0]["shape"], "MIRROR")
         self.assertNotIn("paletteId", cue["params"][0])
 
-    def test_fixtures_on_another_output_are_left_out_of_the_universe(self):
+    def test_stage_distinguishes_artnet_universes_from_usb(self):
         stage = {"id": "s", "name": "Club", "fixtureGroup": [], "fixture": [
             {"id": "a", "name": "A", "index": 0, "port": 0, "framedriverId": "net", "attribute": [{"name": "Dimmer", "type": "MASTER_DIMMER"}]},
-            {"id": "b", "name": "B", "index": 1, "port": 0, "framedriverId": "net", "attribute": [{"name": "Dimmer", "type": "MASTER_DIMMER"}]},
-            {"id": "c", "name": "C", "index": 0, "port": 0, "framedriverId": "usb", "attribute": [{"name": "Dimmer", "type": "MASTER_DIMMER"}]},
+            {"id": "b", "name": "B", "index": 0, "port": 1, "framedriverId": "net", "attribute": [{"name": "Dimmer", "type": "MASTER_DIMMER"}]},
+            {"id": "c", "name": "C", "index": 0, "framedriverId": "usb", "attribute": [{"name": "Dimmer", "type": "MASTER_DIMMER"}]},
         ]}
         maestro = Maestro("http://maestro.test/mcp")
 
+        drivers = {"frameDrivers": [
+            {"id": "net", "type": "ARTNET", "ports": [{"id": 0}, {"id": 1}]},
+            {"id": "usb", "type": "USB_DMX"},
+        ]}
+
         @contextmanager
         def session():
-            yield lambda name, **arguments: stage
+            yield lambda name, **arguments: stage if name == "get_active_stage" else drivers
         maestro.session = session
         result = {f["id"]: f for f in maestro.stage()["fixtures"]}
         self.assertTrue(result["a"]["enabled"])
-        self.assertFalse(result["c"]["enabled"])
-        self.assertIn("another Maestro output", result["c"]["note"])
+        self.assertTrue(result["c"]["enabled"])  # USB is still available in Simulation
+        self.assertEqual([result[k]["universe"] for k in "abc"], [0, 1, None])
+        self.assertEqual([result[k]["output"] for k in "abc"], ["net", "net", "usb"])
+
+    def test_preview_end_requires_playback_confirmation(self):
+        maestro = Maestro("http://maestro.test/mcp")
+        seen = []
+        states = iter((True, False))
+
+        @contextmanager
+        def session():
+            def call(name):
+                seen.append(name)
+                return {"previewEnabled": next(states)} if name == "get_playback_state" else {}
+            yield call
+
+        maestro.session = session
+        self.assertEqual(maestro.preview_end(), {"preview": False})
+        self.assertEqual(seen, ["show_preview_end", "get_playback_state", "get_playback_state"])
+
+    def test_lexicon_summary_ships_only_audio_filename(self):
+        row = Lexicon.track_summary({"id": 1, "location": "/private/music/track.wav"})
+        self.assertEqual(row["filename"], "track.wav")
+        self.assertNotIn("location", row)

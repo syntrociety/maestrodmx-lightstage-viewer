@@ -84,7 +84,14 @@ Fixed fixtures such as PARs shine along their **Heading**: 0° faces the audienc
 
 ![Context menu on a fixture](screenshots/context-menu.png)
 
-Fixtures that Maestro sends to another output (a second universe or a USB DMX driver) are listed as disabled, because the viewer mirrors one Art-Net universe.
+Fixture positions and scenery are saved separately for each Maestro Stage in this browser. In **Art-Net in**, the viewer lights only the fixtures on the selected universe. USB fixtures remain available in Simulation. If multiple Stage outputs claim the selected universe, change the patch so it has a unique Art-Net output.
+
+### Build a fixture profile from a manual
+
+1. Check the existing Maestro profile library for the exact model and revision.
+2. Use the manufacturer's DMX tables to verify each mode's channel count, channel order, coarse and fine axes, colour emitters and function ranges. Record the manual revision and page for each mode. Confirm the mode on the physical fixture.
+3. For a new profile, create the modes in Maestro, then export the profile JSON. The viewer can read those modes under **DMX mode → Profile or custom mode** when a fixture uses a local layout. In a connected Stage, import the JSON into Maestro's fixture library, patch it on a copy of the Stage, then use **Read the Stage from Maestro again** in the viewer.
+4. Check the channel values and footprint in the viewer before applying the patch. Confirm shutter, reset, laser, fog and strobe ranges from the manual before using the profile on hardware.
 
 ## Show and cues
 
@@ -112,6 +119,7 @@ Open the signal menu in the top bar.
 
 - **Simulation** plays a cue without Art-Net: the one Maestro plays, any cue you choose, or the cue you are editing. Patterns, palettes and sliders come from Maestro; the movement is approximated with a steady 124 BPM pulse. Moving heads always aim at the dance floor in front of the booth, within Mover Range and at Mover Speed.
 - The simulation keeps what Maestro holds fixed on the Stage (for example a fixed Dimmer or Shutter, a lens or prism channel at 0) and keeps moving heads inside the share of pan and tilt Maestro may use. FX snapshots from FX Palettes are not simulated.
+  Maestro palettes keep White, Amber and UV values separate when the fixture has those channels. **Use white emitter for RGB neutrals** approximates RGB-to-RGBW in the viewer. Calibrated amber and lime upmixing depends on the fixture. UV is shown as a channel value when supplied by the palette.
 - **Art-Net in** shows the DMX values Maestro really sends. Add this computer as an Art-Net node on a copy of your Stage, patch the fixtures to that output at the same addresses, then choose the sender and universe. See the [MaestroDMX Art-Net guide](https://maestrodmx.freshdesk.com/support/solutions/articles/153000252041-art-net-and-maestrodmx).
 
 ### How light is drawn

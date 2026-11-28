@@ -5,7 +5,7 @@ import "./ui.js";
 import "./showlink.js";
 import "./maestro.js";
 import "./cues.js";
-import { mergeStage, fromMaestro } from "./stagelink.js";
+import { mergeStage, fromMaestro, liveOutput, simulationEnabled, stageLayoutKey } from "./stagelink.js";
 import { cueLook, lookToSlots, stageArea, moverTarget, aimAt, withinLimits } from "./simulate.js";
 import { modelOf, draw2D, artSVG, MODELS, sharkMeaning, outputOf } from "./models.js";
 import { shared, emit, paintRange } from "./state.js";
@@ -31,18 +31,23 @@ const fullScreenButton = el("stageFullscreen");
 const panelsButton = el("togglePanels");
 
 function updateFullscreen() {
-  const active = !!document.fullscreenElement;
+  const active = !!document.fullscreenElement || document.body.classList.contains("stageFullscreenFallback");
   fullScreenButton.setAttribute("aria-pressed", String(active));
   fullScreenButton.title = active ? "Exit fullscreen" : "Fullscreen";
   fullScreenButton.querySelector(".srOnly").textContent = fullScreenButton.title;
 }
 fullScreenButton.onclick = async () => {
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await document.documentElement.requestFullscreen();
-  } catch {
-    el("notice").textContent = "This browser blocked fullscreen. Use Hide panels instead.";
+  if (document.body.classList.contains("stageFullscreenFallback")) {
+    document.body.classList.remove("stageFullscreenFallback");
+  } else {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      if (!document.fullscreenElement) document.body.classList.add("stageFullscreenFallback");
+    }
   }
+  updateFullscreen();
 };
 document.addEventListener("fullscreenchange", updateFullscreen);
 function setPanels(hidden) {
@@ -53,7 +58,12 @@ function setPanels(hidden) {
 }
 panelsButton.onclick = () => setPanels(!document.body.classList.contains("panelsHidden"));
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && document.body.classList.contains("panelsHidden")) setPanels(false);
+  if (event.key !== "Escape") return;
+  if (document.body.classList.contains("stageFullscreenFallback")) {
+    document.body.classList.remove("stageFullscreenFallback");
+    updateFullscreen();
+    fullScreenButton.focus({ preventScroll: true });
+  } else if (document.body.classList.contains("panelsHidden")) setPanels(false);
 });
 
 // Panels collapse to their title bar; the choice is remembered per panel in this browser.
@@ -154,6 +164,8 @@ let rig,
 let frame = [],
   fresh = false,
   streamKey = "",
+  frameUniverse = null,
+  frameOutput = null,
   hitAreas = [],
   lastTick = 0,
   lastPanel = 0;
@@ -197,7 +209,9 @@ let overhead = false,
   cam,
   drag = null,
   structureHits = [],
-  storageKey = "";
+  storageKey = "",
+  localDraftKey = "",
+  stageRequest = 0;
 const editor = createEditor({
   getRig: () => rig,
   getSelected: () => selected,
@@ -232,6 +246,7 @@ function saveLayout() {
   updateUnplaced();
   try {
     localStorage.setItem(storageKey, JSON.stringify(rig));
+    if (fromMaestro(rig)) localStorage.setItem(localDraftKey + "/last-stage", storageKey);
     el("saved").textContent = "Saved in this browser.";
   } catch {
     el("saved").textContent =
@@ -259,11 +274,15 @@ function install(data, restore = false) {
 
   const next = validate(data);
   // A changed server patch gets its own draft; importing a file uses its explicit contents.
-  if (restore || !storageKey) storageKey = draftKey(next);
+  if (restore || !localDraftKey) localDraftKey = draftKey(next);
+  storageKey = fromMaestro(next) ? stageLayoutKey(next.source) : localDraftKey;
   rig = next;
+  ++stageRequest;
   if (restore) {
     try {
+      const lastStage = localStorage.getItem(localDraftKey + "/last-stage");
       let cached =
+        (lastStage?.startsWith("lightstage/stage/") && localStorage.getItem(lastStage)) ||
         localStorage.getItem(storageKey) || localStorage.getItem(previousKey);
       if (!cached && /^[0-9a-f]{1,8}$/.test(data.previousLayoutKey || ""))
         cached = localStorage.getItem(
@@ -294,6 +313,7 @@ function install(data, restore = false) {
           });
         }
         rig = validate(draft);
+        if (fromMaestro(rig)) storageKey = stageLayoutKey(rig.source);
       }
     } catch {
       el("notice").textContent =
@@ -303,7 +323,7 @@ function install(data, restore = false) {
   // Settle stands after the draft key is set, so a corrected layout keeps finding its draft.
   const settled = rig.fixtures.map((f) => settleOnStand(rig, f)).some(Boolean);
   refreshRig();
-  if (!restore || settled) saveLayout();
+  if (!restore || settled || fromMaestro(rig)) saveLayout();
 }
 function refreshRig() {
   editor.reset();
@@ -317,19 +337,36 @@ function refreshRig() {
   el("fixture").replaceChildren(
     ...rig.fixtures.map((f, i) => new Option(f.name, String(i))),
   );
+  frameOutput = liveOutput(rig, frameUniverse);
   select(0);
   if (editing) editor.select("f:0");
 }
 // Maestro owns names, patch and fixture groups; this viewer keeps only positions and optics.
-async function adoptMaestroStage(manual = false) {
+async function adoptMaestroStage(manual = false, useCurrentLayout = false) {
+  const request = ++stageRequest;
   try {
     const response = await fetch("/api/stage");
     const stage = await response.json();
     if (!response.ok || stage.error) throw Error(stage.error || "No answer from the viewer.");
-    if (!stage.configured) return;
+    if (request !== stageRequest || !stage.configured) return;
     if (!stage.fixtures.length) throw Error("The active Stage has no fixtures.");
-    const known = new Set(rig.fixtures.map((f) => f.maestroId).filter(Boolean));
-    rig = validate(mergeStage(rig, stage));
+    const stageKey = stageLayoutKey(stage);
+    let base = rig;
+    if (stageKey !== storageKey && !(useCurrentLayout && !fromMaestro(rig))) {
+      let savedLayout = null;
+      try {
+        const saved = localStorage.getItem(stageKey);
+        if (saved) savedLayout = validate(JSON.parse(saved));
+      } catch {
+        // An unavailable or invalid saved layout cannot prevent importing a Stage.
+      }
+      base = savedLayout || (fromMaestro(rig)
+        ? { name: stage.name, structures: [], fixtures: [], groups: [] }
+        : rig);
+    }
+    const known = new Set(base.fixtures.map((f) => f.maestroId).filter(Boolean));
+    rig = validate(mergeStage(base, stage));
+    storageKey = stageKey;
     if (rig.source.dropped)
       el("notice").textContent =
         rig.source.dropped + " fixtures from Maestro run past DMX channel 512 and are not shown.";
@@ -347,6 +384,7 @@ async function adoptMaestroStage(manual = false) {
         (todo ? todo + " to place in Edit layout." : "All fixtures are placed.");
     }
   } catch (err) {
+    if (request !== stageRequest) return;
     const last = fromMaestro(rig);
     if (last) el("stageSource").textContent = "Last Maestro Stage · " + rig.source.name + " (offline)";
     el("notice").textContent =
@@ -391,7 +429,7 @@ el("file").onchange = async (e) => {
     if (file.size > 500000) throw Error("The rig file is too large.");
     install(JSON.parse(await file.text()));
     el("notice").textContent = "";
-    await adoptMaestroStage();
+    await adoptMaestroStage(false, true);
   } catch (err) {
     el("notice").textContent = err.message;
   }
@@ -403,7 +441,7 @@ function setMode(next) {
   fresh = false;
   el("demo").setAttribute("aria-pressed", String(mode === "demo"));
   el("live").setAttribute("aria-pressed", String(mode === "live"));
-  el("lookLabel").hidden = el("pause").hidden = mode === "live";
+  el("lookLabel").hidden = el("pause").hidden = el("upmixWhiteLabel").hidden = mode === "live";
   el("streamLabel").hidden = mode === "demo";
   if (mode === "demo") updateSignal(simulationLabel(), "demo");
   else updateSignal("Waiting for Art-Net", "waiting");
@@ -505,12 +543,16 @@ async function poll() {
           menu.dataset.list = JSON.stringify(options);
         }
         frame = d.slots;
-        fresh = d.fresh;
+        frameUniverse = d.universe;
+        frameOutput = liveOutput(rig, frameUniverse);
+        fresh = d.fresh && frameOutput !== null;
         updateSignal(
           d.error ||
           (fresh
             ? "Art-Net in · " + d.selected + " · " + frame.length + " ch"
-            : d.streams.length > 1 && !requested
+            : d.fresh && frameOutput === null
+              ? "No unique Maestro patch for Art-Net universe " + frameUniverse
+              : d.streams.length > 1 && !requested
               ? "Select a source and universe"
               : "No current Art-Net signal"),
           fresh ? "live" : "waiting",
@@ -560,7 +602,7 @@ function demoValues(f, i, t) {
     const params = (source.params || []).find((p) => p?.zone === zone);
     const look = cueLook(params, source.palettes, t, i);
     if (f.kind === "moving") Object.assign(look, aimMover(f, i, t, params?.motion ?? 0, params?.motionSpeed ?? 0));
-    return lookToSlots(f, look);
+    return lookToSlots(f, look, el("upmixWhite").checked);
   }
   const look = el("look").value;
   const palette =
@@ -571,25 +613,15 @@ function demoValues(f, i, t) {
         : [0, 2, 4].map(
             (shift) => 125 + 115 * Math.sin(t * 0.8 + i * 0.42 + shift),
           );
-  const values = {
-    R: palette[0],
-    G: palette[1],
-    B: palette[2],
-    W: 0,
-    Dimmer: 160 + 75 * Math.sin(t * 0.8 + i * 0.45),
-    PanFine: 0,
-    TiltFine: 0,
-  };
-  if (f.kind === "moving") {
-    const aim = aimMover(f, i, t, 0.7, 0.2);
-    values.Pan = aim.pan * 255;
-    values.Tilt = aim.tilt * 255;
-  }
-  return f.channels.map((c) => Math.round(values[c] || 0));
+  const lookValues = { level: 1, rgb: palette, pan: 0.5, tilt: 0.5 };
+  if (f.kind === "moving") Object.assign(lookValues, aimMover(f, i, t, 0.7, 0.2));
+  return lookToSlots(f, lookValues, el("upmixWhite").checked);
 }
+
 function values(f, i) {
   if (f.enabled === false) return [];
-  if (mode === "demo") return demoValues(f, i, demoTime);
+  if (mode === "demo") return simulationEnabled(rig, f) ? demoValues(f, i, demoTime) : [];
+  if (fromMaestro(rig) && (f.universe !== frameUniverse || f.output !== frameOutput)) return [];
   return fresh
     ? frame.slice(f.address - 1, f.address - 1 + f.channels.length)
     : [];
@@ -1270,4 +1302,3 @@ await adoptMaestroStage();
   }
   if (want.get("panels") === "hidden") el("togglePanels").click();
 }
-

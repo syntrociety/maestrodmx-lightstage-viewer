@@ -7,7 +7,7 @@ let rig = null;
 let busy = false;
 let failures = 0;
 let lastZones = "";
-let loadingShow = "";
+let loadingShow = null;
 let generation = 0; // bumped by every transport click; older poll replies are ignored
 
 shared.events.addEventListener("rig", (event) => {
@@ -126,20 +126,37 @@ function renderLooks() {
 }
 el("look").addEventListener("change", () => (el("look").dataset.chosen = "1"));
 
+function setPlayingShow(data) {
+  shared.playingShow = { ...data, paletteMap: paletteMap(data.palettes) };
+  renderLooks();
+  emit("playing-show", shared.playingShow);
+}
+
 async function loadPlayingShow(id) {
-  if (!id || loadingShow === id || shared.playingShow?.show.id === id) return;
-  loadingShow = id;
+  if (!id || loadingShow?.id === id || shared.playingShow?.show.id === id) return;
+  const request = { id };
+  loadingShow = request;
   try {
     const data = await api("show?id=" + encodeURIComponent(id));
-    shared.playingShow = { ...data, paletteMap: paletteMap(data.palettes) };
-    renderLooks();
-    emit("playing-show", shared.playingShow);
+    if (loadingShow === request && shared.playback?.show?.id === id) setPlayingShow(data);
   } catch {
     // The zones keep working without the cue list.
   } finally {
-    loadingShow = "";
+    if (loadingShow === request) loadingShow = null;
   }
 }
+
+shared.events.addEventListener("show-saved", ({ detail }) => {
+  const id = detail.show.id;
+  if (shared.playback?.show?.id !== id) return;
+  loadingShow = null;
+  if (detail.show.cues) setPlayingShow(detail);
+  else {
+    shared.playingShow = null;
+    renderLooks();
+    loadPlayingShow(id);
+  }
+});
 
 // The lamp shows whether the viewer can reach Maestro over MCP right now.
 function lamp(state) {

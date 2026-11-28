@@ -10,7 +10,7 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const smooth = (t) => t * t * (3 - 2 * t);
 
 function colourAt(colours, position) {
-  if (!colours.length) return [255, 255, 255];
+  if (!colours.length) return [255, 255, 255, 0, 0, 0];
   const n = colours.length,
     p = ((position % n) + n) % n,
     i = Math.floor(p);
@@ -24,7 +24,10 @@ const beats = new Set(["Energetic", "Dance", "Party"]);
 // Returns { level 0–1, rgb 0–255, pan 0–1, tilt 0–1 } for one fixture.
 export function cueLook(params, palettes, t, i) {
   if (!params || params.patternId === "All Black") return { level: 0, rgb: [0, 0, 0], pan: 0.5, tilt: 0.5 };
-  const colours = (palettes[params.paletteId]?.colors || ["#ffffff"]).map(hexRgb);
+  const palette = palettes[params.paletteId];
+  const colours = palette?.colorChannels?.length
+    ? palette.colorChannels.map((colour) => ["r", "g", "b", "w", "am", "u"].map((key) => (colour[key] ?? 0) * 255))
+    : (palette?.colors || ["#ffffff"]).map((hex) => [...hexRgb(hex), 0, 0, 0]);
   const pattern = params.patternId || "Still";
   const brightness = params.brightness ?? 1;
   const reactive = params.audioReactivity !== false;
@@ -44,13 +47,13 @@ export function cueLook(params, palettes, t, i) {
 
   const speed = calm.has(pattern) ? 0.05 : 0.25;
   const spread = pattern === "Still" || pattern === "Beam" ? 0 : 0.35;
-  const rgb = colourAt(colours, reactive ? t * speed + i * spread : i * spread);
+  const [r, g, b, white, amber, uv] = colourAt(colours, reactive ? t * speed + i * spread : i * spread);
 
   const range = params.motion ?? 0;
   const rate = 0.15 + (params.motionSpeed ?? 0) * 1.4;
   return {
     level: Math.max(0, Math.min(1, brightness * pulse)),
-    rgb,
+    rgb: [r, g, b], white, amber, uv,
     pan: 0.5 + range * 0.42 * Math.sin(t * rate + i * 1.3),
     tilt: 0.5 + range * 0.3 * Math.cos(t * rate * 0.8 + i * 0.7),
   };
@@ -59,16 +62,26 @@ export function cueLook(params, palettes, t, i) {
 // Writes a look into the fixture's own DMX slots, so the inspector shows plausible values.
 // Channels Maestro holds fixed (f.statics, from the Stage) keep that value, as on the real output.
 // When the dimmer is fixed, the look's level goes into the colour channels instead.
-export function lookToSlots(f, look) {
+export function lookToSlots(f, look, upmixWhite = false) {
   const statics = f.statics || [];
   const dimmerAt = f.channels.indexOf("Dimmer");
   const hasDimmer = dimmerAt >= 0 && statics[dimmerAt] == null;
   const scale = hasDimmer ? 1 : look.level;
+  const hasDynamic = (name) => f.channels.some((channel, i) => channel === name && statics[i] == null);
+  const white = look.white ?? 0;
+  const amber = look.amber ?? 0;
+  const addedWhite = upmixWhite && !white && hasDynamic("W") &&
+    ["R", "G", "B"].every(hasDynamic) ? Math.min(...look.rgb) : 0;
+  const rgb = look.rgb.map((value, i) => value - addedWhite +
+    (hasDynamic("W") ? 0 : white) + (hasDynamic("Amber") ? 0 : amber * [1, 0.48, 0.03][i]));
   const values = {
     Dimmer: look.level * 255,
-    R: look.rgb[0] * scale,
-    G: look.rgb[1] * scale,
-    B: look.rgb[2] * scale,
+    R: rgb[0] * scale,
+    G: rgb[1] * scale,
+    B: rgb[2] * scale,
+    W: (white + addedWhite) * scale,
+    Amber: amber * scale,
+    UV: (look.uv ?? 0) * scale,
     Pan: look.pan * 255,
     Tilt: look.tilt * 255,
   };

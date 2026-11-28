@@ -33,6 +33,10 @@ let index = -1;
 let original = null;
 let draft = null;
 let previewing = false;
+let previewStopping = false;
+let previewUpdates = false;
+let previewRequest = null;
+let previewAgain = false;
 let busy = false;
 let previewTimer = 0;
 
@@ -92,19 +96,26 @@ function syncBar() {
   el("cueChanges").textContent = changes.length
     ? changes.length + (changes.length === 1 ? " unsaved change · " : " unsaved changes · ") + changes.slice(0, 2).join(", ") + (changes.length > 2 ? " …" : "")
     : "";
-  const canPreview = playingHere();
-  el("cuePreview").disabled = busy || !draft || (!canPreview && !previewing);
+  const canPreview = !!draft && playingHere();
+  el("cueShow").disabled = busy;
+  el("cueItems").inert = busy;
+  el("cueZones").inert = busy;
+  for (const id of ["cueName", "cueDurationType", "cueDuration", "cueTransition", "cueIn", "cueOut"])
+    el(id).disabled = busy || !draft;
+  el("cuePreview").disabled = busy || previewStopping || (!canPreview && !previewing);
   el("cuePreview").title = canPreview ? "Preview this cue on the lights without changing the show" : "Load this show on Maestro to preview its cues";
   el("cuePreview").setAttribute("aria-pressed", String(previewing));
-  el("cuePreview").textContent = previewing ? "Stop Preview" : "Preview";
+  el("cuePreview").textContent = previewStopping ? "Stopping Preview…" : previewing ? "Stop Preview" : "Preview";
   el("cueSave").disabled = busy || !changes.length;
   el("cueSaveNew").disabled = busy || !draft;
   el("cueRevert").disabled = busy || !changes.length;
   el("cuePlay").disabled = busy || !canPreview;
+  if (!draft) return;
   for (const card of el("cueZones").children) {
     const zone = Number(card.dataset.zone);
     const p = draft.params.find((q) => q.zone === zone);
     const before = original.params.find((q) => q.zone === zone) || {};
+    if (!p || !before) continue;
     card.classList.toggle("changed", [...FIELDS].some((key) => p[key] !== before[key]));
   }
 }
@@ -112,7 +123,7 @@ function syncBar() {
 function edited() {
   shared.editing = draft && { label: draft.name + " (editing)", params: draft.params, palettes: data.paletteMap };
   syncBar();
-  if (previewing) {
+  if (previewUpdates) {
     clearTimeout(previewTimer);
     previewTimer = setTimeout(sendPreview, 250);
   }
@@ -492,7 +503,6 @@ function renderCue() {
   for (const panel of document.querySelectorAll("body > .palettePanel")) panel.remove();
   const empty = !draft;
   el("cueEditor").hidden = false;
-  for (const id of ["cueName", "cueDurationType", "cueDuration", "cueTransition", "cueIn", "cueOut"]) el(id).disabled = empty || busy;
   if (empty) {
     el("cueNumber").textContent = "No cue";
     el("cueZones").replaceChildren();
@@ -518,37 +528,49 @@ async function guard() {
 }
 
 async function endPreview() {
-  if (!previewing) return;
-  previewing = false;
+  if (!previewing) return true;
+  if (previewStopping) return false;
+  previewStopping = true;
+  previewUpdates = false;
+  previewAgain = false;
   clearTimeout(previewTimer);
-  try {
-    await api("preview-end", {});
-  } catch (err) {
-    message(err.message, "error");
-  }
   syncBar();
+  try {
+    // An earlier update must finish before the stop can reach Maestro.
+    await previewRequest?.catch(() => {});
+    const result = await api("preview-end", {});
+    if (result?.preview !== false) throw Error("Maestro did not confirm that preview stopped.");
+    previewing = false;
+    return true;
+  } catch (err) {
+    message(err.message + " Preview may still be active. Try Stop Preview again.", "error");
+    return false;
+  } finally {
+    previewStopping = false;
+    syncBar();
+  }
 }
 
-// One preview request at a time; a change made meanwhile is sent once the current one returns.
-let previewBusy = false;
-let previewAgain = false;
+// One preview request at a time; changes made meanwhile are coalesced.
 async function sendPreview() {
-  if (!previewing || !draft) return;
-  if (previewBusy) {
+  if (!previewUpdates || !draft) return;
+  if (previewRequest) {
     previewAgain = true;
     return;
   }
-  previewBusy = true;
+  const request = api("preview", { showId: data.show.id, cueId: original.id, change: change() });
+  previewRequest = request;
   try {
-    await api("preview", { showId: data.show.id, cueId: original.id, change: change() });
-    if (previewing) message("Preview active on the lights. The show itself is unchanged.");
+    const result = await request;
+    if (result?.preview !== true) throw Error("Maestro did not confirm that preview started.");
+    if (previewUpdates) message("Preview active on the lights.");
   } catch (err) {
-    previewing = false;
-    message(err.message, "error");
-    syncBar();
-    api("preview-end", {}).catch(() => {}); // never leave a half-applied preview on the lights
+    if (previewUpdates) {
+      previewUpdates = false;
+      message(err.message + " Preview may still be active. Use Stop Preview.", "error");
+    }
   } finally {
-    previewBusy = false;
+    previewRequest = null;
     if (previewAgain) {
       previewAgain = false;
       sendPreview();
@@ -556,15 +578,18 @@ async function sendPreview() {
   }
 }
 
-async function chooseCue(i) {
-  if (i !== index && !(await guard())) return;
-  await endPreview();
+function selectCue(i) {
   index = i;
   original = data.show.cues[i] ? clone(data.show.cues[i]) : null;
   draft = original && clone(original);
   message("");
   renderList();
   renderCue();
+}
+
+async function chooseCue(i) {
+  if (i === index || busy || previewStopping || !(await guard()) || !(await endPreview())) return;
+  selectCue(i);
 }
 
 // While Maestro answers, the cue list says so instead of standing empty.
@@ -575,10 +600,10 @@ function showLoading(text = "Loading the show from Maestro…") {
   el("cueItems").replaceChildren(item);
   el("cueCount").textContent = "Cues";
 }
-async function loadShow(id, cueIndex) {
+async function loadShow(id, cueIndex, { propagate = false } = {}) {
   busy = true;
   if (!data || data.show?.id !== id) showLoading();
-  syncBarSafe();
+  syncBar();
   try {
     const result = await api("show?id=" + encodeURIComponent(id));
     data = { ...result, paletteMap: paletteMap(result.palettes) };
@@ -586,17 +611,17 @@ async function loadShow(id, cueIndex) {
     const cues = data.show.cues || [];
     const start = Math.min(Math.max(0, cueIndex ?? 0), Math.max(0, cues.length - 1));
     busy = false;
-    index = -1;
-    await chooseCue(cues.length ? start : -1);
+    selectCue(cues.length ? start : -1);
+    return result;
   } catch (err) {
     message(err.message, "error");
     restoreList();
+    if (propagate) throw err;
   } finally {
     busy = false;
-    syncBarSafe();
+    syncBar();
   }
 }
-const syncBarSafe = () => draft && syncBar();
 
 async function openWorkspace() {
   open = true;
@@ -604,7 +629,12 @@ async function openWorkspace() {
   el("cueWorkspace").hidden = false;
   el("showView").setAttribute("aria-pressed", "true");
   emit("cue-mode", true);
-  if (!data) showLoading();
+  if (!data) {
+    showLoading();
+    renderCue();
+  }
+  busy = true;
+  syncBar();
   try {
     const list = await api("shows");
     el("cueShow").replaceChildren(...list.shows.map((s) => new Option(s.name, s.id)));
@@ -618,6 +648,9 @@ async function openWorkspace() {
   } catch (err) {
     message(err.message, "error");
     restoreList();
+  } finally {
+    busy = false;
+    syncBar();
   }
 }
 // After a failed load, show the show that is still open, or say that nothing loaded.
@@ -629,8 +662,7 @@ function restoreList() {
 }
 
 async function closeWorkspace() {
-  if (!(await guard())) return false;
-  await endPreview();
+  if (busy || previewStopping || !(await guard()) || !(await endPreview())) return false;
   open = false;
   shared.editing = null;
   draft = original = null;
@@ -658,12 +690,10 @@ for (const id of ["front", "top", "three", "edit"])
 
 el("cueShow").onchange = async () => {
   const id = el("cueShow").value;
-  if (!(await guard())) {
-    el("cueShow").value = data.show.id;
+  if (!data || busy || !(await guard()) || !(await endPreview())) {
+    el("cueShow").value = data?.show.id || "";
     return;
   }
-  draft = original;
-  await endPreview();
   await loadShow(id, 0);
 };
 el("cueName").oninput = () => {
@@ -707,15 +737,16 @@ el("cueRevert").onclick = () => {
 };
 el("cuePreview").onclick = async () => {
   if (previewing) {
-    await endPreview();
-    message("Preview stopped. Maestro plays the show again.");
+    if (await endPreview()) message("Preview stopped.");
     return;
   }
   previewing = true;
+  previewUpdates = true;
   syncBar();
   await sendPreview();
 };
 el("cuePlay").onclick = async () => {
+  if (busy || previewStopping || !draft || !(await endPreview())) return;
   try {
     const pb = await api("transport", { action: "start", showId: data.show.id, cueId: original.id });
     emit("playback-changed", pb);
@@ -727,29 +758,46 @@ el("cuePlay").onclick = async () => {
 };
 
 async function save(asNew) {
-  if (busy || !draft) return;
-  if (!String(draft.name ?? "").trim()) {
+  if (busy || previewStopping || !draft) return;
+  const { name } = draft;
+  if (!name.trim()) {
     message("Enter a cue name.", "error");
     return;
   }
+  const showId = data.show.id;
+  const cueId = original.id;
+  const cueIndex = index;
+  const changes = change();
+  const wasPaletteOpen = document.querySelector("body > .palettePanel:not([hidden])");
+  if (wasPaletteOpen) renderCue();
   busy = true;
   syncBar();
-  message(asNew ? "Saving a new cue…" : "Saving " + draft.name + " on Maestro…");
+  let saved = false;
   try {
-    const result = await api("cue", { showId: data.show.id, cueId: original.id, change: change(), asNew });
+    if (!(await endPreview())) return;
+    message(asNew ? "Saving a new cue…" : "Saving " + name + " on Maestro…");
+    const result = await api("cue", { showId, cueId, change: changes, asNew });
+    saved = true;
     el("backupTitle").textContent = "Download Show saved";
     el("backupInfo").textContent = result.backup;
-    await endPreview();
-    const name = draft.name;
-    busy = false;
-    draft = original;
-    await loadShow(data.show.id, asNew ? index + 1 : index);
-    message((asNew ? "Saved as a new cue after " : "Saved ") + name + " on Maestro.");
+    if (!asNew && result.cue?.id === cueId) {
+      original = clone(result.cue);
+      draft = clone(result.cue);
+      data.show.cues[cueIndex] = clone(result.cue);
+    } else {
+      draft = clone(original);
+    }
+    renderList();
+    renderCue();
+    const updated = await loadShow(showId, asNew ? cueIndex + 1 : cueIndex, { propagate: true });
+    emit("show-saved", updated);
+    message("Saved " + updated.show.cues[index].name + (asNew ? " as a new cue." : " on Maestro."));
   } catch (err) {
-    message(err.message, "error");
+    if (saved) emit("show-saved", { show: { id: showId } });
+    message(saved ? "Saved on Maestro. Could not reload the show. " + err.message : err.message, "error");
   } finally {
     busy = false;
-    syncBarSafe();
+    syncBar();
   }
 }
 el("cueEditor").onsubmit = (event) => {
@@ -770,7 +818,7 @@ shared.events.addEventListener("playback", () => {
   syncBar();
 });
 window.addEventListener("beforeunload", (event) => {
-  if (open && dirtyList().length) event.preventDefault();
+  if (open && (busy || previewing || dirtyList().length)) event.preventDefault();
 });
 // pagehide fires only when the page really goes away (not when leaving is cancelled).
 window.addEventListener("pagehide", () => {

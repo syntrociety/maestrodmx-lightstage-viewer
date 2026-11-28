@@ -223,6 +223,11 @@ class Maestro:
             return {"configured": False}
         with self.session() as call:
             stage = call("get_active_stage")
+            try:
+                drivers = call("get_frame_drivers").get("frameDrivers", [])
+            except IntegrationError:
+                drivers = []  # older firmware can still supply layouts for Simulation
+        outputs = {driver["id"]: driver for driver in drivers if driver.get("id")}
         groups = [{"id": g["id"], "name": g["name"], "zone": g.get("zone"),
                    "enabled": g.get("enabled", True)} for g in stage.get("fixtureGroup", [])]
         fixtures = []
@@ -243,25 +248,20 @@ class Maestro:
                 attributes.append(entry)
             if not attributes:
                 continue
+            driver = outputs.get(f.get("framedriverId"), {})
+            port = f.get("port")
+            artnet = driver.get("type") == "ARTNET"
+            driver_ports = driver.get("ports") or []
+            universe = port if (artnet and type(port) is int and 0 <= port < 32768
+                                and (not driver_ports or any(p.get("id") == port for p in driver_ports))) else None
             fixtures.append({
                 "id": f["id"], "name": f["name"], "group": f.get("fixtureGroupId"),
-                "enabled": bool(f.get("enabled", True)) and f.get("port") is not None,
+                "enabled": bool(f.get("enabled", True)) and bool(f.get("framedriverId"))
+                           and driver.get("enabled", True) and (not artnet or universe is not None),
                 "address": int(f.get("index", 0)) + 1, "count": max(1, min(512, int(f.get("fixtureCount", 1)))),
-                "port": f.get("port"), "attributes": attributes,
+                "port": port, "output": f.get("framedriverId"), "universe": universe,
+                "attributes": attributes,
             })
-        # The viewer mirrors one Art-Net universe: the output that carries most fixtures.
-        outputs = {}
-        for f in stage.get("fixture", []):
-            if f.get("port") is not None:
-                key = (f.get("framedriverId"), f.get("port"))
-                outputs[key] = outputs.get(key, 0) + 1
-        main = max(outputs, key=outputs.get) if outputs else None
-        by_id = {f["id"]: f for f in stage.get("fixture", [])}
-        for fixture in fixtures:
-            raw = by_id[fixture["id"]]
-            if fixture["enabled"] and main and (raw.get("framedriverId"), raw.get("port")) != main:
-                fixture["enabled"] = False
-                fixture["note"] = "On another Maestro output; not in this universe"
         return {"configured": True, "id": stage.get("id"), "name": stage.get("name", "Stage"),
                 "groups": groups, "fixtures": fixtures}
 
@@ -298,25 +298,34 @@ class Maestro:
             if p.get("paletteId"):
                 entries[str(p["paletteId"])] = p
         def own(p):
-            # User palettes carry 0–1 channel colours; built-in ones carry packed RGB integers.
-            colours = [colour_hex(c) for c in p.get("colors", [])]
+            # Preserve emitters for the simulator; a HEX swatch alone flattens them into RGB.
+            colours = []
+            for colour in p.get("colors", []):
+                if isinstance(colour, dict):
+                    colours.append({k: max(0.0, min(1.0, colour[k])) for k in ("r", "g", "b", "w", "am", "u")
+                                    if type(colour.get(k)) in (int, float)})
             for value in p.get("hexColors", []):
                 try:
-                    colours.append(f"#{int(value) & 0xFFFFFF:06x}")
+                    packed = int(value)
                 except (TypeError, ValueError):
-                    pass
-            return list(dict.fromkeys(colours))
+                    continue
+                colours.append({k: ((packed >> shift) & 255) / 255
+                                for k, shift in (("r", 16), ("g", 8), ("b", 0))})
+            return colours
 
         resolved = {}
         for pid, p in entries.items():
-            colours = own(p)
-            if not colours and p.get("children"):
-                for child in p["children"]:
+            channels = own(p)
+            if not channels:
+                for child in p.get("children", []):
                     member = entries.get(str(child.get("id")))
-                    colours += own(member or {})[:2]
-                colours = list(dict.fromkeys(colours))
-            resolved[pid] = {"id": pid, "name": p.get("name", pid), "colors": colours[:8],
-                             "group": p.get("type") == "GROUP", "readOnly": bool(p.get("readOnly"))}
+                    channels += own(member or {})[:2]
+            unique = {tuple(colour.items()): colour for colour in channels}
+            channels = list(unique.values())[:8]
+            resolved[pid] = {"id": pid, "name": p.get("name", pid),
+                             "colors": list(dict.fromkeys(colour_hex(c) for c in channels)),
+                             "colorChannels": channels, "group": p.get("type") == "GROUP",
+                             "readOnly": bool(p.get("readOnly"))}
         return resolved
 
     def playback(self):
@@ -430,6 +439,11 @@ class Maestro:
     def preview_end(self):
         with self.lock, self.session() as call:
             call("show_preview_end")
+            deadline = monotonic() + 2
+            while call("get_playback_state").get("previewEnabled", False) is not False:
+                if monotonic() >= deadline:
+                    raise IntegrationError("Maestro still reports an active preview.")
+                sleep(0.15)
         return {"preview": False}
 
     def save_cue(self, identifier, cue_id, change, as_new=False):
@@ -507,7 +521,11 @@ class Lexicon:
 
     @staticmethod
     def track_summary(track):
-        return {k: track.get(k) for k in ("id", "title", "artist", "albumTitle", "location")}
+        summary = {k: track.get(k) for k in ("id", "title", "artist", "albumTitle")}
+        location = track.get("location")
+        if isinstance(location, str):
+            summary["filename"] = re.split(r"[/\\]", location)[-1]
+        return summary
 
     def search(self, title):
         tracks = self.api("/search/tracks", params={"filter[title]": title, "limit": 25})

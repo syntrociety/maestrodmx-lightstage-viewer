@@ -1,7 +1,10 @@
 import struct
 import unittest
-from unittest.mock import patch
-from viewer import Receiver, decode
+from unittest.mock import Mock, patch
+from email.message import Message
+from io import BytesIO
+from types import SimpleNamespace
+from viewer import Handler, Receiver, decode
 
 
 def packet(sequence=1, slots=b'\x80\xff', universe=301):
@@ -28,3 +31,55 @@ class ArtDmxTests(unittest.TestCase):
             self.assertEqual(r.snapshot('a / 301')['slots'],[])
             r.accept(packet(0,b'ef'), 'a')
             self.assertEqual(r.snapshot('a / 301')['slots'],list(b'ef'))
+
+
+    def test_expected_sender_and_wire_universe(self):
+        receiver = Receiver("192.0.2.12")
+        receiver.accept(packet(), "192.0.2.13")
+        self.assertEqual(receiver.snapshot("")["streams"], [])
+        receiver.accept(packet(universe=42), "192.0.2.12")
+        self.assertEqual(receiver.snapshot("")["universe"], 42)
+
+
+class BrowserBoundaryTests(unittest.TestCase):
+    def handler(self, path, host="localhost:8317", site="same-origin"):
+        handler = object.__new__(Handler)
+        handler.server = SimpleNamespace(server_port=8317, rig=b"{}", receiver=Receiver())
+        handler.path = path
+        handler.headers = Message()
+        handler.headers["Host"] = host
+        handler.headers["Sec-Fetch-Site"] = site
+        handler.send_error = Mock()
+        handler.send_response = Mock()
+        handler.send_header = Mock()
+        handler.end_headers = Mock()
+        handler.wfile = BytesIO()
+        return handler
+
+    def test_read_routes_require_local_browser_context(self):
+        for path in ("/", "/rig.json", "/frame", "/api/stage"):
+            for host, site in (("other.example:8317", "same-origin"), ("localhost:8317", "cross-site")):
+                with self.subTest(path=path, host=host, site=site):
+                    handler = self.handler(path, host, site)
+                    handler.do_GET()
+                    handler.send_error.assert_called_once_with(403)
+                    handler.send_response.assert_not_called()
+
+    def test_viewer_returns_anti_framing_headers(self):
+        handler = self.handler("/")
+        handler.do_GET()
+        handler.send_response.assert_called_once_with(200)
+        handler.send_header.assert_any_call("X-Frame-Options", "DENY")
+        csp = next(args[1] for args, _ in handler.send_header.call_args_list if args[0] == "Content-Security-Policy")
+        self.assertIn("frame-ancestors 'none'", csp)
+
+    def test_write_routes_require_browser_origin_and_json(self):
+        handler = self.handler("/api/preview-end")
+        handler.do_POST()
+        handler.send_error.assert_called_once_with(403)
+        handler.send_error.reset_mock()
+        handler.headers["Origin"] = "http://localhost:8317"
+        handler.headers["X-Lightstage-Action"] = "1"
+        handler.headers["Content-Type"] = "text/plain"
+        handler.do_POST()
+        handler.send_error.assert_called_once_with(415)

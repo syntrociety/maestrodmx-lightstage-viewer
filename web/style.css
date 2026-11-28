@@ -391,9 +391,10 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
 
 /* Modes */
 .cueMode .hudLeft, .cueMode .hudRight, .cueMode .hudCamera { display: none; }
-.panelsHidden .hudLeft, .panelsHidden .hudRight, .panelsHidden .hudCamera, .panelsHidden .hudDock,
-.panelsHidden .cueWorkspace, .panelsHidden .brand, .panelsHidden .hudTop > .switch, .panelsHidden .toast { display: none !important; }
-.panelsHidden .hudTop { justify-content: flex-end; }
+:is(.panelsHidden, .stageFullscreenFallback) .hudLeft, :is(.panelsHidden, .stageFullscreenFallback) .hudRight, :is(.panelsHidden, .stageFullscreenFallback) .hudCamera, :is(.panelsHidden, .stageFullscreenFallback) .hudDock,
+:is(.panelsHidden, .stageFullscreenFallback) .cueWorkspace, :is(.panelsHidden, .stageFullscreenFallback) .brand, :is(.panelsHidden, .stageFullscreenFallback) .hudTop > .switch, :is(.panelsHidden, .stageFullscreenFallback) .toast { display: none !important; }
+:is(.panelsHidden, .stageFullscreenFallback) .hudTop { justify-content: flex-end; }
+
 
 @media (max-width: 1240px) {
   .hudDock { flex-wrap: wrap; row-gap: 14px; }

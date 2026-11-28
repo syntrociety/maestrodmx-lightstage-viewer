@@ -2,11 +2,15 @@ import { modelOf, sharkMacro, sharkShutter } from "./models.js";
 // Mode channel order is the physical order of DMX slots, including unused slots.
 const aliases = {
   MASTER_DIMMER: "Dimmer",
+  DIMMER: "Dimmer",
   RED: "R",
   GREEN: "G",
   BLUE: "B",
   WARM_WHITE: "W",
+  WHITE: "W",
+  COOL_WHITE: "W",
   AMBER: "Amber",
+  UV: "UV",
   PAN: "Pan",
   TILT: "Tilt",
   PAN_FINE: "PanFine",
@@ -115,6 +119,7 @@ export function overlap(rig, f) {
     (other) =>
       other !== f &&
       other.enabled !== false &&
+      (!f.maestroId || !other.maestroId || (f.output === other.output && f.universe === other.universe)) &&
       f.address < other.address + other.channels.length &&
       other.address < f.address + f.channels.length,
   );

@@ -73,7 +73,7 @@ function options(select, entries, label, placeholder, active = "") {
 }
 
 const trackLabel = (track) =>
-  [track.artist, track.title || "Untitled", track.albumTitle, track.location?.split("/").pop()]
+  [track.artist, track.title || "Untitled", track.albumTitle, track.filename]
     .filter(Boolean)
     .join(" · ");
 

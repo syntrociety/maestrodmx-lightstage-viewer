@@ -46,6 +46,8 @@ python3 viewer.py --rig docs/demo/demo-layout.json --maestro http://127.0.0.1:83
 2. On a copy of your Stage, add the computer's IP as a **manual unicast** Art-Net node and patch the fixtures to that output at the same addresses. Check the universe offset.
 3. In the viewer's signal menu, choose **Art-Net in** and the sender and universe. Missing slots show as a dash; after three seconds without frames the picture clears.
 
+On a shared lighting network, pass `--artnet-source <Maestro IPv4 address>` to accept frames from that sender only. Art-Net itself carries no sender authentication.
+
 See the [MaestroDMX Art-Net guide](https://maestrodmx.freshdesk.com/support/solutions/articles/153000252041-art-net-and-maestrodmx) and the [Art-Net specification](https://art-net.org.uk/downloads/art-net.pdf).
 
 ## Lexicon and Engine DJ

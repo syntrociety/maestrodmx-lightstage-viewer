@@ -6,6 +6,7 @@ import threading
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from ipaddress import IPv4Address
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -37,12 +38,15 @@ ASSETS.update({"/" + name: (name, "text/javascript") for name in ("fixture.js", 
 
 
 class Receiver:
-    def __init__(self):
+    def __init__(self, source=None):
+        self.source = source
         self.streams = {}
         self.lock = threading.Lock()
         self.error = ""
 
     def accept(self, packet, sender):
+        if self.source is not None and sender != self.source:
+            return
         frame = decode(packet)
         if frame is None:
             return
@@ -57,7 +61,7 @@ class Receiver:
                 if step == 0 or step > 127:
                     return
             if last or len(self.streams) < 64:
-                self.streams[key] = (now, sequence, data)
+                self.streams[key] = (now, sequence, data, universe)
 
     def listen(self):
         try:
@@ -77,6 +81,7 @@ class Receiver:
             frame = self.streams.get(key)
             fresh = frame is not None and now-frame[0] <= 3
             return {"streams": active, "selected": key, "fresh": fresh,
+                    "universe": frame[3] if fresh else None,
                     "slots": list(frame[2]) if fresh else [], "error": self.error}
 
 
@@ -85,7 +90,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def local_request(self):
         port = self.server.server_port
-        return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
+        hosts = self.headers.get_all("Host", [])
+        return len(hosts) == 1 and hosts[0] in (f"127.0.0.1:{port}", f"localhost:{port}")
 
     def integration(self, action):
         try:
@@ -98,10 +104,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlparse(self.path)
-        # Only this page may call the API: other sites fail the Host check (DNS rebinding)
-        # or announce themselves through Sec-Fetch-Site.
+        # Protect layouts, DMX frames, static pages and API responses at the same boundary.
         site = self.headers.get("Sec-Fetch-Site")
-        if url.path.startswith("/api/") and (not self.local_request() or site not in (None, "same-origin", "none")):
+        if not self.local_request() or site not in (None, "same-origin", "none"):
             self.send_error(403)
             return
         if url.path == "/api/shows":
@@ -146,6 +151,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in ("/api/pair", "/api/activate", "/api/assign", "/api/transport",
                              "/api/preview", "/api/preview-end", "/api/cue"):
             self.send_error(404)
+            return
+        if self.headers.get_content_type() != "application/json":
+            self.send_error(415)
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -193,6 +201,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", mime if mime.startswith("image/png") else mime + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; media-src 'self' blob:; object-src 'none'; "
+            "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        )
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         try:
@@ -209,6 +226,8 @@ def main():
     parser.add_argument("--rig", type=Path, default=WEB / "example.json")
     parser.add_argument("--port", type=int, default=8317)
     parser.add_argument("--maestro", metavar="MCP_URL", help="Maestro Streamable HTTP MCP endpoint")
+    parser.add_argument("--artnet-source", type=IPv4Address, metavar="IP",
+                        help="Accept Art-Net only from this IPv4 sender")
     parser.add_argument("--lexicon-port", type=int, default=48624)
     parser.add_argument("--lexicon-token-file", type=Path,
                         default=Path.home() / ".config/lightstage-viewer/lexicon-token")
@@ -221,7 +240,7 @@ def main():
     json.loads(rig)
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.rig = rig
-        server.receiver = Receiver()
+        server.receiver = Receiver(str(args.artnet_source) if args.artnet_source else None)
         server.maestro = Maestro(args.maestro, str(args.backup_dir))
         server.lexicon = Lexicon(args.lexicon_port, args.lexicon_token_file)
         threading.Thread(target=server.receiver.listen, daemon=True).start()

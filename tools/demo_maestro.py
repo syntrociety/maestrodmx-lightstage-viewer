@@ -148,6 +148,8 @@ class Demo:
         show = self.show(self.loaded)
         if name == "get_active_stage":
             return STAGE
+        if name == "get_frame_drivers":
+            return {"frameDrivers": [{"id": "artnet", "type": "ARTNET", "enabled": True, "ports": [{"id": 0}]}]}
         if name == "get_show_list":
             return {"show": [{"id": s["id"], "name": s["name"]} for s in self.shows], "selected": self.loaded}
         if name == "get_selected_show":

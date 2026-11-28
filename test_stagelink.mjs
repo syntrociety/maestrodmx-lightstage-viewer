@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mergeStage } from "./web/stagelink.js";
+import { liveOutput, simulationEnabled, stageLayoutKey, mergeStage } from "./web/stagelink.js";
 import { cueLook, lookToSlots } from "./web/simulate.js";
 
 const rig = {
@@ -34,7 +34,7 @@ assert.equal(kept.labels[0], "Master Dimmer", "Maestro names are shown");
 assert.equal(merged.fixtures[0].position.placed, false, "new fixtures wait to be placed");
 assert.equal(merged.fixtures[2].kind, "moving");
 assert.equal(merged.fixtures[2].enabled, false);
-assert.deepEqual(merged.groups, [{ id: "g1", name: "Wash", zone: 2 }]);
+assert.deepEqual(merged.groups, [{ id: "g1", name: "Wash", zone: 2, enabled: true }]);
 
 const palettes = { p: { colors: ["#ff0000"] } };
 const dark = cueLook({ patternId: "All Black", brightness: 1 }, palettes, 1, 0);
@@ -241,3 +241,31 @@ console.log("side in truss ok");
   assert.deepEqual(par.position, { x: 0.3, y: 1.5, z: 2.5 }, "dragged off the stand: unmounted, same place");
 }
 console.log("review fixes ok");
+
+
+const twoOutputs = {
+  source: { type: "maestro" }, groups: [{ id: "wash", enabled: false }],
+  fixtures: [
+    { output: "net", universe: 0 }, { output: "other", universe: 1 },
+    { output: "usb", universe: null },
+    { output: "other", universe: 0, enabled: false },
+  ],
+};
+assert.equal(liveOutput(twoOutputs, 0), "net");
+assert.equal(liveOutput(twoOutputs, 1), "other");
+assert.equal(liveOutput(twoOutputs, 2), null);
+assert.equal(liveOutput({ fixtures: [] }, 0), undefined);
+assert.equal(simulationEnabled(twoOutputs, { group: "wash" }), false);
+assert.equal(simulationEnabled(twoOutputs, { group: "motion" }), true);
+assert.notEqual(stageLayoutKey({ id: "A" }), stageLayoutKey({ id: "B" }));
+assert.equal(stageLayoutKey({ id: "A", name: "Old" }), stageLayoutKey({ id: "A", name: "Renamed" }));
+
+const extended = { ext: { colorChannels: [{ r: 0.4, g: 0.2, b: 0.1, w: 0.5, am: 0.3, u: 0.25 }] } };
+const extendedLook = cueLook({ patternId: "Still", paletteId: "ext", brightness: 0.5 }, extended, 0, 0);
+const multiEmitter = { channels: ["Dimmer", "R", "G", "B", "W", "Amber", "UV"] };
+assert.deepEqual(lookToSlots(multiEmitter, extendedLook), [128, 102, 51, 26, 128, 77, 64]);
+assert.deepEqual(lookToSlots(multiEmitter, extendedLook, true), [128, 102, 51, 26, 128, 77, 64]);
+const neutral = { level: 1, rgb: [160, 128, 100] };
+assert.deepEqual(lookToSlots(multiEmitter, neutral, true), [255, 60, 28, 0, 100, 0, 0]);
+assert.deepEqual(lookToSlots(multiEmitter, neutral), [255, 160, 128, 100, 0, 0, 0]);
+assert.deepEqual(lookToSlots({ channels: ["R", "G", "B"] }, neutral, true), [160, 128, 100]);
