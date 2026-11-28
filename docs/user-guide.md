@@ -1,0 +1,143 @@
+# User guide
+
+Lightstage Viewer is a companion for the [MaestroDMX](https://maestrodmx.com) lighting controller. It shows your rig on a full-screen stage, follows the show and cue Maestro is playing, lets you edit cues with Maestro's own Preview, and places every fixture from your Maestro Stage in 2D and 3D.
+
+![Lightstage Viewer in 3D with zones, fixture inspector and dock](screenshots/hud-3d.png)
+
+- [Start](#start)
+- [The screen](#the-screen)
+- [Views](#views)
+- [Fixtures from the Maestro Stage](#fixtures-from-the-maestro-stage)
+- [Show and cues](#show-and-cues)
+- [Simulation and Art-Net in](#simulation-and-art-net-in)
+- [Music, Lexicon and haze](#music-lexicon-and-haze)
+- [Keyboard and mouse](#keyboard-and-mouse)
+- [Troubleshooting](#troubleshooting)
+
+## Start
+
+You need Python 3.9 or newer. There is nothing to install.
+
+```sh
+python3 viewer.py --maestro http://maestro.local:8888/mcp --open
+```
+
+| Option | What it does |
+| --- | --- |
+| `--maestro URL` | Maestro's MCP address. Without it the viewer runs on the local layout only. |
+| `--rig FILE` | Layout file with positions (and, without Maestro, the patch). Defaults to `web/example.json`. |
+| `--port N` | Web port, default 8317. The page is only reachable from this computer. |
+| `--backup-dir DIR` | Where the Download Show copy goes before the first Save Cue. Default `~/.config/lightstage-viewer/show-backups`. |
+| `--lexicon-port N` | Lexicon Local API port, default 48624. |
+| `--open` | Opens the browser. |
+
+Enable MCP on Maestro first. No Maestro at hand? Run the demo controller from [Try it without a Maestro](#try-it-without-a-maestro).
+
+## The screen
+
+- **Top bar:** the layout name and Stage, the views (Front, Floor plan, 3D, Show), the **Maestro** lamp (green when connected, red when Maestro stops answering), the signal menu (Simulation or Art-Net in), Edit layout, Open layout file, Hide panels and Fullscreen.
+- **Zones · now playing** (left): each Maestro zone with the Pattern, Brightness and Colour Palette of the cue that is playing. Click a zone to select its first fixture.
+- **Fixture** (right): an illustration of the model whose lenses light up in the current colour, Brightness, Pan and Tilt in degrees, the patch and every DMX channel with Maestro's own names.
+- **Dock** (bottom): the playing show and cue with Previous cue, Play/Pause and Next cue; Choose show and Load Show; the Lexicon link; music to Maestro's audio input; and the preview haze.
+
+Click a panel title to fold it away. The viewer remembers this per panel.
+
+## Views
+
+| View | Shows |
+| --- | --- |
+| **Front** | The stage as the audience sees it: heights at full scale, the dance floor as a shallow strip. |
+| **Floor plan** | Straight down. Drag fixtures here in Edit layout. |
+| **3D** | A walkable perspective from the dance floor or the DJ booth. Drag to look around, use the arrow keys to walk, set the eye height. |
+| **Show** | The cue editor (see below). |
+
+![Front view](screenshots/front-view.png)
+
+## Fixtures from the Maestro Stage
+
+Maestro owns the Stage: names, DMX addresses, channel order and fixture groups are read from the active Stage, including fixtures with repeats. The viewer stores only what Maestro does not know: position, beam angles and drawing style.
+
+![Floor plan with the Fixtures from Maestro list](screenshots/floor-plan-layout.png)
+
+1. A number on the **Edit layout** button shows how many fixtures still need a place.
+2. Open **Edit layout**. **Fixtures from Maestro** lists them with zone and DMX address.
+3. Click a fixture to put it on the floor plan in front of the booth, then drag it into place or type X, Y and height in metres. Positive Y points towards the audience.
+4. Fixtures dropped near others **snap into line**: the same row or column, the row's height for fixtures of the same kind, and the spacing the row already uses. A dashed guide shows the alignment. Hold ⌥ Option (Alt) to place freely.
+5. Use the refresh button next to the list title after adding or repatching fixtures on Maestro. Placed fixtures keep their position, also when Maestro gives them new ids.
+
+**Right-click** a fixture on the stage for **Show details** or **Remove from stage**. A removed fixture returns to the list; placing it again puts it back on the same spot.
+
+![Context menu on a fixture](screenshots/context-menu.png)
+
+Fixtures that Maestro sends to another output (a second universe or a USB DMX driver) are listed as disabled, because the viewer mirrors one Art-Net universe.
+
+## Show and cues
+
+![Cue editor with the palette picker open](screenshots/show-cue-editor.png)
+
+Choose **Show** in the top bar. Pick a show and a cue. Per zone you can change:
+
+- **Pattern** and **Colour Palette** (with search, colours and your own and built-in palettes);
+- the sliders the pattern offers: Brightness, Excitement, Background, Mover Range, Mover Speed, and for Core patterns their own controls;
+- **Audio Reactivity**, **Blackout On Silence** and the **Allow** triggers.
+
+Duration Type, Transition and In/Out Duration apply to the whole cue. FX Palettes are shown but edited on Maestro.
+
+- **Preview** plays the edited cue on the lights through Maestro's cue preview without changing the show. Changes update the preview as you go. **Stop Preview** returns to the show. The show must be loaded on Maestro.
+- **Save Cue** writes only the fields you changed in this cue; edits made on Maestro meanwhile are kept. **Save as New** adds a copy after the current cue.
+- Before the first save of a show in a session the viewer saves a **Download Show** copy (`export_show`). If that backup fails, nothing is saved.
+- **Play Cue** starts the loaded show from this cue.
+- Leaving a cue, a show or the workspace with unsaved changes asks first.
+
+Strobe and blinder limits stay with Maestro.
+
+## Simulation and Art-Net in
+
+Open the signal menu in the top bar.
+
+- **Simulation** plays a cue without Art-Net: the one Maestro plays, any cue you choose, or the cue you are editing. Patterns, palettes and sliders come from Maestro; the movement is approximated with a steady 124 BPM pulse. Moving heads always aim at the dance floor in front of the booth, within Mover Range and at Mover Speed.
+- The simulation keeps what Maestro holds fixed on the Stage (for example a fixed Dimmer or Shutter, a lens or prism channel at 0) and keeps moving heads inside the share of pan and tilt Maestro may use. FX snapshots from FX Palettes are not simulated.
+- **Art-Net in** shows the DMX values Maestro really sends. Add this computer as an Art-Net node on a copy of your Stage, patch the fixtures to that output at the same addresses, then choose the sender and universe. See the [MaestroDMX Art-Net guide](https://maestrodmx.freshdesk.com/support/solutions/articles/153000252041-art-net-and-maestrodmx).
+
+### Zoom and the rotating prism lens
+
+Heads with a **Zoom** channel (the Showtec Shark Beam FX One: 4–60°) draw their beam width from it. The Shark's rotating front lens (its **Beam** channel) splits the beam into three that turn around the axis: low values are off, higher values turn faster, and the upper half turns the other way. The exact DMX table differs per mode, so this is an approximation; check it against your fixture's manual. On Maestro these channels are usually set by FX snapshots, so you see them with **Art-Net in**.
+
+## Music, Lexicon and haze
+
+- **Music → Maestro Audio** plays a local file through this computer's output. Patch that output to Maestro's Line In for audio-reactive cues.
+- The **link** button next to Load Show assigns the chosen show to a Lexicon track: connect Lexicon, search or use the selected track, then **Assign show to track**. The viewer writes a `[licht:…]` marker in the track comment and a tag in the MaestroDMX category.
+- **Preview haze** only changes how visible the beams are in the viewer. It does not control a fog machine (Maestro calls that Fog).
+
+## Keyboard and mouse
+
+| Action | How |
+| --- | --- |
+| Context menu on the selected fixture | Right-click, or ⇧F10 / the context-menu key with the stage focused |
+| Walk in 3D | Arrow keys with the stage focused |
+| Dropdown lists | Space, Enter or ↓ to open; arrows, Enter, Escape; type to jump |
+| Palette picker | Type to search; ↑↓ by row, ←→ by card, Enter to choose |
+| Close a menu or popover | Escape or click outside |
+| Bring hidden panels back | Escape |
+| Place without snapping | Hold ⌥ Option (Alt) while dragging |
+
+Animations follow the macOS setting *Reduce motion*.
+
+## Try it without a Maestro
+
+```sh
+python3 tools/demo_maestro.py
+python3 viewer.py --rig docs/demo/demo-layout.json --maestro http://127.0.0.1:8398/mcp --open
+```
+
+The demo controller serves a fictional club with three shows. Changes live in memory until you stop it. The address can set a starting state, for example `#view=3d&panel=show&look=cue:2&camera=booth`.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Maestro lamp is red | Is MCP enabled on Maestro and is the address right? The panels keep the last known state. |
+| "The Maestro Stage could not be loaded" | The viewer shows the last Stage this browser read. Use the refresh button in Edit layout once Maestro answers. |
+| Preview is greyed out | Load the show on Maestro first. |
+| Nothing in Art-Net in | Is the computer added as an Art-Net node, is UDP 6454 free, and is the right sender/universe chosen? |
+| A fixture shows "Disabled on Maestro" | It is disabled, unpatched, or on another output on Maestro. |

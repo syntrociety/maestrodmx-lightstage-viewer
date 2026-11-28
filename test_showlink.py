@@ -106,6 +106,45 @@ class CueEditingTests(TestCase):
             self.assertTrue(os.path.exists(first["backup"]))
             self.assertEqual(maestro.cue["params"][0]["brightness"], 0.7)
 
+    def test_palettes_read_built_in_packed_colours_and_groups(self):
+        maestro = Maestro(None)
+        maestro.cache["palettes"] = [
+            {"paletteId": "8", "name": "Tribute", "hexColors": ["28309", "16753664"], "readOnly": True},
+            {"paletteId": "9", "name": "Group", "type": "GROUP", "children": [{"id": "8"}], "readOnly": True},
+        ]
+        palettes = maestro.palettes({"color": {"palettes": [{"paletteId": "u1", "name": "Mine", "colors": [{"r": 0, "g": 0, "b": 1}]}]}})
+        self.assertEqual(palettes["8"]["colors"], ["#006e95", "#ffa400"])
+        self.assertEqual(palettes["9"]["colors"], ["#006e95", "#ffa400"])
+        self.assertEqual(palettes["u1"]["colors"], ["#0000ff"])
+
     def test_colour_hex_mixes_white_and_amber(self):
         self.assertEqual(colour_hex({"r": 1, "g": 0, "b": 0}), "#ff0000")
         self.assertEqual(colour_hex({"r": 0, "g": 0, "b": 0, "w": 2}), "#ffffff")
+
+
+class StageAndValidationTests(TestCase):
+    def test_numbers_switches_and_shapes_are_type_checked(self):
+        for bad in ({"brightness": "high"}, {"brightness": True}, {"audioReactivity": 1},
+                    {"shape": "SIDEWAYS"}, {"patternId": ""}, {"patternId": "x" * 81}):
+            with self.assertRaises(IntegrationError):
+                merged_cue(CUE, {"params": [{"zone": 1, **bad}]})
+        cue = merged_cue(CUE, {"params": [{"zone": 1, "shape": "MIRROR", "audioReactivity": False, "paletteId": None}]})
+        self.assertEqual(cue["params"][0]["shape"], "MIRROR")
+        self.assertNotIn("paletteId", cue["params"][0])
+
+    def test_fixtures_on_another_output_are_left_out_of_the_universe(self):
+        stage = {"id": "s", "name": "Club", "fixtureGroup": [], "fixture": [
+            {"id": "a", "name": "A", "index": 0, "port": 0, "framedriverId": "net", "attribute": [{"name": "Dimmer", "type": "MASTER_DIMMER"}]},
+            {"id": "b", "name": "B", "index": 1, "port": 0, "framedriverId": "net", "attribute": [{"name": "Dimmer", "type": "MASTER_DIMMER"}]},
+            {"id": "c", "name": "C", "index": 0, "port": 0, "framedriverId": "usb", "attribute": [{"name": "Dimmer", "type": "MASTER_DIMMER"}]},
+        ]}
+        maestro = Maestro("http://maestro.test/mcp")
+
+        @contextmanager
+        def session():
+            yield lambda name, **arguments: stage
+        maestro.session = session
+        result = {f["id"]: f for f in maestro.stage()["fixtures"]}
+        self.assertTrue(result["a"]["enabled"])
+        self.assertFalse(result["c"]["enabled"])
+        self.assertIn("another Maestro output", result["c"]["note"])

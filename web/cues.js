@@ -1,5 +1,5 @@
 // Show workspace: edit one Maestro cue at a time with Maestro's own Preview, then Save Cue.
-import { shared, api, emit, paletteMap } from "./state.js";
+import { shared, api, emit, paletteMap, askConfirm, paintRange } from "./state.js";
 
 const el = (id) => document.getElementById(id);
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -64,15 +64,27 @@ function dirtyList() {
   return out;
 }
 
+// Only what was edited goes to Maestro, so edits made on Maestro meanwhile survive a save.
 function change() {
-  return {
-    name: draft.name,
-    duration: draft.duration,
-    transition: draft.transition,
-    params: draft.params.map((p) =>
-      Object.fromEntries(Object.entries(p).filter(([key]) => key === "zone" || FIELDS.has(key))),
-    ),
-  };
+  const out = {};
+  if (draft.name !== original.name) out.name = draft.name;
+  if (draft.duration !== original.duration) out.duration = draft.duration;
+  const transition = {};
+  for (const key of ["type", "inDuration", "outDuration"])
+    if (draft.transition?.[key] !== original.transition?.[key] && draft.transition?.[key] !== undefined)
+      transition[key] = draft.transition[key];
+  if (Object.keys(transition).length) out.transition = transition;
+  out.params = [];
+  for (const p of draft.params) {
+    const before = original.params.find((q) => q.zone === p.zone) || {};
+    const zone = { zone: p.zone };
+    for (const key of FIELDS) {
+      if (p[key] === before[key]) continue;
+      zone[key] = key in p ? p[key] : null;
+    }
+    if (Object.keys(zone).length > 1) out.params.push(zone);
+  }
+  return out;
 }
 
 function syncBar() {
@@ -108,15 +120,191 @@ function edited() {
 
 function swatches(colours) {
   const box = document.createElement("span");
-  box.className = "swatches";
+  box.className = "swatches" + (colours.length ? "" : " empty");
   box.setAttribute("aria-hidden", "true");
-  for (const colour of colours.length ? colours : ["#2a3034"]) {
+  for (const colour of colours.slice(0, 6)) {
     const s = document.createElement("span");
     s.style.background = colour;
     box.append(s);
   }
   return box;
 }
+
+// Colour Palette picker: shows the full name and colours, with search, instead of a native select.
+let pickerCount = 0;
+function palettePicker(p) {
+  const uid = "pal" + ++pickerCount;
+  const field = document.createElement("div");
+  field.className = "paletteField";
+  const label = document.createElement("span");
+  label.className = "eyebrow";
+  label.id = uid + "-label";
+  label.textContent = "Colour Palette";
+  const menu = document.createElement("details");
+  menu.className = "popover paletteMenu";
+  const button = document.createElement("summary");
+  button.className = "paletteButton";
+  const name = document.createElement("span");
+  name.className = "paletteName";
+  name.id = uid + "-value";
+  button.setAttribute("aria-labelledby", label.id + " " + name.id);
+  button.setAttribute("aria-haspopup", "listbox");
+  let swatch = swatches([]);
+  // Safari will not lay out <summary> as a flex row, so the row lives in an inner span.
+  const row = document.createElement("span");
+  row.className = "paletteButtonRow";
+  row.append(swatch, name);
+  button.append(row);
+  const panel = document.createElement("div");
+  panel.className = "popPanel glass palettePanel";
+  const search = document.createElement("input");
+  search.type = "search";
+  search.placeholder = "Search palettes";
+  search.setAttribute("aria-label", "Search palettes");
+  search.setAttribute("role", "combobox");
+  search.setAttribute("aria-expanded", "true");
+  search.setAttribute("aria-controls", uid + "-list");
+  const list = document.createElement("ul");
+  list.className = "paletteList";
+  list.id = uid + "-list";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-labelledby", label.id);
+  panel.append(search, list);
+  // The list lives on <body> while open, so blurred and scrolling panels cannot clip it.
+  menu.dataset.uid = uid;
+  panel.dataset.owner = uid;
+  panel.hidden = true;
+  menu.append(button);
+  field.append(label, menu);
+
+  const current = () => p.paletteId || "";
+  function show() {
+    const palette = data.paletteMap[current()];
+    name.textContent = palette ? palette.name : current() ? "Unknown palette" : "No palette";
+    button.title = name.textContent;
+    const next = swatches(palette?.colors || []);
+    swatch.replaceWith(next);
+    swatch = next;
+  }
+  let options = [];
+  let active = 0;
+  function setActive(k) {
+    active = Math.max(0, Math.min(options.length - 1, k));
+    options.forEach((o, j) => o.classList.toggle("active", j === active));
+    const o = options[active];
+    if (o) {
+      search.setAttribute("aria-activedescendant", o.id);
+      o.scrollIntoView({ block: "nearest" });
+    }
+  }
+  function choose(id) {
+    if (id) p.paletteId = id;
+    else delete p.paletteId;
+    menu.open = false;
+    show();
+    edited();
+    button.focus();
+  }
+  function render() {
+    const q = search.value.trim().toLowerCase();
+    const own = data.palettes.filter((x) => !x.readOnly);
+    const builtIn = data.palettes.filter((x) => x.readOnly);
+    const entries = [{ id: "", name: "No palette", colors: [] }, ...own, ...builtIn].filter(
+      (x) => !q || x.name.toLowerCase().includes(q),
+    );
+    options = [];
+    list.replaceChildren();
+    let group = null;
+    for (const x of entries) {
+      const heading = x.id === "" ? "" : x.readOnly ? "Built-in palettes" : "Your palettes";
+      if (heading && heading !== group) {
+        const h = document.createElement("li");
+        h.className = "paletteGroup";
+        h.setAttribute("role", "presentation");
+        h.textContent = heading;
+        list.append(h);
+        group = heading;
+      }
+      const option = document.createElement("li");
+      option.className = "paletteOption";
+      option.id = uid + "-o" + options.length;
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", String(current() === x.id));
+      const text = document.createElement("span");
+      text.className = "paletteName";
+      text.textContent = x.name;
+      option.append(swatches(x.colors || []), text);
+      const k = options.length;
+      option.onmousemove = () => active !== k && setActive(k);
+      option.onclick = () => choose(x.id);
+      options.push(option);
+      list.append(option);
+    }
+    if (!options.length) {
+      const none = document.createElement("li");
+      none.className = "paletteGroup";
+      none.textContent = "No palettes match.";
+      list.append(none);
+    }
+    setActive(options.findIndex((o) => o.getAttribute("aria-selected") === "true"));
+  }
+  function place() {
+    const r = button.getBoundingClientRect();
+    const width = Math.min(Math.max(r.width, 480), innerWidth - 24);
+    panel.style.width = width + "px";
+    panel.style.left = Math.max(12, Math.min(r.left, innerWidth - width - 12)) + "px";
+    const below = innerHeight - r.bottom;
+    if (below < 340 && r.top > below) {
+      panel.style.top = "auto";
+      panel.style.bottom = innerHeight - r.top + 6 + "px";
+    } else {
+      panel.style.bottom = "auto";
+      panel.style.top = r.bottom + 6 + "px";
+    }
+  }
+  search.oninput = render;
+  search.onkeydown = (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      // Two columns: up and down move a whole row.
+      e.preventDefault();
+      setActive(active + (e.key === "ArrowDown" ? 2 : -2));
+    } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !search.value) {
+      e.preventDefault();
+      setActive(active + (e.key === "ArrowRight" ? 1 : -1));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const o = options[active];
+      if (o) o.click();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      menu.open = false;
+      button.focus();
+    } else if (e.key === "Tab") {
+      menu.open = false;
+    }
+  };
+  menu.addEventListener("toggle", () => {
+    if (!menu.open) {
+      panel.hidden = true;
+      panel.remove();
+      return;
+    }
+    for (const other of document.querySelectorAll("details.popover[open]")) if (other !== menu) other.open = false;
+    document.body.append(panel);
+    panel.hidden = false;
+    place();
+    search.value = "";
+    render();
+    requestAnimationFrame(() => search.focus());
+  });
+  show();
+  return field;
+}
+// An open palette list closes when the zone cards scroll away under it.
+el("cueZones").addEventListener("scroll", () => {
+  for (const menu of el("cueZones").querySelectorAll(".paletteMenu[open]")) menu.open = false;
+});
 
 function zoneCard(p) {
   const card = document.createElement("article");
@@ -155,38 +343,7 @@ function zoneCard(p) {
   };
   patternField.append(patternSelect);
 
-  const paletteField = document.createElement("div");
-  paletteField.className = "paletteField";
-  const paletteLabel = document.createElement("label");
-  paletteLabel.className = "eyebrow";
-  paletteLabel.textContent = "Colour Palette";
-  const paletteRow = document.createElement("div");
-  paletteRow.className = "paletteRow";
-  const paletteSelect = document.createElement("select");
-  paletteSelect.id = "palette-" + p.zone;
-  paletteLabel.htmlFor = paletteSelect.id;
-  const own = data.palettes.filter((x) => !x.readOnly);
-  const builtIn = data.palettes.filter((x) => x.readOnly);
-  paletteSelect.append(new Option("No palette", ""));
-  for (const [label, list] of [["Your palettes", own], ["Built-in palettes", builtIn]]) {
-    if (!list.length) continue;
-    const g = document.createElement("optgroup");
-    g.label = label;
-    g.append(...list.map((x) => new Option(x.name, x.id)));
-    paletteSelect.append(g);
-  }
-  paletteSelect.value = p.paletteId || "";
-  let swatch = swatches(data.paletteMap[p.paletteId]?.colors || []);
-  paletteSelect.onchange = () => {
-    if (paletteSelect.value) p.paletteId = paletteSelect.value;
-    else delete p.paletteId;
-    const next = swatches(data.paletteMap[p.paletteId]?.colors || []);
-    swatch.replaceWith(next);
-    swatch = next;
-    edited();
-  };
-  paletteRow.append(swatch, paletteSelect);
-  paletteField.append(paletteLabel, paletteRow);
+  const paletteField = palettePicker(p);
 
   const fx = document.createElement("div");
   fx.className = "fxRow";
@@ -231,9 +388,11 @@ function zoneCard(p) {
     };
     input.oninput = () => {
       p[key] = input.valueAsNumber / 100;
+      paintRange(input);
       show();
       edited();
     };
+    paintRange(input);
     show();
     top.append(label, output);
     row.append(top, input);
@@ -330,6 +489,7 @@ function renderList() {
 }
 
 function renderCue() {
+  for (const panel of document.querySelectorAll("body > .palettePanel")) panel.remove();
   const empty = !draft;
   el("cueEditor").hidden = false;
   for (const id of ["cueName", "cueDurationType", "cueDuration", "cueTransition", "cueIn", "cueOut"]) el(id).disabled = empty || busy;
@@ -352,8 +512,9 @@ function renderCue() {
   edited();
 }
 
-function guard() {
-  return !dirtyList().length || confirm("Discard the unsaved changes to " + draft.name + "?");
+async function guard() {
+  if (!dirtyList().length) return true;
+  return askConfirm("Your changes to " + draft.name + " have not been saved to Maestro.");
 }
 
 async function endPreview() {
@@ -368,20 +529,35 @@ async function endPreview() {
   syncBar();
 }
 
+// One preview request at a time; a change made meanwhile is sent once the current one returns.
+let previewBusy = false;
+let previewAgain = false;
 async function sendPreview() {
   if (!previewing || !draft) return;
+  if (previewBusy) {
+    previewAgain = true;
+    return;
+  }
+  previewBusy = true;
   try {
     await api("preview", { showId: data.show.id, cueId: original.id, change: change() });
-    message("Preview active on the lights. The show itself is unchanged.");
+    if (previewing) message("Preview active on the lights. The show itself is unchanged.");
   } catch (err) {
     previewing = false;
     message(err.message, "error");
     syncBar();
+    api("preview-end", {}).catch(() => {}); // never leave a half-applied preview on the lights
+  } finally {
+    previewBusy = false;
+    if (previewAgain) {
+      previewAgain = false;
+      sendPreview();
+    }
   }
 }
 
 async function chooseCue(i) {
-  if (i !== index && !guard()) return;
+  if (i !== index && !(await guard())) return;
   await endPreview();
   index = i;
   original = data.show.cues[i] ? clone(data.show.cues[i]) : null;
@@ -434,7 +610,7 @@ async function openWorkspace() {
 }
 
 async function closeWorkspace() {
-  if (!guard()) return false;
+  if (!(await guard())) return false;
   await endPreview();
   open = false;
   shared.editing = null;
@@ -447,12 +623,23 @@ async function closeWorkspace() {
 }
 
 el("showView").onclick = () => (open ? closeWorkspace() : openWorkspace());
-for (const id of ["front", "top", "three"])
-  el(id).addEventListener("click", () => open && closeWorkspace());
+// Views and Edit layout leave the Show workspace first (asking about unsaved changes),
+// then do their own work with a fresh click.
+for (const id of ["front", "top", "three", "edit"])
+  el(id).addEventListener(
+    "click",
+    async (event) => {
+      if (!open) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (await closeWorkspace()) el(id).click();
+    },
+    true,
+  );
 
 el("cueShow").onchange = async () => {
   const id = el("cueShow").value;
-  if (!guard()) {
+  if (!(await guard())) {
     el("cueShow").value = data.show.id;
     return;
   }
@@ -511,7 +698,7 @@ el("cuePreview").onclick = async () => {
 };
 el("cuePlay").onclick = async () => {
   try {
-    const pb = await api("transport", { action: "start", index });
+    const pb = await api("transport", { action: "start", showId: data.show.id, cueId: original.id });
     emit("playback-changed", pb);
     message("Maestro now plays " + original.name + ".");
     renderList();
@@ -522,7 +709,7 @@ el("cuePlay").onclick = async () => {
 
 async function save(asNew) {
   if (busy || !draft) return;
-  if (!draft.name.trim()) {
+  if (!String(draft.name ?? "").trim()) {
     message("Enter a cue name.", "error");
     return;
   }
@@ -552,14 +739,22 @@ el("cueEditor").onsubmit = (event) => {
 };
 el("cueSaveNew").onclick = () => save(true);
 
+// Re-render the cue list only when the playing cue changes, so focus and hover survive polling.
+let playingKey = "";
 shared.events.addEventListener("playback", () => {
-  if (open && data) {
+  if (!open || !data) return;
+  const key = (shared.playback?.show?.id || "") + ":" + (shared.playback?.cue?.index ?? -1);
+  if (key !== playingKey) {
+    playingKey = key;
     renderList();
-    syncBar();
   }
+  syncBar();
 });
 window.addEventListener("beforeunload", (event) => {
   if (open && dirtyList().length) event.preventDefault();
+});
+// pagehide fires only when the page really goes away (not when leaving is cancelled).
+window.addEventListener("pagehide", () => {
   if (previewing)
     fetch("/api/preview-end", {
       method: "POST",

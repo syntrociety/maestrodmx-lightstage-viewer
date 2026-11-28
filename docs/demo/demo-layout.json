@@ -1,0 +1,459 @@
+{
+ "name": "Demo club",
+ "showScenery": true,
+ "structures": [
+  {
+   "id": "floor",
+   "type": "floor",
+   "name": "Dance floor",
+   "x": 0,
+   "y": 4.5,
+   "z": 0,
+   "width": 11,
+   "depth": 7
+  },
+  {
+   "id": "booth",
+   "type": "booth",
+   "name": "DJ booth",
+   "x": 0,
+   "y": 0,
+   "z": 1,
+   "width": 2.2,
+   "depth": 0.9
+  },
+  {
+   "id": "bar-l",
+   "type": "bar",
+   "name": "Stand left",
+   "x": -6,
+   "y": 0,
+   "z": 2.5,
+   "width": 2.2,
+   "depth": 1
+  },
+  {
+   "id": "bar-r",
+   "type": "bar",
+   "name": "Stand right",
+   "x": 6,
+   "y": 0,
+   "z": 2.5,
+   "width": 2.2,
+   "depth": 1
+  },
+  {
+   "id": "truss-l",
+   "type": "totem",
+   "name": "Truss left",
+   "x": -3,
+   "y": 0,
+   "z": 1.25,
+   "width": 0.4,
+   "depth": 0.4
+  },
+  {
+   "id": "truss-r",
+   "type": "totem",
+   "name": "Truss right",
+   "x": 3,
+   "y": 0,
+   "z": 1.25,
+   "width": 0.4,
+   "depth": 0.4
+  }
+ ],
+ "fixtures": [
+  {
+   "name": "Shark Beam FX One - Left",
+   "kind": "moving",
+   "address": 1,
+   "channels": [
+    "Pan",
+    "PanFine",
+    "Tilt",
+    "TiltFine",
+    "Pan/Tilt speed",
+    "Dimmer",
+    "Shutter/Strobe",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Color Temperature",
+    "Color Macros",
+    "Zoom",
+    "Beam",
+    "Built-in programs"
+   ],
+   "position": {
+    "x": -3,
+    "y": 0,
+    "z": 1.45,
+    "panTravel": 540,
+    "tiltTravel": 270
+   }
+  },
+  {
+   "name": "Shark Beam FX One - Right",
+   "kind": "moving",
+   "address": 17,
+   "channels": [
+    "Pan",
+    "PanFine",
+    "Tilt",
+    "TiltFine",
+    "Pan/Tilt speed",
+    "Dimmer",
+    "Shutter/Strobe",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Color Temperature",
+    "Color Macros",
+    "Zoom",
+    "Beam",
+    "Built-in programs"
+   ],
+   "position": {
+    "x": 3,
+    "y": 0,
+    "z": 1.45,
+    "panTravel": 540,
+    "tiltTravel": 270
+   }
+  },
+  {
+   "name": "Compar 50 \u00b7 1",
+   "kind": "par",
+   "address": 33,
+   "channels": [
+    "Dimmer",
+    "Strobe",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Amber",
+    "UV",
+    "Modes"
+   ],
+   "position": {
+    "x": -6.75,
+    "y": 0,
+    "z": 2.6
+   }
+  },
+  {
+   "name": "Compar 50 \u00b7 2",
+   "kind": "par",
+   "address": 42,
+   "channels": [
+    "Dimmer",
+    "Strobe",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Amber",
+    "UV",
+    "Modes"
+   ],
+   "position": {
+    "x": -6.25,
+    "y": 0,
+    "z": 2.6
+   }
+  },
+  {
+   "name": "Compar 50 \u00b7 3",
+   "kind": "par",
+   "address": 51,
+   "channels": [
+    "Dimmer",
+    "Strobe",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Amber",
+    "UV",
+    "Modes"
+   ],
+   "position": {
+    "x": -5.75,
+    "y": 0,
+    "z": 2.6
+   }
+  },
+  {
+   "name": "Compar 50 \u00b7 4",
+   "kind": "par",
+   "address": 60,
+   "channels": [
+    "Dimmer",
+    "Strobe",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Amber",
+    "UV",
+    "Modes"
+   ],
+   "position": {
+    "x": -5.25,
+    "y": 0,
+    "z": 2.6
+   }
+  },
+  {
+   "name": "Compar 50 \u00b7 5",
+   "kind": "par",
+   "address": 69,
+   "channels": [
+    "Dimmer",
+    "Strobe",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Amber",
+    "UV",
+    "Modes"
+   ],
+   "position": {
+    "x": 5.25,
+    "y": 0,
+    "z": 2.6
+   }
+  },
+  {
+   "name": "Compar 50 \u00b7 6",
+   "kind": "par",
+   "address": 78,
+   "channels": [
+    "Dimmer",
+    "Strobe",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Amber",
+    "UV",
+    "Modes"
+   ],
+   "position": {
+    "x": 5.75,
+    "y": 0,
+    "z": 2.6
+   }
+  },
+  {
+   "name": "Compar 50 \u00b7 7",
+   "kind": "par",
+   "address": 87,
+   "channels": [
+    "Dimmer",
+    "Strobe",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Amber",
+    "UV",
+    "Modes"
+   ],
+   "position": {
+    "x": 6.25,
+    "y": 0,
+    "z": 2.6
+   }
+  },
+  {
+   "name": "Compar 50 \u00b7 8",
+   "kind": "par",
+   "address": 96,
+   "channels": [
+    "Dimmer",
+    "Strobe",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Amber",
+    "UV",
+    "Modes"
+   ],
+   "position": {
+    "x": 6.75,
+    "y": 0,
+    "z": 2.6
+   }
+  },
+  {
+   "name": "Nano Spot ARC \u00b7 1",
+   "kind": "flood",
+   "address": 169,
+   "channels": [
+    "Dimmer",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Strobe",
+    "Function",
+    "Function Speed"
+   ],
+   "position": {
+    "x": -1.6,
+    "y": -0.7,
+    "z": 0.3,
+    "pitch": -25
+   }
+  },
+  {
+   "name": "Nano Spot ARC \u00b7 2",
+   "kind": "flood",
+   "address": 177,
+   "channels": [
+    "Dimmer",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Strobe",
+    "Function",
+    "Function Speed"
+   ],
+   "position": {
+    "x": 1.6,
+    "y": -0.7,
+    "z": 0.3,
+    "pitch": -25
+   }
+  },
+  {
+   "name": "BBP94 Battery Uplight Par \u00b7 1",
+   "kind": "flood",
+   "address": 230,
+   "channels": [
+    "Dimmer",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Amber",
+    "UV",
+    "Strobe",
+    "Program",
+    "Program Speed"
+   ],
+   "position": {
+    "x": -5.2,
+    "y": 1.2,
+    "z": 0.15,
+    "yaw": 0,
+    "pitch": -55
+   }
+  },
+  {
+   "name": "BBP94 Battery Uplight Par \u00b7 2",
+   "kind": "flood",
+   "address": 240,
+   "channels": [
+    "Dimmer",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Amber",
+    "UV",
+    "Strobe",
+    "Program",
+    "Program Speed"
+   ],
+   "position": {
+    "x": 5.2,
+    "y": 1.2,
+    "z": 0.15,
+    "yaw": 0,
+    "pitch": -55
+   }
+  },
+  {
+   "name": "BBP94 Battery Uplight Par \u00b7 3",
+   "kind": "flood",
+   "address": 250,
+   "channels": [
+    "Dimmer",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Amber",
+    "UV",
+    "Strobe",
+    "Program",
+    "Program Speed"
+   ],
+   "position": {
+    "x": -5.2,
+    "y": 7.6,
+    "z": 0.15,
+    "yaw": 180,
+    "pitch": -55
+   }
+  },
+  {
+   "name": "BBP94 Battery Uplight Par \u00b7 4",
+   "kind": "flood",
+   "address": 260,
+   "channels": [
+    "Dimmer",
+    "R",
+    "G",
+    "B",
+    "W",
+    "Amber",
+    "UV",
+    "Strobe",
+    "Program",
+    "Program Speed"
+   ],
+   "position": {
+    "x": 5.2,
+    "y": 7.6,
+    "z": 0.15,
+    "yaw": 180,
+    "pitch": -55
+   }
+  },
+  {
+   "name": "CS-1000RGB MK3",
+   "kind": "laser",
+   "address": 495,
+   "channels": [
+    "Mode",
+    "Pattern",
+    "Rotation Z",
+    "Rotation X",
+    "Rotation Y",
+    "Offset X",
+    "Offset Y",
+    "Size X",
+    "Size Y",
+    "Drawing",
+    "Scan speed",
+    "Colour",
+    "Colour speed"
+   ],
+   "position": {
+    "x": 0,
+    "y": -0.2,
+    "z": 1.25
+   }
+  }
+ ]
+}

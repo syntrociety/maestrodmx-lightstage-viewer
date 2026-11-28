@@ -56,8 +56,12 @@ export function cueLook(params, palettes, t, i) {
 }
 
 // Writes a look into the fixture's own DMX slots, so the inspector shows plausible values.
+// Channels Maestro holds fixed (f.statics, from the Stage) keep that value, as on the real output.
+// When the dimmer is fixed, the look's level goes into the colour channels instead.
 export function lookToSlots(f, look) {
-  const hasDimmer = f.channels.includes("Dimmer");
+  const statics = f.statics || [];
+  const dimmerAt = f.channels.indexOf("Dimmer");
+  const hasDimmer = dimmerAt >= 0 && statics[dimmerAt] == null;
   const scale = hasDimmer ? 1 : look.level;
   const values = {
     Dimmer: look.level * 255,
@@ -67,5 +71,58 @@ export function lookToSlots(f, look) {
     Pan: look.pan * 255,
     Tilt: look.tilt * 255,
   };
-  return f.channels.map((c) => Math.round(Math.max(0, Math.min(255, values[c] ?? 0))));
+  for (const axis of ["Pan", "Tilt"]) {
+    if (!f.channels.includes(axis + "Fine")) continue;
+    const wide = Math.round(Math.max(0, Math.min(1, look[axis.toLowerCase()])) * 65535);
+    values[axis] = wide >> 8;
+    values[axis + "Fine"] = wide & 255;
+  }
+  return f.channels.map((c, i) =>
+    Math.round(Math.max(0, Math.min(255, statics[i] != null ? statics[i] : values[c] ?? 0))),
+  );
+}
+
+// ---- Moving heads aim at the dance floor in front of the booth ----
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// The floor area in front of the booth, in metres (positive Y is towards the audience).
+export function stageArea(rig) {
+  const booth = rig.structures?.find((s) => s.type === "booth");
+  const floor = rig.structures?.find((s) => s.type === "floor");
+  const front = booth ? booth.y + booth.depth / 2 : 0;
+  const ymin = front + 0.8;
+  if (floor) {
+    const xmin = floor.x - (floor.width / 2) * 0.85, xmax = floor.x + (floor.width / 2) * 0.85;
+    const ymax = Math.max(ymin + 1, floor.y + floor.depth / 2 - 0.4);
+    return { xmin, xmax, ymin: Math.max(ymin, floor.y - floor.depth / 2 + 0.3), ymax };
+  }
+  return { xmin: -4, xmax: 4, ymin, ymax: ymin + 5 };
+}
+
+// A floor point that wanders with Mover Range (size) and Mover Speed (tempo).
+export function moverTarget(area, lens, range, speed, t, i) {
+  const cx = (area.xmin + area.xmax) / 2, cy = area.ymin + (area.ymax - area.ymin) * 0.4;
+  const rx = (area.xmax - area.xmin) / 2, ry = (area.ymax - area.ymin) / 2;
+  const home = clamp(cx + (lens.x - cx) * 0.45, area.xmin, area.xmax);
+  const rate = 0.15 + speed * 1.4;
+  return {
+    x: clamp(home + rx * range * Math.sin(t * rate + i * 1.3), area.xmin, area.xmax),
+    y: clamp(cy + ry * range * Math.cos(t * rate * 0.8 + i * 0.7), area.ymin, area.ymax),
+  };
+}
+
+// Inverse of beamRay: the pan and tilt (0–1) that point a lens at a floor point.
+// Keep a 0–1 value inside the share of travel Maestro allows for this fixture.
+export function withinLimits(value, limit) {
+  return Array.isArray(limit) ? Math.max(limit[0], Math.min(limit[1], value)) : value;
+}
+export function aimAt(lens, target, optics, yaw = 0) {
+  const dx = target.x - lens.x, dy = target.y - lens.y;
+  const heading = (Math.atan2(dx, dy) * 180) / Math.PI;
+  const down = (Math.atan2(Math.max(lens.z, 0.05), Math.hypot(dx, dy)) * 180) / Math.PI;
+  const turn = ((((heading - yaw) % 360) + 540) % 360) - 180;
+  return {
+    pan: clamp(0.5 + turn / (optics.panTravel || 360), 0, 1),
+    tilt: clamp(0.5 + (down - optics.pitch) / (optics.tiltTravel || 180), 0, 1),
+  };
 }

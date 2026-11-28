@@ -10,8 +10,9 @@ const defaults = {
   floor: [8, 6, 0],
 };
 
-export function createEditor({ getRig, getSelected, selectFixture, save }) {
+export function createEditor({ getRig, getSelected, selectFixture, save, refreshStage }) {
   let target = "";
+  let showAll = false;
   function structure() {
     return getRig().structures.find((s) => "s:" + s.id === target);
   }
@@ -114,10 +115,107 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
       round(w.z) +
       " m";
   }
+  // Every fixture from the Maestro Stage, with whether it already has a place on stage.
+  function renderPlacement() {
+    const rig = getRig();
+    const maestro = !!rig.source;
+    el("placement").hidden = !maestro;
+    if (!maestro) return;
+    const zoneOf = (f) => rig.groups.find((g) => g.id === f.group);
+    const todo = rig.fixtures.filter((f) => f.position.placed === false).length;
+    el("placementSummary").textContent = todo
+      ? todo + " of " + rig.fixtures.length + " fixtures still need a place. Click one to put it on the floor plan, then drag it."
+      : "All " + rig.fixtures.length + " fixtures from " + rig.source.name + " are placed.";
+    el("placementTodo").setAttribute("aria-pressed", String(!showAll));
+    el("placementAll").setAttribute("aria-pressed", String(showAll));
+    const items = rig.fixtures
+      .map((f, i) => ({ f, i }))
+      .filter(({ f }) => showAll || f.position.placed === false);
+    if (!items.length) {
+      const done = document.createElement("li");
+      done.className = "placementDone";
+      done.textContent = "Nothing left to place.";
+      el("placementItems").replaceChildren(done);
+      return;
+    }
+    el("placementItems").replaceChildren(
+      ...items.map(({ f, i }) => {
+        const placed = f.position.placed !== false;
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "placementItem";
+        button.setAttribute("aria-current", String(target === "f:" + i));
+        const name = document.createElement("span");
+        name.className = "placementName";
+        name.textContent = f.name;
+        const meta = document.createElement("span");
+        meta.className = "placementMeta";
+        const group = zoneOf(f);
+        meta.textContent = [group ? (group.zone ? "Zone " + group.zone + " " : "") + group.name : "", "DMX " + f.address]
+          .filter(Boolean)
+          .join(" · ");
+        const state = document.createElement("span");
+        state.className = "placementState";
+        state.dataset.state = placed ? "placed" : "todo";
+        state.textContent = placed ? "Placed" : "Place";
+        button.append(name, state, meta);
+        if (f.enabled === false) {
+          const off = document.createElement("span");
+          off.className = "placementOff";
+          off.textContent = "Disabled on Maestro";
+          button.append(off);
+        }
+        button.title = placed ? "Select " + f.name : "Put " + f.name + " on the floor plan";
+        button.onclick = () => place(i);
+        item.append(button);
+        return item;
+      }),
+    );
+  }
+  // A new fixture lands in a free spot on the dance floor in front of the booth; drag it from there.
+  function place(i) {
+    const rig = getRig(), f = rig.fixtures[i];
+    if (f.position.placed === false && f.position.restore) {
+      delete f.position.restore;
+      f.position.placed = true;
+      save();
+    } else if (f.position.placed === false) {
+      const booth = rig.structures.find((s) => s.type === "booth");
+      const front = booth ? booth.y + booth.depth / 2 : 0;
+      const placed = rig.fixtures.filter((g) => g !== f && g.position.placed !== false);
+      let k = 0, x = 0, y = front + 1.2;
+      do {
+        x = ((k % 7) - 3) * 0.9;
+        y = front + 1.2 + Math.floor(k / 7) * 0.9;
+        k++;
+      } while (k < 70 && placed.some((g) => Math.hypot(g.position.x - x, g.position.y - y) < 0.5));
+      Object.assign(f.position, {
+        x: round(x),
+        y: round(y),
+        z: f.kind === "moving" ? 2 : f.kind === "flood" ? 0.3 : 2.5,
+        placed: true,
+      });
+      save();
+    }
+    selectFixture(i);
+    select("f:" + i);
+  }
+  el("placementTodo").onclick = () => {
+    showAll = false;
+    renderPlacement();
+  };
+  el("placementAll").onclick = () => {
+    showAll = true;
+    renderPlacement();
+  };
+  el("refreshStage").onclick = () => refreshStage?.();
+
   function select(id) {
     target = id;
     rebuild();
     sync();
+    renderPlacement();
   }
   function update() {
     sync();
@@ -166,8 +264,10 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
   }
   el("placed").onchange = (e) => {
     fixture().position.placed = e.target.checked;
+    delete fixture().position.restore;
     rebuild();
     update();
+    renderPlacement();
   };
   el("group").onchange = (e) => {
     fixture().group = e.target.value;
@@ -324,6 +424,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save }) {
   return {
     select,
     sync,
+    renderPlacement,
     position,
     target: () => target,
     reset: () => {

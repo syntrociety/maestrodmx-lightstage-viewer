@@ -1,18 +1,22 @@
-import { viewpoint, draw3D, moveCamera, beamRay } from "./scene3d.js";
+import { viewpoint, draw3D, moveCamera, beamRay, lensEffect } from "./scene3d.js";
 import { validateModes, currentMode, photometry, optics } from "./fixture.js";
 import { modeControls } from "./modes.js";
+import "./ui.js";
 import "./showlink.js";
 import "./maestro.js";
 import "./cues.js";
 import { mergeStage, fromMaestro } from "./stagelink.js";
-import { cueLook, lookToSlots } from "./simulate.js";
-import { shared, emit } from "./state.js";
+import { cueLook, lookToSlots, stageArea, moverTarget, aimAt, withinLimits } from "./simulate.js";
+import { modelOf, draw2D, artSVG, MODELS } from "./models.js";
+import { shared, emit, paintRange } from "./state.js";
 import {
   prepareLayout,
   world,
   camera,
   drawGrid,
   drawStructure,
+  snapFixture,
+  drawGuides,
 } from "./layout.js";
 import { createEditor } from "./editor.js";
 const el = (id) => document.getElementById(id);
@@ -73,6 +77,41 @@ for (const panel of document.querySelectorAll(".collapsible")) {
   };
 }
 
+// Show messages appear briefly at the top; errors stay until clicked.
+{
+  const toast = el("showMessage");
+  let timer = 0;
+  toast.title = "Dismiss";
+  toast.onclick = () => (toast.textContent = "");
+  new MutationObserver(() => {
+    clearTimeout(timer);
+    if (toast.textContent && toast.dataset.state !== "error" && toast.dataset.state !== "pending")
+      timer = setTimeout(() => (toast.textContent = ""), 4000);
+  }).observe(toast, { childList: true, characterData: true, subtree: true, attributes: true });
+}
+
+// Popovers (signal menu, Lexicon link) close on a click outside them or with Escape.
+document.addEventListener("pointerdown", (event) => {
+  for (const pop of document.querySelectorAll("details.popover[open]")) {
+    const own = pop.dataset.uid && event.target.closest?.('[data-owner="' + pop.dataset.uid + '"]');
+    if (!pop.contains(event.target) && !own && !event.target.closest("dialog, .hudListbox")) pop.open = false;
+  }
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  const open = document.querySelector("details.popover[open]");
+  if (open) {
+    open.open = false;
+    open.querySelector("summary")?.focus();
+  }
+});
+// Only one popover at a time.
+for (const pop of document.querySelectorAll("details.popover"))
+  pop.addEventListener("toggle", () => {
+    if (pop.open)
+      for (const other of document.querySelectorAll("details.popover[open]")) if (other !== pop) other.open = false;
+  });
+
 const hazeControl = el("haze");
 const defaultHaze = Number(hazeControl.defaultValue);
 const hazeKey = "lightstage/haze";
@@ -84,6 +123,7 @@ function updateHaze() {
   haze.strength = strength;
   haze.feather = (2 * strength) / (1 + strength);
   el("hazeValue").value = percentage + "%";
+  paintRange(hazeControl);
   hazeControl.setAttribute("aria-valuetext", percentage + "%");
 }
 try {
@@ -120,7 +160,7 @@ function validate(data) {
     typeof data.name !== "string" ||
     !Array.isArray(data.fixtures) ||
     !data.fixtures.length ||
-    data.fixtures.length > 128
+    data.fixtures.length > 512
   )
     throw Error("Invalid rig or empty fixture list.");
   for (const f of data.fixtures) {
@@ -159,6 +199,7 @@ const editor = createEditor({
   getSelected: () => selected,
   selectFixture: select,
   save: saveLayout,
+  refreshStage: () => adoptMaestroStage(true),
 });
 let perspective = false,
   pose = null,
@@ -172,7 +213,16 @@ const modes = modeControls(
     saveLayout();
   },
 );
+// The Edit layout button shows how many Maestro fixtures still need a place.
+function updateUnplaced() {
+  const n = rig?.source ? rig.fixtures.filter((f) => f.position.placed === false).length : 0;
+  const badge = el("unplacedBadge");
+  badge.hidden = !n;
+  badge.textContent = String(n);
+  el("edit").title = (editing ? "Done editing layout" : "Edit layout") + (n ? " · " + n + " fixtures to place" : "");
+}
 function saveLayout() {
+  updateUnplaced();
   try {
     localStorage.setItem(storageKey, JSON.stringify(rig));
     el("saved").textContent = "Saved in this browser.";
@@ -262,20 +312,37 @@ function refreshRig() {
   if (editing) editor.select("f:0");
 }
 // Maestro owns names, patch and fixture groups; this viewer keeps only positions and optics.
-async function adoptMaestroStage() {
+async function adoptMaestroStage(manual = false) {
   try {
     const response = await fetch("/api/stage");
     const stage = await response.json();
     if (!response.ok || stage.error) throw Error(stage.error || "No answer from the viewer.");
     if (!stage.configured) return;
     if (!stage.fixtures.length) throw Error("The active Stage has no fixtures.");
+    const known = new Set(rig.fixtures.map((f) => f.maestroId).filter(Boolean));
     rig = validate(mergeStage(rig, stage));
+    if (rig.source.dropped)
+      el("notice").textContent =
+        rig.source.dropped + " fixtures from Maestro run past DMX channel 512 and are not shown.";
+    const wasEditing = editing;
     refreshRig();
     saveLayout();
     emit("rig", rig);
+    if (wasEditing) editor.select(editor.target() || "f:0");
+    const added = known.size ? rig.fixtures.filter((f) => !known.has(f.maestroId)).length : 0;
+    const todo = rig.fixtures.filter((f) => f.position.placed === false).length;
+    const message = el("showMessage");
+    if (manual || added) {
+      message.dataset.state = "success";
+      message.textContent = (added ? added + " new fixtures from Maestro. " : "Stage read from Maestro. ") +
+        (todo ? todo + " to place in Edit layout." : "All fixtures are placed.");
+    }
   } catch (err) {
+    const last = fromMaestro(rig);
+    if (last) el("stageSource").textContent = "Last Maestro Stage · " + rig.source.name + " (offline)";
     el("notice").textContent =
-      "The Maestro Stage could not be loaded (" + err.message + "). Showing the local layout.";
+      "The Maestro Stage could not be loaded (" + err.message + "). " +
+      (last ? "Showing the last Stage this browser read from Maestro." : "Showing the local layout.");
   }
 }
 const zoneOf = (f) => {
@@ -297,6 +364,10 @@ function select(i) {
   el("detail").textContent = [f.enabled === false ? "Disabled on Maestro" : "", f.note]
     .filter(Boolean)
     .join(" · ");
+  const model = modelOf(f);
+  el("fixtureArt").innerHTML = artSVG(model, f.kind);
+  el("fixtureModel").textContent = MODELS[model]?.label || "";
+  el("fixtureModel").title = MODELS[model]?.note || "";
   shared.selectedGroup = f.group || "";
   emit("selection", f);
   lastPanel = -1000;
@@ -336,9 +407,36 @@ function updateSignal(message, state) {
 }
 el("live").onclick = () => setMode("live");
 el("demo").onclick = () => setMode("demo");
+// Music player: one play/pause button, a position slider and the time, in the HUD style.
 const musicPlayer = el("musicPlayer");
 const musicError = el("musicError");
+const musicSeek = el("musicSeek");
 let musicUrl = "";
+const clock = (t) => (Number.isFinite(t) ? Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0") : "0:00");
+function musicState() {
+  const loaded = !!musicUrl;
+  const playing = loaded && !musicPlayer.paused;
+  el("musicPlayIcon").hidden = playing;
+  el("musicPauseIcon").hidden = !playing;
+  const label = !loaded ? "Choose audio file" : playing ? "Pause" : "Play";
+  el("musicToggle").setAttribute("aria-label", label);
+  el("musicToggle").title = label;
+  el("musicToggle").classList.toggle("active", playing);
+  musicSeek.hidden = el("musicTime").hidden = el("musicPick").hidden = !loaded;
+}
+function musicProgress() {
+  const d = musicPlayer.duration;
+  if (Number.isFinite(d) && d > 0 && !musicSeek.matches(":active")) {
+    musicSeek.value = String(Math.round((musicPlayer.currentTime / d) * 1000));
+    paintRange(musicSeek);
+  }
+  el("musicTime").textContent = clock(musicPlayer.currentTime) + " / " + clock(d);
+}
+el("musicToggle").onclick = () => {
+  if (!musicUrl) el("musicFile").click();
+  else if (musicPlayer.paused) musicPlayer.play().catch(() => {});
+  else musicPlayer.pause();
+};
 el("musicFile").onchange = (event) => {
   const file = event.target.files[0];
   if (!file) return;
@@ -346,11 +444,22 @@ el("musicFile").onchange = (event) => {
   if (musicUrl) URL.revokeObjectURL(musicUrl);
   musicUrl = URL.createObjectURL(file);
   musicPlayer.src = musicUrl;
-  musicPlayer.hidden = false;
   el("musicFileName").textContent = file.name;
+  el("musicFileName").title = file.name;
+  musicSeek.value = "0";
+  paintRange(musicSeek);
+  musicState();
   if (!el("trackQuery").value)
     el("trackQuery").value = file.name.replace(/\.[^\.]+$/, "");
+  event.target.value = "";
 };
+musicSeek.oninput = () => {
+  paintRange(musicSeek);
+  if (Number.isFinite(musicPlayer.duration))
+    musicPlayer.currentTime = (musicSeek.valueAsNumber / 1000) * musicPlayer.duration;
+};
+for (const type of ["play", "pause", "ended"]) musicPlayer.addEventListener(type, musicState);
+for (const type of ["timeupdate", "loadedmetadata", "durationchange"]) musicPlayer.addEventListener(type, musicProgress);
 musicPlayer.onerror = () => {
   musicError.textContent = "This audio file could not be played.";
   musicError.hidden = false;
@@ -428,12 +537,21 @@ function simulationLabel() {
   const source = simulationSource();
   return "Simulation" + (source ? " · " + source.label : "");
 }
+// Simulated moving heads always aim at the dance floor in front of the booth.
+function aimMover(f, i, t, range, speed) {
+  const lens = world(rig, f);
+  const target = moverTarget(stageArea(rig), lens, range, speed, t, i);
+  const aim = aimAt(lens, target, optics(f), f.position.yaw ?? 0);
+  return { pan: withinLimits(aim.pan, f.limits?.pan), tilt: withinLimits(aim.tilt, f.limits?.tilt) };
+}
 function demoValues(f, i, t) {
   const source = simulationSource();
   if (source) {
     const zone = zoneOf(f);
-    const params = source.params.find((p) => p.zone === zone);
-    return lookToSlots(f, cueLook(params, source.palettes, t, i));
+    const params = (source.params || []).find((p) => p?.zone === zone);
+    const look = cueLook(params, source.palettes, t, i);
+    if (f.kind === "moving") Object.assign(look, aimMover(f, i, t, params?.motion ?? 0, params?.motionSpeed ?? 0));
+    return lookToSlots(f, look);
   }
   const look = el("look").value;
   const palette =
@@ -450,11 +568,14 @@ function demoValues(f, i, t) {
     B: palette[2],
     W: 0,
     Dimmer: 160 + 75 * Math.sin(t * 0.8 + i * 0.45),
-    Pan: 127 + 90 * Math.sin(t * 0.31 + i),
-    Tilt: 130 + 70 * Math.cos(t * 0.41 + i),
     PanFine: 0,
     TiltFine: 0,
   };
+  if (f.kind === "moving") {
+    const aim = aimMover(f, i, t, 0.7, 0.2);
+    values.Pan = aim.pan * 255;
+    values.Tilt = aim.tilt * 255;
+  }
   return f.channels.map((c) => Math.round(values[c] || 0));
 }
 function values(f, i) {
@@ -490,111 +611,55 @@ function drawFixture(f, i) {
     3,
     Math.min(72, cam.scale * (flood ? 1.2 : moving ? 0.38 : 0.48)),
   );
+  // A Shark Beam with its lens effect on splits into three beams that turn around the axis.
+  const fx = lensEffect(f, state);
+  const emitters = fx.split
+    ? [0, 1, 2].map((k) => {
+        const a = fx.spin + (k * 2 * Math.PI) / 3;
+        return { ex: endX + radius * 0.8 * Math.cos(a), ey: endY + radius * 0.3 * Math.sin(a), r: radius * 0.45, k: 0.6 };
+      })
+    : [{ ex: endX, ey: endY, r: radius, k: 1 }];
   if (!monitor && brightness > 0) {
     const { strength, feather } = haze;
-    ctx.save();
-    ctx.globalCompositeOperation = "screen";
-    if (strength > 0) {
-      ctx.filter = "blur(" + (4 * feather * canvas.width) / 1000 + "px)";
-      for (const [width, opacity] of [[1, 0.07], [0.7, 0.13], [0.42, 0.1]]) {
-        const grad = ctx.createLinearGradient(x, y, endX, endY);
-        grad.addColorStop(0, dye(level * opacity * strength));
-        grad.addColorStop(1, dye(0));
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(x - 2, y);
-        ctx.lineTo(endX - radius * width, endY);
-        ctx.quadraticCurveTo(endX, endY + 8 * width, endX + radius * width, endY);
-        ctx.lineTo(x + 2, y);
-        ctx.fill();
+    for (const { ex, ey, r, k } of emitters) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      if (strength > 0) {
+        ctx.filter = "blur(" + (4 * feather * canvas.width) / 1000 + "px)";
+        for (const [width, opacity] of [[1, 0.07], [0.7, 0.13], [0.42, 0.1]]) {
+          const grad = ctx.createLinearGradient(x, y, ex, ey);
+          grad.addColorStop(0, dye(level * opacity * strength * k));
+          grad.addColorStop(1, dye(0));
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(x - 2, y);
+          ctx.lineTo(ex - r * width, ey);
+          ctx.quadraticCurveTo(ex, ey + 8 * width, ex + r * width, ey);
+          ctx.lineTo(x + 2, y);
+          ctx.fill();
+        }
+        ctx.filter = "none";
       }
-      ctx.filter = "none";
+      ctx.translate(ex, ey);
+      ctx.scale(1, 0.35);
+      const spot = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+      spot.addColorStop(0, dye(level * 0.48 * k));
+      spot.addColorStop(0.9 - 0.4 * feather, dye(level * (0.44 - 0.27 * feather) * k));
+      spot.addColorStop(1, dye(0));
+      ctx.fillStyle = spot;
+      if (ray.hit) ctx.fillRect(-r, -r, r * 2, r * 2);
+      ctx.restore();
     }
-    ctx.translate(endX, endY);
-    ctx.scale(1, 0.35);
-    const spot = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
-    spot.addColorStop(0, dye(level * 0.48));
-    spot.addColorStop(0.9 - 0.4 * feather, dye(level * (0.44 - 0.27 * feather)));
-    spot.addColorStop(1, dye(0));
-    ctx.fillStyle = spot;
-    if (ray.hit) ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
-    ctx.restore();
   }
   ctx.save();
   ctx.translate(x, y);
-  const shell = ctx.createLinearGradient(-12, -8, 11, 10);
-  shell.addColorStop(0, "#526166");
-  shell.addColorStop(0.38, "#2a3338");
-  shell.addColorStop(1, "#0e1417");
-  ctx.fillStyle = shell;
-  ctx.strokeStyle = "#849497";
-  ctx.lineWidth = 1.2;
-  function housing(x0, y0, w, h, r) {
-    ctx.beginPath();
-    ctx.roundRect(x0, y0, w, h, r);
-    ctx.fill();
-    ctx.stroke();
-  }
-  function lens(x0, y0, r) {
-    ctx.beginPath();
-    ctx.arc(x0, y0, r, 0, 2 * Math.PI);
-    ctx.fillStyle = brightness ? dye(0.3 + level * 0.7) : "#485257";
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(x0 - r * 0.24, y0 - r * 0.32, r * 0.27, 0, 2 * Math.PI);
-    ctx.fillStyle = brightness ? "rgba(255,255,255,.68)" : "#68767b";
-    ctx.fill();
-  }
-  if (moving) {
-    housing(-14, -14, 28, 7, 2);
-    ctx.beginPath();
-    ctx.moveTo(-11, -7);
-    ctx.lineTo(-11, 1);
-    ctx.quadraticCurveTo(-9, 10, -5, 9);
-    ctx.lineTo(6, 9);
-    ctx.quadraticCurveTo(11, 7, 11, 0);
-    ctx.lineTo(11, -7);
-    ctx.strokeStyle = "#55656b";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.rotate(-Math.atan2(dx, dy));
-    ctx.fillStyle = shell;
-    ctx.strokeStyle = "#8a9698";
-    ctx.lineWidth = 1;
-    housing(-7, -8, 14, 17, 4);
-    lens(0, 5, 5);
-  } else if (flood) {
-    housing(-16, -7, 32, 14, 3);
-    for (let col = 0; col < 4; col++)
-      for (let row = 0; row < 2; row++) lens(-10 + 7 * col, -3 + 6 * row, 2.35);
-    ctx.strokeStyle = "#708184";
-    ctx.beginPath();
-    ctx.moveTo(-12, 8);
-    ctx.lineTo(-8, 11);
-    ctx.lineTo(8, 11);
-    ctx.lineTo(12, 8);
-    ctx.stroke();
-  } else if (f.kind === "laser") {
-    housing(-13, -7, 26, 14, 3);
-    lens(7, 0, 2.2);
-    ctx.fillStyle = "#a5c9c3";
-    ctx.fillRect(-9, -2, 6, 1);
-    ctx.fillRect(-9, 1, 6, 1);
-  } else if (monitor) {
-    housing(-12, -5, 24, 10, 2);
-  } else {
-    ctx.beginPath();
-    ctx.arc(0, 0, 10, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    lens(0, 0, 2.7);
-    for (let n = 0; n < 6; n++)
-      lens(
-        5.6 * Math.cos((n * Math.PI) / 3),
-        5.6 * Math.sin((n * Math.PI) / 3),
-        2.15,
-      );
-  }
+  draw2D(ctx, modelOf(f), {
+    lit: brightness > 0,
+    level,
+    colour: dye,
+    angle: -Math.atan2(dx, dy),
+    spin: fx.spin,
+  }, f.kind);
   ctx.restore();
   if (i === selected && (!editing || editor.target() === "f:" + i)) {
     ctx.strokeStyle = "#d8ebb3";
@@ -614,7 +679,10 @@ function drawFixture(f, i) {
   }
   hitAreas.push({ x, y, i });
 }
+let insetsAt = -1000;
 function paint(ms) {
+  // Schedule the next frame first, so one bad frame never stops the stage.
+  requestAnimationFrame(paint);
   if (!paused && mode === "demo")
     demoTime += Math.min(0.08, (ms - lastTick) / 1000);
   lastTick = ms;
@@ -626,7 +694,10 @@ function paint(ms) {
     canvas.width = width;
     canvas.height = height;
   }
-  insets = measureInsets();
+  if (ms - insetsAt > 250) {
+    insets = measureInsets();
+    insetsAt = ms;
+  }
   const { scale, x, y } = stageViewport(width, height, dpr);
   ctx.resetTransform();
   const bg = ctx.createLinearGradient(0, 0, 0, height);
@@ -673,12 +744,12 @@ function paint(ms) {
         });
       else drawFixture(f, i);
     }
+    if (drag?.moved && drag.guides?.length) drawGuides(ctx, cam, drag.guides);
     if (ms - lastPanel > 125) {
       updatePanel();
       lastPanel = ms;
     }
   }
-  requestAnimationFrame(paint);
 }
 function updatePanel() {
   const f = rig.fixtures[selected],
@@ -705,6 +776,10 @@ function updatePanel() {
     ? "linear-gradient(160deg, rgb(" + rgb + "), rgba(" + rgb + ",0.35))"
     : "";
   el("outputTile").style.boxShadow = lit ? "0 0 26px rgba(" + rgb + "," + (0.2 + state.level * 0.4) + ")" : "";
+  const art = el("fixtureArt").style;
+  art.setProperty("--lens", lit ? "rgba(" + rgb + "," + (0.45 + 0.55 * state.level) + ")" : "#3a4448");
+  art.setProperty("--glow", lit ? "drop-shadow(0 0 3px rgba(" + rgb + ",0.9))" : "none");
+  art.setProperty("--mist", modelOf(f) === "fog" && v.length ? String(Math.min(0.8, (v[0] || 0) / 255)) : "0");
   const moving = f.kind === "moving" && v.length > 0;
   el("aimPad").parentElement.classList.toggle("single", !moving);
   if (moving) {
@@ -777,6 +852,7 @@ el("edit").onclick = () => {
   el("edit").setAttribute("aria-pressed", String(editing));
   el("edit").title = el("editLabel").textContent = editing ? "Done editing layout" : "Edit layout";
   el("rightTitle").textContent = editing ? "Layout" : el("fixtureMeta").textContent;
+  updateUnplaced();
   if (editing) el("addressField").after(el("modePanel"));
   else el("channelHeading").before(el("modePanel"));
   el("modePanel").hidden = false;
@@ -869,9 +945,91 @@ canvas.onpointermove = (e) => {
   const pos = editor.position();
   pos.x = clamp(drag.x + (pt.x - drag.pt.x) / drag.cam.scale);
   pos.y = clamp(drag.y + (pt.y - drag.pt.y) / drag.cam.scale);
+  drag.guides = [];
+  // Fixtures dropped near others line up with them; hold Alt/Option to place freely.
+  if (!e.altKey && editor.target().startsWith("f:")) {
+    const snap = snapFixture(rig, rig.fixtures[Number(editor.target().slice(2))], pos.x, pos.y);
+    pos.x = clamp(snap.x);
+    pos.y = clamp(snap.y);
+    if (snap.z !== undefined) pos.z = snap.z;
+    drag.guides = snap.guides;
+  }
   drag.moved = true;
   editor.sync();
 };
+// Right-click (or the context-menu key) on a fixture: show details or take it off the stage.
+// A removed fixture waits under Edit layout → Fixtures from Maestro until it is placed again.
+const contextMenu = el("contextMenu");
+let contextFixture = -1;
+function fixtureAt(pt) {
+  return perspective
+    ? [...hitAreas].reverse().find((h) => Math.hypot(pt.x - h.x, pt.y - h.y) < 15)
+    : [...hitAreas].reverse().find((h) => Math.abs(h.x - pt.x) < 13 && Math.abs(h.y - pt.y) < 12);
+}
+function openContextMenu(i, x, y) {
+  contextFixture = i;
+  el("contextTitle").textContent = rig.fixtures[i].name;
+  contextMenu.hidden = false;
+  const box = contextMenu.getBoundingClientRect();
+  contextMenu.style.left = Math.min(x, innerWidth - box.width - 8) + "px";
+  contextMenu.style.top = Math.min(y, innerHeight - box.height - 8) + "px";
+  el("contextSelect").focus();
+}
+function closeContextMenu() {
+  if (contextMenu.hidden) return;
+  contextMenu.hidden = true;
+  contextFixture = -1;
+}
+canvas.oncontextmenu = (e) => {
+  if (!rig) return;
+  const hit = fixtureAt(pointer(e));
+  if (!hit) return closeContextMenu();
+  e.preventDefault();
+  openContextMenu(hit.i, e.clientX, e.clientY);
+};
+canvas.addEventListener("keydown", (e) => {
+  if (!rig || !(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
+  e.preventDefault();
+  const r = canvas.getBoundingClientRect();
+  const hit = hitAreas.find((h) => h.i === selected);
+  const { scale, x, y } = stageViewport(r.width, r.height);
+  openContextMenu(selected, hit ? r.left + x + hit.x * scale : r.left + 40, hit ? r.top + y + hit.y * scale : r.top + 40);
+});
+el("contextSelect").onclick = () => {
+  const i = contextFixture;
+  closeContextMenu();
+  if (i >= 0) select(i);
+};
+el("contextRemove").onclick = () => {
+  const i = contextFixture;
+  closeContextMenu();
+  if (i < 0) return;
+  const f = rig.fixtures[i];
+  f.position.placed = false;
+  f.position.restore = true; // placing it again puts it back on this spot
+  saveLayout();
+  select(i);
+  editor.renderPlacement();
+  const message = el("showMessage");
+  message.dataset.state = "success";
+  message.textContent =
+    f.name + " is off the stage. " +
+    (fromMaestro(rig) ? "Place it again under Edit layout → Fixtures from Maestro." : "Tick Show on stage under Edit layout to bring it back.");
+};
+contextMenu.addEventListener("keydown", (e) => {
+  const items = [...contextMenu.querySelectorAll("button")];
+  const k = items.indexOf(document.activeElement);
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeContextMenu();
+    canvas.focus();
+  } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    items[(k + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+  }
+});
+document.addEventListener("pointerdown", (e) => !contextMenu.contains(e.target) && closeContextMenu(), true);
+addEventListener("resize", closeContextMenu);
 canvas.onpointerup = (e) => {
   if (!perspective || lookDrag?.id !== e.pointerId) return;
   const pt = pointer(e);
@@ -903,7 +1061,37 @@ try {
 } catch (err) {
   el("notice").textContent = "Could not load the layout. " + err.message;
 }
-await adoptMaestroStage();
 setMode("demo");
 poll();
 requestAnimationFrame(paint);
+await adoptMaestroStage();
+// Deep links set a starting state, e.g. #view=3d&panel=show&fixture=3&look=cue:2&camera=booth
+{
+  const want = new URLSearchParams(location.hash.slice(1));
+  const view = { front: "front", top: "top", plan: "top", "3d": "three" }[want.get("view")];
+  if (view) el(view).click();
+  if (want.get("camera") === "booth" || want.get("camera") === "floor") {
+    el("viewpoint").value = want.get("camera");
+    el("viewpoint").dispatchEvent(new Event("change"));
+  }
+  const index = Number(want.get("fixture"));
+  if (rig && want.has("fixture") && Number.isInteger(index) && index >= 0 && index < rig.fixtures.length) select(index);
+  if (want.get("panel") === "layout") el("edit").click();
+  const look = want.get("look");
+  // The cue list for the look arrives with the first playback poll; wait for it (up to 10 s).
+  if (look || want.get("panel") === "show") {
+    let tries = 0;
+    const apply = () => {
+      const ready = !look || [...el("look").options].some((o) => o.value === look);
+      if (!ready && ++tries < 40) return setTimeout(apply, 250);
+      if (look && ready) {
+        el("look").value = look;
+        el("look").dataset.chosen = "1";
+      }
+      if (want.get("panel") === "show") el("showView").click();
+    };
+    setTimeout(apply, 500);
+  }
+  if (want.get("panels") === "hidden") el("togglePanels").click();
+}
+

@@ -55,10 +55,12 @@ def colour_hex(colour):
 
 
 CUE_FIELDS = {"name", "duration", "transition"}
-ZONE_FIELDS = {"patternId", "paletteId", "brightness", "motion", "motionSpeed", "intensity",
-               "background", "speed", "energy", "variance", "decay", "shape", "audioReactivity",
-               "blackout", "blackoutOnSilence", "allowBlackout", "allowBlinder", "allowStrobe",
-               "allowFog", "allowEffect"}
+NUMBER_FIELDS = {"brightness", "motion", "motionSpeed", "intensity", "background", "speed", "energy",
+                 "variance", "decay"}
+SWITCH_FIELDS = {"audioReactivity", "blackout", "blackoutOnSilence", "allowBlackout", "allowBlinder",
+                 "allowStrobe", "allowFog", "allowEffect"}
+SHAPES = {"FORWARD", "BACKWARD", "RADIAL", "RADIAL_REVERSE", "RANDOM", "MIRROR"}
+ZONE_FIELDS = NUMBER_FIELDS | SWITCH_FIELDS | {"patternId", "paletteId", "shape"}
 TRANSPORT = {"next": "show_next_cue", "previous": "show_previous_cue",
              "play": "show_play", "pause": "show_pause"}
 
@@ -72,7 +74,8 @@ def merged_cue(current, change):
         value = change[key]
         if key == "name" and (not isinstance(value, str) or not 1 <= len(value.strip()) <= 256):
             raise IntegrationError("Enter a cue name.")
-        if key == "duration" and (not isinstance(value, (int, float)) or not (value == -1 or 0 < value <= 86400)):
+        if key == "duration" and (isinstance(value, bool) or not isinstance(value, (int, float))
+                                  or not (value == -1 or 0 < value <= 86400)):
             raise IntegrationError("Duration must be Infinite or a positive number of seconds.")
         if key == "transition":
             if not isinstance(value, dict):
@@ -80,7 +83,8 @@ def merged_cue(current, change):
             transition = dict(cue.get("transition") or {})
             for part in ("inDuration", "outDuration"):
                 if part in value:
-                    if not isinstance(value[part], (int, float)) or not 0 <= value[part] <= 600:
+                    if (isinstance(value[part], bool) or not isinstance(value[part], (int, float))
+                            or not 0 <= value[part] <= 600):
                         raise IntegrationError("In and Out Duration must be 0–600 seconds.")
                     transition[part] = value[part]
             if "type" in value:
@@ -92,21 +96,27 @@ def merged_cue(current, change):
     zones = change.get("params", [])
     if not isinstance(zones, list):
         raise IntegrationError("The zone settings are invalid.")
-    stored = {p.get("zone"): p for p in cue.get("params", [])}
+    stored = {p.get("zone"): p for p in cue.get("params", []) if isinstance(p, dict)}
     for entry in zones:
         if not isinstance(entry, dict) or entry.get("zone") not in stored:
             raise IntegrationError("A zone in this change is not part of the cue.")
         target = stored[entry["zone"]]
         for key in ZONE_FIELDS & entry.keys():
             value = entry[key]
-            if isinstance(value, bool) or isinstance(value, str):
-                target[key] = value
-            elif isinstance(value, (int, float)) and 0 <= value <= 1:
-                target[key] = value
-            elif value is None and key == "paletteId":
+            if key in NUMBER_FIELDS:
+                valid = isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1
+            elif key in SWITCH_FIELDS:
+                valid = isinstance(value, bool)
+            elif key == "shape":
+                valid = value in SHAPES
+            elif key == "paletteId" and value is None:
                 target.pop(key, None)
+                continue
             else:
+                valid = isinstance(value, str) and 1 <= len(value) <= 80 and value.isprintable()
+            if not valid:
                 raise IntegrationError(f"Invalid value for {key}.")
+            target[key] = value
     return cue
 
 
@@ -114,7 +124,8 @@ class Maestro:
     def __init__(self, endpoint, backup_dir=None):
         self.endpoint = endpoint
         self.lock = Lock()
-        self.cache = {}
+        self.cache_lock = Lock()
+        self.cache = {"shows": {}}
         self.backup_dir = backup_dir
         self.backups = {}
 
@@ -138,9 +149,12 @@ class Maestro:
             session_id = response_headers.get("Mcp-Session-Id")
             if session_id:
                 headers["Mcp-Session-Id"] = session_id
-            if "error" in reply:
+            if not isinstance(reply, dict) or "error" in reply:
                 raise IntegrationError("Maestro rejected the MCP request.")
-            return reply.get("result", {})
+            result = reply.get("result", {})
+            if not isinstance(result, dict):
+                raise IntegrationError("Maestro sent an unexpected reply.")
+            return result
 
         version = "2025-03-26"
         init = send("initialize", {
@@ -156,10 +170,13 @@ class Maestro:
             if result.get("isError") or not content:
                 raise IntegrationError(f"Maestro could not run {name}.")
             try:
-                return json.loads(content[0]["text"])
+                value = json.loads(content[0]["text"])
             except ValueError:
                 # Some successful Maestro commands return a short status string.
                 return {}
+            if not isinstance(value, dict):
+                raise IntegrationError(f"Maestro sent an unexpected reply to {name}.")
+            return value
 
         try:
             yield call
@@ -213,6 +230,14 @@ class Maestro:
             attributes = []
             for a in f.get("attribute", []):
                 entry = {"name": str(a.get("name", "")), "type": str(a.get("type", ""))}
+                # Values Maestro holds fixed, and the share of pan/tilt travel it may use.
+                static = (a.get("staticValue") or {}).get("value") if isinstance(a.get("staticValue"), dict) else None
+                if isinstance(static, (int, float)) and not isinstance(static, bool) and 0 <= static <= 255:
+                    entry["static"] = int(static)
+                limits = a.get("range") if isinstance(a.get("range"), dict) else None
+                if limits and all(isinstance(limits.get(k), (int, float)) for k in ("lowValue", "highValue")):
+                    low, high = sorted((max(0.0, min(1.0, limits["lowValue"])), max(0.0, min(1.0, limits["highValue"]))))
+                    entry["range"] = [low, high]
                 if a.get("colorWheelSetting"):
                     entry["colorWheelSetting"] = a["colorWheelSetting"]
                 attributes.append(entry)
@@ -221,39 +246,75 @@ class Maestro:
             fixtures.append({
                 "id": f["id"], "name": f["name"], "group": f.get("fixtureGroupId"),
                 "enabled": bool(f.get("enabled", True)) and f.get("port") is not None,
-                "address": int(f.get("index", 0)) + 1, "count": max(1, int(f.get("fixtureCount", 1))),
+                "address": int(f.get("index", 0)) + 1, "count": max(1, min(512, int(f.get("fixtureCount", 1)))),
                 "port": f.get("port"), "attributes": attributes,
             })
+        # The viewer mirrors one Art-Net universe: the output that carries most fixtures.
+        outputs = {}
+        for f in stage.get("fixture", []):
+            if f.get("port") is not None:
+                key = (f.get("framedriverId"), f.get("port"))
+                outputs[key] = outputs.get(key, 0) + 1
+        main = max(outputs, key=outputs.get) if outputs else None
+        by_id = {f["id"]: f for f in stage.get("fixture", [])}
+        for fixture in fixtures:
+            raw = by_id[fixture["id"]]
+            if fixture["enabled"] and main and (raw.get("framedriverId"), raw.get("port")) != main:
+                fixture["enabled"] = False
+                fixture["note"] = "On another Maestro output; not in this universe"
         return {"configured": True, "id": stage.get("id"), "name": stage.get("name", "Stage"),
                 "groups": groups, "fixtures": fixtures}
 
     def _show_context(self, call, show_identifier, refresh=False):
-        """Cache the loaded show, zone names and palettes; they change far less often than playback."""
-        cache = self.cache
-        stale = monotonic() - cache.get("at", 0) > 20
-        if refresh or stale or cache.get("showId") != show_identifier:
-            show = call("get_show", show_id=show_identifier) if show_identifier else {}
-            show = show.get("show", show)
+        """Shows, zone names and palettes change far less often than playback, so they are cached.
+        Returns a private snapshot: playback polling and the cue editor run on different threads."""
+        now = monotonic()
+        with self.cache_lock:
+            entry = self.cache["shows"].get(show_identifier)
+            common_stale = now - self.cache.get("at", 0) > 20
+            show_stale = entry is None or now - entry[1] > 20
+        if show_identifier and (refresh or show_stale):
+            fetched = call("get_show", show_id=show_identifier)
+            entry = (fetched.get("show", fetched), now)
+        if refresh or common_stale or "zones" not in self.cache:
             zones = call("get_zone_configs").get("zones", [])
-            if refresh or stale or "palettes" not in cache:
-                cache["palettes"] = call("get_color_palettes").get("palettes", [])
-            cache.update(showId=show_identifier, show=show, at=monotonic(),
-                         zones={z.get("zone"): z.get("name") or f"Zone {z.get('zone')}" for z in zones})
-        return cache
+            palettes = call("get_color_palettes").get("palettes", [])
+            with self.cache_lock:
+                self.cache.update(at=now, palettes=palettes,
+                                  zones={z.get("zone"): z.get("name") or f"Zone {z.get('zone')}" for z in zones})
+        with self.cache_lock:
+            if show_identifier and entry:
+                self.cache["shows"][show_identifier] = entry
+            return {"show": entry[0] if show_identifier and entry else {},
+                    "zones": dict(self.cache.get("zones", {})),
+                    "palettes": list(self.cache.get("palettes", []))}
 
     def palettes(self, show):
         """Every palette the show can use, with screen colours; groups resolve to their members."""
         entries = {}
-        for p in self.cache.get("palettes", []) + (show.get("color") or {}).get("palettes", []):
+        with self.cache_lock:
+            shared = list(self.cache.get("palettes", []))
+        for p in shared + (show.get("color") or {}).get("palettes", []):
             if p.get("paletteId"):
                 entries[str(p["paletteId"])] = p
+        def own(p):
+            # User palettes carry 0–1 channel colours; built-in ones carry packed RGB integers.
+            colours = [colour_hex(c) for c in p.get("colors", [])]
+            for value in p.get("hexColors", []):
+                try:
+                    colours.append(f"#{int(value) & 0xFFFFFF:06x}")
+                except (TypeError, ValueError):
+                    pass
+            return list(dict.fromkeys(colours))
+
         resolved = {}
         for pid, p in entries.items():
-            colours = [colour_hex(c) for c in p.get("colors", [])]
+            colours = own(p)
             if not colours and p.get("children"):
                 for child in p["children"]:
                     member = entries.get(str(child.get("id")))
-                    colours += [colour_hex(c) for c in (member or {}).get("colors", [])[:1]]
+                    colours += own(member or {})[:2]
+                colours = list(dict.fromkeys(colours))
             resolved[pid] = {"id": pid, "name": p.get("name", pid), "colors": colours[:8],
                              "group": p.get("type") == "GROUP", "readOnly": bool(p.get("readOnly"))}
         return resolved
@@ -285,11 +346,15 @@ class Maestro:
             "preview": bool(state.get("previewEnabled")), "zones": zones,
         }
 
-    def transport(self, action, index=None):
+    def transport(self, action, index=None, identifier=None, cue_id=None):
         if action == "start":
-            if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < 98:
-                raise IntegrationError("Choose a cue in the loaded show.")
+            identifier = show_id(identifier)
             with self.lock, self.session() as call:
+                # Start by cue id in the show that is really loaded, not by a possibly stale index.
+                state = call("get_playback_state")
+                if state.get("showId") != identifier:
+                    raise IntegrationError("Load this show on Maestro first.")
+                _, index, _ = self.stored_cue(call, identifier, cue_id)
                 call("show_start_cue", index=index)
         elif action in TRANSPORT:
             with self.lock, self.session() as call:
@@ -304,13 +369,15 @@ class Maestro:
             context = self._show_context(call, identifier, refresh=True)
             if "patterns" not in self.cache:
                 info = call("get_pattern_info")
-                self.cache["patterns"] = [
+                patterns = [
                     {"id": p["id"], "name": p.get("name", p["id"]), "family": m.get("name", ""),
                      "description": p.get("description", ""),
                      "params": [{"param": x["param"], "name": x.get("name")} for x in p.get("params", [])],
                      "advanced": [{"param": x["param"], "name": x.get("name")} for x in p.get("advancedParams", [])]}
                     for m in info.get("manifests", []) for p in m.get("patterns", [])]
-        show = context["show"]
+                with self.cache_lock:
+                    self.cache["patterns"] = patterns
+        show = context["show"] if isinstance(context["show"], dict) else {}
         if show.get("id") != identifier:
             raise IntegrationError("This show is no longer on Maestro.")
         return {"show": {k: show.get(k) for k in ("id", "name", "description", "cues")},
@@ -329,8 +396,13 @@ class Maestro:
         name = re.sub(r"[^A-Za-z0-9_-]+", "-", exported["show"].get("name", "show")).strip("-")[:60] or "show"
         os.makedirs(self.backup_dir, mode=0o700, exist_ok=True)
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        path = os.path.join(self.backup_dir, f"{stamp}-{name}-{identifier[:8]}.json")
-        with open(path, "x", encoding="utf-8") as handle:
+        path = os.path.join(self.backup_dir, f"{stamp}-{name}-{identifier}.json")
+        for n in range(2, 100):
+            if not os.path.exists(path):
+                break
+            path = os.path.join(self.backup_dir, f"{stamp}-{name}-{identifier}-{n}.json")
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             json.dump(exported, handle, indent=1)
         self.backups[identifier] = path
         return path
@@ -372,7 +444,8 @@ class Maestro:
             else:
                 call("update_cue", show_id=identifier, cue_json=json.dumps(cue))
             _, _, saved = self.stored_cue(call, identifier, cue_id) if not as_new else (None, None, cue)
-        self.cache.pop("at", None)
+        with self.cache_lock:
+            self.cache["shows"].pop(identifier, None)
         return {"backup": path, "cue": saved}
 
 

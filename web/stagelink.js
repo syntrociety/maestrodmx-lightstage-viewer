@@ -56,6 +56,12 @@ export function mergeStage(rig, stage) {
     used.add(index);
     return rig.fixtures[index];
   };
+  // Ids that still exist on Maestro. A layout fixture whose id vanished (Stage switched,
+  // fixture re-created) may be matched again by address or name, so its position survives.
+  const liveIds = new Set(
+    stage.fixtures.flatMap((u) => (u.count > 1 ? Array.from({ length: u.count }, (_, k) => u.id + "#" + (k + 1)) : [u.id])),
+  );
+  const free = (f) => !f.maestroId || !liveIds.has(f.maestroId);
   const fixtures = [];
   for (const unit of stage.fixtures) {
     const attributes = unit.attributes;
@@ -66,10 +72,13 @@ export function mergeStage(rig, stage) {
       const name = unit.count > 1 ? unit.name + " · " + (k + 1) : unit.name;
       const local =
         claim((f) => f.maestroId === maestroId) ||
-        claim((f) => !f.maestroId && f.address === address) ||
-        claim((f) => !f.maestroId && f.name === name);
+        claim((f) => free(f) && f.address === address) ||
+        claim((f) => free(f) && f.name === name);
       const channels = attributes.map((a) => roles[a.type] || a.name || "Slot");
       const wheel = wheelFrom(attributes);
+      // What Maestro holds fixed per channel, and the share of pan/tilt it may use.
+      const statics = attributes.map((a) => (Number.isInteger(a.static) ? a.static : null));
+      const limit = (type) => attributes.find((a) => a.type === type && Array.isArray(a.range))?.range;
       fixtures.push({
         name,
         kind: local?.kind || kindFor(types),
@@ -81,7 +90,9 @@ export function mergeStage(rig, stage) {
         group: unit.group || "",
         enabled: unit.enabled,
         maestroId,
-        note: local?.note || "",
+        ...(statics.some((v) => v !== null) ? { statics } : {}),
+        ...(limit("PAN") || limit("TILT") ? { limits: { pan: limit("PAN"), tilt: limit("TILT") } } : {}),
+        note: unit.note || local?.note || "",
         position: local?.position
           ? structuredClone(local.position)
           : { x: 0, y: 2, z: 1, placed: false },
@@ -91,11 +102,12 @@ export function mergeStage(rig, stage) {
   const valid = fixtures
     .filter((f) => f.address >= 1 && f.address + f.channels.length - 1 <= 512)
     .sort((a, b) => a.address - b.address);
+  const dropped = fixtures.length - valid.length;
   return {
     ...rig,
     fixtures: valid,
     groups: stage.groups.map((g) => ({ id: g.id, name: g.name, zone: g.zone })),
-    source: { type: "maestro", id: stage.id, name: stage.name },
+    source: { type: "maestro", id: stage.id, name: stage.name, dropped },
   };
 }
 

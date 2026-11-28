@@ -29,3 +29,43 @@ export async function api(path, data) {
     throw Error(result?.error || "Could not connect to the viewer.");
   return result;
 }
+
+// In-app replacement for window.confirm, styled like the rest of the HUD.
+export function askConfirm(text, { title = "Discard changes?", ok = "Discard", cancel = "Keep editing" } = {}) {
+  const dialog = document.getElementById("confirmDialog");
+  document.getElementById("confirmTitle").textContent = title;
+  document.getElementById("confirmText").textContent = text;
+  document.getElementById("confirmOk").textContent = ok;
+  document.getElementById("confirmCancel").textContent = cancel;
+  dialog.returnValue = "cancel";
+  dialog.showModal();
+  document.getElementById("confirmCancel").focus();
+  // Resolve from the buttons and Escape directly; the dialog "close" event is not dispatched reliably everywhere.
+  return new Promise((resolve) => {
+    const form = dialog.querySelector("form");
+    const finish = (ok) => {
+      form.removeEventListener("click", onClick);
+      dialog.removeEventListener("cancel", onCancel);
+      if (dialog.open) dialog.close(ok ? "ok" : "cancel");
+      resolve(ok);
+    };
+    const onClick = (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      event.preventDefault();
+      finish(button.value === "ok");
+    };
+    const onCancel = (event) => {
+      event.preventDefault();
+      finish(false);
+    };
+    form.addEventListener("click", onClick);
+    dialog.addEventListener("cancel", onCancel);
+  });
+}
+
+// Range inputs paint their filled part from --fill.
+export function paintRange(input) {
+  const min = Number(input.min || 0), max = Number(input.max || 100);
+  input.style.setProperty("--fill", ((input.valueAsNumber - min) * 100) / (max - min || 1) + "%");
+}

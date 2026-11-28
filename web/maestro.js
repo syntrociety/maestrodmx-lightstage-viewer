@@ -8,6 +8,7 @@ let busy = false;
 let failures = 0;
 let lastZones = "";
 let loadingShow = "";
+let generation = 0; // bumped by every transport click; older poll replies are ignored
 
 shared.events.addEventListener("rig", (event) => {
   rig = event.detail;
@@ -165,8 +166,13 @@ function apply(pb) {
 
 async function poll() {
   if (!document.hidden && !busy) {
+    const started = generation;
     try {
       const pb = await api("playback");
+      if (started !== generation || busy) {
+        setTimeout(poll, 2500);
+        return;
+      }
       if (!pb.configured) {
         el("zonesPanel").hidden = true;
         lamp("absent");
@@ -193,6 +199,7 @@ async function poll() {
 async function transport(action) {
   if (busy) return;
   busy = true;
+  generation++;
   renderShow(shared.playback);
   try {
     apply(await api("transport", { action }));

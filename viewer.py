@@ -31,7 +31,7 @@ def decode(packet):
 
 ASSETS.update({"/" + name: (name, "text/javascript") for name in ("fixture.js", "modes.js", "scene3d.js", "showlink.js",
                                                                       "stagelink.js", "simulate.js", "state.js",
-                                                                      "maestro.js", "cues.js")})
+                                                                      "maestro.js", "cues.js", "models.js", "ui.js")})
 
 
 class Receiver:
@@ -79,6 +79,8 @@ class Receiver:
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 15  # a client that stalls mid-request cannot hold a server thread forever
+
     def local_request(self):
         port = self.server.server_port
         return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
@@ -88,13 +90,16 @@ class Handler(BaseHTTPRequestHandler):
             result, status = action(), 200
         except IntegrationError as exc:
             result, status = {"error": str(exc)}, 422
-        except (OSError, KeyError, TypeError, ValueError):
+        except Exception:  # odd replies from Maestro or Lexicon must not drop the connection
             result, status = {"error": "The integration returned an invalid response."}, 502
         self.respond(json.dumps(result).encode(), "application/json", status)
 
     def do_GET(self):
         url = urlparse(self.path)
-        if url.path.startswith("/api/") and not self.local_request():
+        # Only this page may call the API: other sites fail the Host check (DNS rebinding)
+        # or announce themselves through Sec-Fetch-Site.
+        site = self.headers.get("Sec-Fetch-Site")
+        if url.path.startswith("/api/") and (not self.local_request() or site not in (None, "same-origin", "none")):
             self.send_error(403)
             return
         if url.path == "/api/shows":
@@ -156,7 +161,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/activate":
             return self.integration(lambda: maestro.activate(body.get("showId")))
         if self.path == "/api/transport":
-            return self.integration(lambda: maestro.transport(body.get("action"), body.get("index")))
+            return self.integration(lambda: maestro.transport(
+                body.get("action"), body.get("index"), body.get("showId"), body.get("cueId")))
         if self.path == "/api/preview":
             return self.integration(lambda: maestro.preview(body.get("showId"), body.get("cueId"), body.get("change")))
         if self.path == "/api/preview-end":

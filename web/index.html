@@ -61,6 +61,7 @@
         <button id="edit" class="iconButton glass" aria-pressed="false" title="Edit layout">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 5h9M15 5h2M3 15h3M9 15h8"/><circle cx="13.5" cy="5" r="2"/><circle cx="7.5" cy="15" r="2"/></svg>
           <span class="srOnly" id="editLabel">Edit layout</span>
+          <span id="unplacedBadge" class="badge" hidden></span>
         </button>
         <label class="iconButton glass load" title="Open layout file">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5V16h14V8.5H9.5L8 6.5Z"/><path d="M3 6.5V4h5l1.5 2"/></svg>
@@ -92,9 +93,21 @@
       <h2 class="panelHeading"><button type="button" class="panelTitle" id="rightHeading" aria-expanded="true" aria-controls="rightBody"><span class="eyebrow" id="rightTitle">Fixture</span><svg class="chevron" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 5.5 3.5 3.5 3.5-3.5"/></svg></button></h2>
       <div class="panelBody" id="rightBody">
       <section id="editor" hidden>
+        <section id="placement" class="placement" aria-labelledby="placementHeading" hidden>
+          <div class="placementHead">
+            <h3 id="placementHeading">Fixtures from Maestro</h3>
+            <button id="refreshStage" type="button" class="iconButton small" title="Read the Stage from Maestro again" aria-label="Read the Stage from Maestro again"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.5h-2.5"/></svg></button>
+          </div>
+          <p id="placementSummary" class="hint"></p>
+          <div class="placementFilter" role="group" aria-label="Show fixtures">
+            <button type="button" id="placementTodo" aria-pressed="true">To place</button>
+            <button type="button" id="placementAll" aria-pressed="false">All</button>
+          </div>
+          <ol id="placementItems" class="placementItems"></ol>
+        </section>
         <p id="managedHint" class="hint managed" hidden></p>
         <label>Item<select id="target"></select></label>
-        <p class="hint">Drag in the floor plan or enter coordinates in metres. Positive Y points toward the audience.</p>
+        <p class="hint">Drag in the floor plan or enter coordinates in metres. Positive Y points toward the audience. Fixtures snap into line with their neighbours; hold ⌥ Option (Alt) to place freely.</p>
         <label>Name<input id="objectName" maxlength="80" /></label>
         <label id="placedField" class="check"><input type="checkbox" id="placed" /> Show on stage</label>
         <label id="groupField">Fixture group<select id="group"></select></label>
@@ -132,10 +145,14 @@
 
       <section id="inspector">
         <div class="inspectorHead">
-          <span class="hint" id="fixtureMeta">Fixture</span>
-          <label class="srOnly" for="fixture">Fixture</label>
-          <select id="fixture"></select>
-          <div id="detail"></div>
+          <div id="fixtureArt" class="fixtureArt" aria-hidden="true"></div>
+          <div class="inspectorName">
+            <span class="hint" id="fixtureMeta">Fixture</span>
+            <label class="srOnly" for="fixture">Fixture</label>
+            <select id="fixture"></select>
+            <span id="fixtureModel" class="hint"></span>
+            <div id="detail"></div>
+          </div>
         </div>
         <div class="outputRow">
           <div id="aimPad" class="aimPad" aria-hidden="true"><span class="crossX"></span><span class="crossY"></span><span id="aimDot" class="aimDot"></span><span id="aimText" class="aimText"></span></div>
@@ -264,13 +281,18 @@
       <section class="dockGroup dockMusic" aria-labelledby="musicHeading">
         <h2 id="musicHeading" class="eyebrow">Music → Maestro Audio</h2>
         <div class="controlRow">
-          <label class="iconButton load" for="musicFile" title="Choose audio file"><svg width="16" height="16" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M5 3.5v11l9-5.5z"/></svg><span class="srOnly">Choose audio file</span></label>
-          <input id="musicFile" class="srOnly" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav" />
+          <button id="musicToggle" class="iconButton" type="button" aria-label="Choose audio file" title="Choose audio file">
+            <svg id="musicPlayIcon" width="16" height="16" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M5 3.5v11l9-5.5z"/></svg>
+            <svg id="musicPauseIcon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" hidden><path d="M4 3h3v10H4zM9 3h3v10H9z"/></svg>
+          </button>
+          <input id="musicFile" class="srOnly" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav" tabindex="-1" />
           <div class="musicText">
-            <span id="musicFileName" class="muted">No file · route the computer's output to Maestro's audio input</span>
-            <audio id="musicPlayer" aria-label="Music player" controls hidden></audio>
+            <div class="musicLine"><span id="musicFileName" class="muted">No file · route the computer's output to Maestro's audio input</span><span id="musicTime" class="mono muted" hidden>0:00</span></div>
+            <input id="musicSeek" type="range" min="0" max="1000" value="0" aria-label="Position in track" hidden />
+            <audio id="musicPlayer" preload="metadata" hidden></audio>
             <p id="musicError" role="status" hidden></p>
           </div>
+          <label id="musicPick" class="iconButton load" for="musicFile" title="Choose another audio file" hidden><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5V16h14V8.5H9.5L8 6.5Z"/><path d="M3 6.5V4h5l1.5 2"/></svg><span class="srOnly">Choose another audio file</span></label>
         </div>
       </section>
 
@@ -282,6 +304,23 @@
       </div>
     </footer>
     <p id="showMessage" class="actionMessage toast" role="status"></p>
+
+    <div id="contextMenu" class="contextMenu glass" role="menu" aria-labelledby="contextTitle" hidden>
+      <p id="contextTitle" class="contextTitle"></p>
+      <button type="button" role="menuitem" id="contextSelect">Show details</button>
+      <button type="button" role="menuitem" id="contextRemove">Remove from stage</button>
+    </div>
+
+    <dialog id="confirmDialog" class="confirmDialog glass" aria-labelledby="confirmTitle">
+      <form method="dialog">
+        <h2 id="confirmTitle">Discard changes?</h2>
+        <p id="confirmText"></p>
+        <div class="buttonRow">
+          <button value="cancel" id="confirmCancel">Keep editing</button>
+          <button value="ok" class="primary" id="confirmOk">Discard</button>
+        </div>
+      </form>
+    </dialog>
 
     <script type="module" src="/app.js"></script>
   </body>

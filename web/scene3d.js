@@ -1,5 +1,6 @@
 import { world } from "./layout.js";
 import { optics, photometry } from "./fixture.js";
+import { modelOf } from "./models.js";
 
 const rad = Math.PI / 180,
   near = 0.1;
@@ -68,8 +69,17 @@ export function beamRay(rig, f, state) {
     p,
     d,
     hit: Number.isFinite(t) ? plus(p, d, t) : null,
-    spread: o.spread,
+    spread: state.zoom != null && modelOf(f) === "shark" ? 4 + state.zoom * 56 : o.spread,
   };
+}
+// The Shark Beam FX One's front lens rotates both ways and splits the beam (prism).
+// DMX tables differ per mode, so this approximates: low values off, then faster; the upper half reverses.
+export function lensEffect(f, state) {
+  const value = state.lensFx || 0;
+  if (modelOf(f) !== "shark" || value < 0.04) return { spin: 0, split: 0 };
+  const speed = 0.6 + Math.abs(value - 0.52) * 7;
+  const direction = value > 0.52 ? -1 : 1;
+  return { spin: (direction * speed * performance.now()) / 1000, split: Math.tan((9 * Math.PI) / 180) };
 }
 export function viewpoint(rig, where) {
   const items = rig.fixtures
@@ -166,6 +176,115 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
       poly([base[i], base[j], top[j], top[i]], colors[i % 2], "#3b4b50");
     }
     poly(top, colors[2], "#657677");
+  }
+  // ---- Fixture housings per model: shaded boxes and cylinders plus lens discs ----
+  const UP = [0, 0, 1];
+  const SUN = unit([0.35, -0.55, 0.75]);
+  const BODY = [52, 64, 70], METAL = [96, 110, 115];
+  const shade = (n, base = BODY) => {
+    const k = 0.45 + 0.75 * Math.max(0, dot(n, SUN));
+    return "rgb(" + base.map((c) => Math.round(Math.min(255, c * k))).join(",") + ")";
+  };
+  function obox(c, ax, half, base = BODY, stroke = "rgba(140,160,165,.35)") {
+    const corner = (a, b, e) => plus(plus(plus(c, ax[0], a * half[0]), ax[1], b * half[1]), ax[2], e * half[2]);
+    [
+      [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1], ax[0], 1],
+      [[-1, -1, -1], [-1, 1, -1], [-1, 1, 1], [-1, -1, 1], ax[0], -1],
+      [[-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1], ax[1], 1],
+      [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1], ax[1], -1],
+      [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1], ax[2], 1],
+      [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], ax[2], -1],
+    ].forEach(([q0, q1, q2, q3, n, sign]) =>
+      poly([q0, q1, q2, q3].map((q) => corner(...q)), shade(n.map((v) => v * sign), base), stroke),
+    );
+  }
+  // A cylinder along ax[0], used for round heads and cans. Returns the centre of its front cap.
+  function cyl(c, ax, halfLength, radius, base = BODY, segments = 16) {
+    const pts = (end) =>
+      Array.from({ length: segments }, (_, k) => {
+        const a = (k * 2 * Math.PI) / segments;
+        return plus(plus(plus(c, ax[0], end * halfLength), ax[1], Math.cos(a) * radius), ax[2], Math.sin(a) * radius);
+      });
+    const front = pts(1), back = pts(-1);
+    for (let k = 0; k < segments; k++) {
+      const j = (k + 1) % segments, mid = (k + 0.5) * (2 * Math.PI) / segments;
+      const n = plus(ax[1].map((v) => v * Math.cos(mid)), ax[2], Math.sin(mid));
+      poly([front[k], front[j], back[j], back[k]], shade(n, base), null);
+    }
+    poly(back, shade(ax[0].map((v) => -v), base), "rgba(140,160,165,.35)");
+    poly(front, shade(ax[0], base), "rgba(160,175,180,.5)");
+    return plus(c, ax[0], halfLength);
+  }
+  const frame = (d) => {
+    const a1 = unit(cross(d, Math.abs(d[2]) > 0.95 ? [1, 0, 0] : UP));
+    return [d, a1, cross(d, a1)];
+  };
+  function disc(center, ax, r, fill, stroke = "rgba(160,175,180,.6)") {
+    poly(ring.map(([a, b]) => plus(plus(center, ax[1], a * r), ax[2], b * r)), fill, stroke);
+  }
+  function lenses(front, ax, spots, r, tint) {
+    for (const [a, b] of spots)
+      disc(plus(plus(front, ax[1], a), ax[2], b), ax, r, tint ? tint(1) : "#3f4a4e", tint ? null : "rgba(120,135,140,.6)");
+  }
+  function housing(f, p, d, tint, spin = 0) {
+    const model = modelOf(f);
+    if (f.kind === "moving") {
+      const size = model === "mhl74" ? 0.085 : 0.1;
+      const flat = Math.hypot(d[0], d[1]);
+      const yaw = ((f.position.yaw ?? 0) * Math.PI) / 180;
+      const panDir = flat > 0.05 ? unit([d[0], d[1], 0]) : [Math.sin(yaw), Math.cos(yaw), 0];
+      const tiltAxis = unit(cross(UP, panDir));
+      const base = [p[0], p[1], p[2] - size * 2.35];
+      obox(base, [panDir, tiltAxis, UP], [size * 1.15, size * 1.35, size * 0.38]);
+      for (const side of [-1, 1])
+        obox(plus(plus(base, tiltAxis, side * size * 1.22), UP, size * 1.2), [panDir, tiltAxis, UP], [size * 0.32, size * 0.11, size * 0.85], METAL);
+      const ax = [d, tiltAxis, unit(cross(d, tiltAxis))];
+      const depth = model === "shark" ? size * 0.85 : size * 1.15;
+      const radius = model === "shark" ? size * 1.02 : size * 0.86;
+      const front = plus(cyl(p, ax, depth, radius), d, 0.004);
+      if (model === "shark") {
+        disc(front, ax, size * 0.82, "#10171a");
+        const f2 = plus(front, d, 0.003);
+        lenses(f2, ax, [0, 1, 2].map((k) => {
+          const a = -Math.PI / 2 + (k * 2 * Math.PI) / 3 + spin;
+          return [Math.cos(a) * size * 0.4, Math.sin(a) * size * 0.4];
+        }), size * 0.25, tint);
+      } else if (model === "mhl74") {
+        lenses(front, ax, [[0, 0], ...[0, 1, 2, 3, 4, 5].map((k) => [Math.cos((k * Math.PI) / 3) * size * 0.5, Math.sin((k * Math.PI) / 3) * size * 0.5])], size * 0.2, tint);
+      } else lenses(front, ax, [[0, 0]], size * 0.6, tint);
+      return;
+    }
+    const ax = frame(d);
+    if (model === "compar") {
+      obox(plus(p, d, -0.05), ax, [0.05, 0.13, 0.13]);
+      for (const side of [-1, 1]) line(plus(p, ax[1], side * 0.155), plus(plus(p, ax[1], side * 0.155), UP, -0.16), "#7a898d", 2);
+      const o = 0.066;
+      lenses(plus(p, d, 0.004), ax, [[-o, -o], [o, -o], [0, 0], [-o, o], [o, o]], 0.034, tint);
+    } else if (model === "bbp94") {
+      obox(plus(p, d, -0.06), ax, [0.06, 0.15, 0.12]);
+      if (p[2] < 1) for (const side of [-1, 1]) line(plus(p, ax[1], side * 0.12), [p[0] + ax[1][0] * side * 0.16, p[1] + ax[1][1] * side * 0.16, 0], "#7a898d", 2);
+      lenses(plus(p, d, 0.004), ax, [[-0.07, -0.055], [0.07, -0.055], [-0.07, 0.055], [0.07, 0.055]], 0.042, tint);
+    } else if (model === "nano") {
+      cyl(plus(p, d, -0.07), ax, 0.07, 0.1);
+      disc(plus(p, d, 0.003), ax, 0.088, "#10171a");
+      lenses(plus(p, d, 0.006), ax, [0, 1, 2, 3, 4, 5].map((k) => [Math.cos((k * Math.PI) / 3 + 0.5) * 0.058, Math.sin((k * Math.PI) / 3 + 0.5) * 0.058]), 0.026, tint);
+    } else if (model === "laser" || f.kind === "laser") {
+      const flatAx = frame(Math.abs(d[2]) > 0.9 ? [0, 1, 0] : unit([d[0], d[1], 0]));
+      obox(p, flatAx, [0.16, 0.1, 0.06]);
+      lenses(plus(p, flatAx[0], 0.164), flatAx, [[0, 0]], 0.022, tint);
+    } else if (model === "fog") {
+      const flatAx = frame([0, 1, 0]);
+      obox(p, flatAx, [0.2, 0.11, 0.1]);
+      obox(plus(p, flatAx[0], 0.23), flatAx, [0.03, 0.03, 0.03], METAL);
+    } else if (model === "decoder") {
+      obox(p, frame([0, 1, 0]), [0.03, 0.14, 0.03]);
+    } else if (f.kind === "flood") {
+      obox(plus(p, d, -0.05), ax, [0.05, 0.21, 0.09]);
+      lenses(plus(p, d, 0.004), ax, [-0.15, -0.05, 0.05, 0.15].flatMap((a) => [[a, -0.04], [a, 0.04]]), 0.028, tint);
+    } else if (f.kind === "par") {
+      obox(plus(p, d, -0.05), ax, [0.05, 0.12, 0.12]);
+      lenses(plus(p, d, 0.004), ax, [[0, 0], ...[0, 1, 2, 3, 4, 5].map((k) => [Math.cos((k * Math.PI) / 3) * 0.07, Math.sin((k * Math.PI) / 3) * 0.07])], 0.028, tint);
+    } else obox(p, ax, [0.06, 0.12, 0.06]);
   }
   const all = rig.fixtures
     .filter((f) => f.position.placed !== false)
@@ -265,7 +384,9 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
             hit[1].toFixed(2) +
             " m"
           : "Beam centre above or parallel to the floor";
+    const fx = lensEffect(f, state);
     if (active && beam) {
+      const cone = (d, spread, strength) => {
       const u = unit(cross(d, Math.abs(d[2]) > 0.95 ? [1, 0, 0] : [0, 0, 1]));
       const v = cross(d, u);
       const slope = Math.tan((spread * rad) / 2);
@@ -301,7 +422,7 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
         if (throughAir.length >= 3) {
           const verts = convexHull(throughAir.map(screen));
           const first = camera(p), last = camera(plus(p, d, length));
-          const glow = air * scatter * haze.strength;
+          const glow = air * scatter * haze.strength * strength;
           let fill = tint(glow);
           if (first[2] >= near && last[2] >= near) {
             const [x, y] = screen(first), [tx, ty] = screen(last);
@@ -318,28 +439,21 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
         for (const axis of [0, 1])
           for (const sign of [-1, 1])
             patch = clip(patch, (q) => extent - sign * q[axis]);
-        if (patch.length >= 3) poly(patch, tint(ground), null, 0, blur);
+        if (patch.length >= 3) poly(patch, tint(ground * strength), null, 0, blur);
       }
+          };
+      if (fx.split) {
+        // Prism: the rotating front lens splits the beam into three that turn around the axis.
+        const u0 = unit(cross(d, Math.abs(d[2]) > 0.95 ? [1, 0, 0] : [0, 0, 1]));
+        const v0 = cross(d, u0);
+        for (let k = 0; k < 3; k++) {
+          const angle = fx.spin + (k * 2 * Math.PI) / 3;
+          cone(unit(plus(plus(d, u0, Math.cos(angle) * fx.split), v0, Math.sin(angle) * fx.split)), spread * 0.45, 0.6);
+        }
+      } else cone(d, spread, 1);
     }
     // Instrument housings stay visible when channels are dark.
-    const width = f.kind === "flood" ? 0.43 : 0.25;
-    box(w.x, w.y, w.z - 0.04, width, 0.19, 0.17, [
-      "#28353b",
-      "#38474b",
-      "#47575c",
-    ]);
-    if (beam) {
-      const center = plus(p, d, 0.13),
-        axis1 = unit(cross(d, Math.abs(d[2]) > 0.95 ? [1, 0, 0] : [0, 0, 1])),
-        axis2 = cross(d, axis1);
-      poly(
-        ring.map(([a, b]) =>
-          plus(plus(center, axis1, a * width * 0.45), axis2, b * 0.09),
-        ),
-        active ? tint(1) : "#667373",
-        "#7e8989",
-      );
-    }
+    housing(f, p, d, active ? (x) => "rgba(" + state.rgb.join(",") + "," + Math.min(1, x * (0.35 + 0.65 * state.level)) + ")" : null, fx.spin);
     const c = camera(p);
     if (c[2] > near) {
       const [x, y] = screen(c);

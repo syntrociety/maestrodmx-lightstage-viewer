@@ -148,7 +148,12 @@ export function photometry(f, values) {
     ["R", "G", "B"].map((c, i) =>
       Math.min(255, get(c) + get("W") + get("Amber") * [1, 0.48, 0.03][i]),
     );
+  // Zoom and the rotating lens / prism effect, by channel or Maestro label name.
+  const named = (re) => f.channels.findIndex((c, i) => re.test(c) || re.test(f.labels?.[i] || ""));
+  const zoomAt = named(/^zoom$/i), lensAt = named(/^(beam|prism|lens fx|fx)$/i);
   return {
+    zoom: zoomAt >= 0 && values.length ? (values[zoomAt] ?? 0) / 255 : null,
+    lensFx: lensAt >= 0 && values.length ? (values[lensAt] ?? 0) / 255 : 0,
     rgb,
     level: values.length === f.channels.length ? get("Dimmer", 255) / 255 : 0,
     pan: axis("Pan"),

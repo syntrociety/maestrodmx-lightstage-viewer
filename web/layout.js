@@ -119,8 +119,9 @@ export function camera(rig, top) {
       const p = world(rig, f);
       include(p.x, p.y, p.z);
     }
-  const depth = top ? 1 : 0.59,
-    elevation = top ? 0 : 0.82;
+  // Floor plan looks straight down. Front looks from the audience: full height, a shallow floor.
+  const depth = top ? 1 : 0.2,
+    elevation = top ? 0 : 1;
   const scale = Math.min(
     850 / (xmax - xmin + 1),
     412 / ((ymax - ymin + 1) * depth + zmax * elevation),
@@ -250,4 +251,71 @@ export function drawStructure(ctx, cam, s, active, top) {
     labelX: x,
     labelY: y - 4,
   };
+}
+
+// Snap a dragged fixture to its neighbours: same row (Y), same column (X), the row's height for
+// fixtures of the same kind, and the spacing the row already uses. Returns guides to draw.
+export function snapFixture(rig, f, x, y, { radius = 2.5, tolerance = 0.2 } = {}) {
+  const round = (n) => Math.round(n * 100) / 100;
+  const others = rig.fixtures
+    .filter((o) => o !== f && o.position.placed !== false)
+    .map((o) => ({ o, ...world(rig, o) }));
+  const near = others.filter((p) => Math.hypot(p.x - x, p.y - y) < radius);
+  const closest = (list, key, value) =>
+    list.filter((p) => Math.abs(p[key] - value) < tolerance).sort((a, b) => Math.abs(a[key] - value) - Math.abs(b[key] - value))[0];
+  let sx = x, sy = y, z;
+  const guides = [];
+  const row = closest(near, "y", y);
+  if (row) {
+    sy = row.y;
+    guides.push({ axis: "y", value: sy });
+    if (row.o.kind === f.kind) z = row.z;
+    // Equal spacing along the row.
+    const line = others.filter((p) => Math.abs(p.y - sy) < 0.01).map((p) => p.x).sort((a, b) => a - b);
+    const gaps = line.slice(1).map((v, i) => round(v - line[i])).filter((g) => g > 0.05 && g < radius);
+    if (gaps.length) {
+      const gap = gaps.sort((a, b) => gaps.filter((g) => g === b).length - gaps.filter((g) => g === a).length)[0];
+      const spots = line.flatMap((v) => [v - gap, v + gap]).filter((v) => !line.some((w) => Math.abs(w - v) < 0.01));
+      const spot = spots.sort((a, b) => Math.abs(a - x) - Math.abs(b - x))[0];
+      if (spot !== undefined && Math.abs(spot - x) < Math.max(tolerance, gap * 0.35)) {
+        sx = spot;
+        guides.push({ axis: "spacing", value: sx, y: sy, gap });
+      }
+    }
+  }
+  if (sx === x) {
+    const column = closest(near, "x", x);
+    if (column) {
+      sx = column.x;
+      guides.push({ axis: "x", value: sx });
+    }
+  }
+  return { x: round(sx), y: round(sy), z: z === undefined ? undefined : round(z), guides };
+}
+
+export function drawGuides(ctx, cam, guides) {
+  ctx.save();
+  ctx.setLineDash([6, 5]);
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = "rgba(215,255,60,0.85)";
+  for (const g of guides) {
+    ctx.beginPath();
+    if (g.axis === "y") {
+      ctx.moveTo(...cam.point(cam.xmin - 1, g.value));
+      ctx.lineTo(...cam.point(cam.xmax + 1, g.value));
+    } else if (g.axis === "x") {
+      ctx.moveTo(...cam.point(g.value, cam.ymin - 1));
+      ctx.lineTo(...cam.point(g.value, cam.ymax + 1));
+    } else {
+      const [x, y] = cam.point(g.value, g.y);
+      ctx.setLineDash([]);
+      ctx.arc(x, y, 16, 0, Math.PI * 2);
+      ctx.font = "11px system-ui";
+      ctx.fillStyle = "rgba(215,255,60,0.95)";
+      ctx.fillText(g.gap.toFixed(2) + " m", x + 18, y - 12);
+      ctx.setLineDash([6, 5]);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
 }
