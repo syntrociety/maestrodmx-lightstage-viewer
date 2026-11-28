@@ -61,11 +61,19 @@ Maestro owns the Stage: names, DMX addresses, channel order and fixture groups a
 
 1. A number on the **Edit layout** button shows how many fixtures still need a place.
 2. Open **Edit layout**. **Fixtures from Maestro** lists them with zone and DMX address.
-3. Click a fixture to put it on the floor plan in front of the booth, then drag it into place or type X, Y and height in metres. Positive Y points towards the audience.
+3. **Drag** a fixture from the list onto the floor plan and drop it where it hangs, or click it to put it in front of the booth and drag it from there. You can also type X, Y and height in metres. Positive Y points towards the audience. Releasing outside the plan puts it back in the list.
 4. Fixtures dropped near others **snap into line**: the same row or column, the row's height for fixtures of the same kind, and the spacing the row already uses. A dashed guide shows the alignment. Hold ⌥ Option (Alt) to place freely.
 5. Use the refresh button next to the list title after adding or repatching fixtures on Maestro. Placed fixtures keep their position, also when Maestro gives them new ids.
 
-**Right-click** a fixture on the stage for **Show details** or **Remove from stage**. A removed fixture returns to the list; placing it again puts it back on the same spot.
+### Aiming fixtures
+
+Fixed fixtures such as PARs shine along their **Heading**: 0° faces the audience, positive turns towards stage right as seen from the booth (+X). To aim them the way they hang:
+
+- **Right-click → Aim at dance floor** turns one fixture towards the middle of the dance floor; **Aim *group* at dance floor** does this for its whole fixture group, each fixture from its own spot.
+- **Shift-drag** a fixture on the floor plan (in Edit layout) to point it at the pointer. **Shift+⌥ Option (Alt)-drag** turns its whole group with it, mirrored on the other side of the dance floor.
+- Under **Edit fixture group**, **Turn inwards (°)** turns every member towards the middle (negative: outwards), mirrored left and right, so a symmetric rig stays symmetric. Type the exact value per fixture under **Heading (°)**.
+
+**Right-click** a fixture on the stage for **Show details**, **Aim at dance floor** or **Remove from stage**. A removed fixture returns to the list; placing it again puts it back on the same spot.
 
 ![Context menu on a fixture](screenshots/context-menu.png)
 
@@ -99,9 +107,18 @@ Open the signal menu in the top bar.
 - The simulation keeps what Maestro holds fixed on the Stage (for example a fixed Dimmer or Shutter, a lens or prism channel at 0) and keeps moving heads inside the share of pan and tilt Maestro may use. FX snapshots from FX Palettes are not simulated.
 - **Art-Net in** shows the DMX values Maestro really sends. Add this computer as an Art-Net node on a copy of your Stage, patch the fixtures to that output at the same addresses, then choose the sender and universe. See the [MaestroDMX Art-Net guide](https://maestrodmx.freshdesk.com/support/solutions/articles/153000252041-art-net-and-maestrodmx).
 
-### Zoom and the rotating prism lens
+### Showtec Shark Beam FX One
 
-Heads with a **Zoom** channel (the Showtec Shark Beam FX One: 4–60°) draw their beam width from it. The Shark's rotating front lens (its **Beam** channel) splits the beam into three that turn around the axis: low values are off, higher values turn faster, and the upper half turns the other way. The exact DMX table differs per mode, so this is an approximation; check it against your fixture's manual. On Maestro these channels are usually set by FX snapshots, so you see them with **Art-Net in**.
+The Shark's channels follow the DMX table in its manual (8- and 16-channel modes use the same values). The inspector names what each value does, for example *Zoom · 32°* or *Beam · ↻ 40%*.
+
+| Channel | Values |
+| --- | --- |
+| Zoom | 0–255: from small to big, drawn as a 4–60° beam |
+| Beam (the three front lenses) | 0: closed, one beam · 1–100: the three beams open up to 90° · 101–133: bouncing between closed and open, slow to fast · 134–194: counterclockwise rotation, fast to slow · 195–255: clockwise rotation, slow to fast |
+| Strobe/Shutter | 0–9 and 251–255: open · 10–250: strobe from low to high frequency (up to 20 Hz) |
+| Color Macros | Only with Strobe/Shutter at 251–255. 0–10: off · 11–150: fixed colours (Red, Green, Blue, White and their mixes) · 151–200: colour switch · 201–255: colour flow |
+
+The manual gives no spread while the lenses rotate, so the viewer draws the turning beams 30° open. On Maestro these channels are usually fixed on the Stage or set by FX snapshots; in Simulation the Stage values apply (a Beam of 0 is one closed beam), and **Art-Net in** shows what the FX Palettes send.
 
 ## Music, Lexicon and haze
 
@@ -120,6 +137,7 @@ Heads with a **Zoom** channel (the Showtec Shark Beam FX One: 4–60°) draw the
 | Close a menu or popover | Escape or click outside |
 | Bring hidden panels back | Escape |
 | Place without snapping | Hold ⌥ Option (Alt) while dragging |
+| Turn a fixture / its group | Shift-drag / Shift+⌥-drag on the floor plan in Edit layout |
 
 Animations follow the macOS setting *Reduce motion*.
 

@@ -1,3 +1,4 @@
+import { modelOf, sharkMacro, sharkShutter } from "./models.js";
 // Mode channel order is the physical order of DMX slots, including unused slots.
 const aliases = {
   MASTER_DIMMER: "Dimmer",
@@ -128,7 +129,7 @@ export function optics(f) {
     tiltTravel: p.tiltTravel ?? 180,
   };
 }
-export function photometry(f, values) {
+export function photometry(f, values, now = performance.now()) {
   const get = (k, alt = 0) => {
     const i = f.channels.indexOf(k);
     return i < 0 ? alt : (values[i] ?? 0);
@@ -151,11 +152,22 @@ export function photometry(f, values) {
   // Zoom and the rotating lens / prism effect, by channel or Maestro label name.
   const named = (re) => f.channels.findIndex((c, i) => re.test(c) || re.test(f.labels?.[i] || ""));
   const zoomAt = named(/^zoom$/i), lensAt = named(/^(beam|prism|lens fx|fx)$/i);
+  let level = values.length === f.channels.length ? get("Dimmer", 255) / 255 : 0;
+  let colour = rgb;
+  // The Shark's Strobe/Shutter and Color Macros channels, after its manual.
+  if (modelOf(f) === "shark" && values.length) {
+    const at = (re) => { const i = named(re); return i < 0 ? null : (values[i] ?? 0); };
+    const shutter = at(/^(shutter|strobe|shutter\s*\/\s*strobe|strobe\s*\/\s*shutter)$/i);
+    const macro = at(/^colou?r macros?$/i);
+    if (shutter != null) level *= sharkShutter(shutter, now);
+    const fixed = macro != null && sharkMacro(macro, shutter ?? 255, now);
+    if (fixed) colour = fixed;
+  }
   return {
     zoom: zoomAt >= 0 && values.length ? (values[zoomAt] ?? 0) / 255 : null,
     lensFx: lensAt >= 0 && values.length ? (values[lensAt] ?? 0) / 255 : 0,
-    rgb,
-    level: values.length === f.channels.length ? get("Dimmer", 255) / 255 : 0,
+    rgb: colour,
+    level,
     pan: axis("Pan"),
     tilt: axis("Tilt"),
   };

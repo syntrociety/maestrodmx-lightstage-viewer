@@ -15,7 +15,9 @@ WEB = Path(__file__).resolve().parent / "web"
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/layout.js": ("layout.js", "text/javascript"), "/editor.js": ("editor.js", "text/javascript"),
           "/style.css": ("style.css", "text/css"), "/example.json": ("example.json", "application/json"),
-          "/favicon.svg": ("favicon.svg", "image/svg+xml")}
+          "/favicon.svg": ("favicon.svg", "image/svg+xml"), "/favicon-32.png": ("favicon-32.png", "image/png"),
+          # Safari ignores SVG tab icons and asks for /favicon.ico; a PNG body is accepted there.
+          "/favicon.ico": ("favicon-32.png", "image/png"), "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png")}
 
 
 def decode(packet):
@@ -189,7 +191,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self, body, mime, status=200):
         self.send_response(status)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Type", mime if mime.startswith("image/png") else mime + "; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

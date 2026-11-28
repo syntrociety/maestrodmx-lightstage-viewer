@@ -1,6 +1,6 @@
 import { world } from "./layout.js";
 import { optics, photometry } from "./fixture.js";
-import { modelOf } from "./models.js";
+import { modelOf, sharkBeam, sharkZoom } from "./models.js";
 
 const rad = Math.PI / 180,
   near = 0.1;
@@ -69,17 +69,16 @@ export function beamRay(rig, f, state) {
     p,
     d,
     hit: Number.isFinite(t) ? plus(p, d, t) : null,
-    spread: state.zoom != null && modelOf(f) === "shark" ? 4 + state.zoom * 56 : o.spread,
+    spread: state.zoom != null && modelOf(f) === "shark" ? sharkZoom(state.zoom * 255) : o.spread,
   };
 }
-// The Shark Beam FX One's front lens rotates both ways and splits the beam (prism).
-// DMX tables differ per mode, so this approximates: low values off, then faster; the upper half reverses.
-export function lensEffect(f, state) {
-  const value = state.lensFx || 0;
-  if (modelOf(f) !== "shark" || value < 0.04) return { spin: 0, split: 0 };
-  const speed = 0.6 + Math.abs(value - 0.52) * 7;
-  const direction = value > 0.52 ? -1 : 1;
-  return { spin: (direction * speed * performance.now()) / 1000, split: Math.tan((9 * Math.PI) / 180) };
+// The Shark Beam FX One's three lenses fan out, bounce and turn around the beam axis
+// (its Beam channel, see sharkBeam). Split is the tangent of each beam's angle off the axis.
+export function lensEffect(f, state, now = performance.now()) {
+  if (modelOf(f) !== "shark") return { spin: 0, split: 0, mode: null, opening: 0 };
+  const beam = sharkBeam(Math.round((state.lensFx || 0) * 255), now);
+  const split = beam.opening < 0.5 ? 0 : Math.tan(((beam.opening / 2) * Math.PI) / 180);
+  return { ...beam, split };
 }
 export function viewpoint(rig, where) {
   const items = rig.fixtures
@@ -443,12 +442,12 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
       }
           };
       if (fx.split) {
-        // Prism: the rotating front lens splits the beam into three that turn around the axis.
+        // The three lenses each throw a beam at the zoom angle, fanned out and turning around the axis.
         const u0 = unit(cross(d, Math.abs(d[2]) > 0.95 ? [1, 0, 0] : [0, 0, 1]));
         const v0 = cross(d, u0);
         for (let k = 0; k < 3; k++) {
           const angle = fx.spin + (k * 2 * Math.PI) / 3;
-          cone(unit(plus(plus(d, u0, Math.cos(angle) * fx.split), v0, Math.sin(angle) * fx.split)), spread * 0.45, 0.6);
+          cone(unit(plus(plus(d, u0, Math.cos(angle) * fx.split), v0, Math.sin(angle) * fx.split)), spread, 0.5);
         }
       } else cone(d, spread, 1);
     }

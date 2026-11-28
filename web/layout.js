@@ -92,6 +92,24 @@ export function prepareLayout(rig) {
   }
   return rig;
 }
+// The heading (yaw, degrees; 0 faces the audience, positive turns towards +X) that turns a
+// fixture towards the middle of the dance floor, as you would aim PARs on a side stand inwards.
+export function headingToFloor(rig, f) {
+  const floor = rig.structures.find((s) => s.type === "floor");
+  const to = floor ? { x: floor.x, y: floor.y } : { x: 0, y: 4 };
+  const p = world(rig, f);
+  if (Math.hypot(to.x - p.x, to.y - p.y) < 0.2) return 0;
+  return Math.round((Math.atan2(to.x - p.x, to.y - p.y) * 180) / Math.PI);
+}
+// +1 for fixtures left of the dance floor's middle, -1 right of it: turning "inwards" mirrors per side.
+export function inwardSign(rig, f) {
+  const floor = rig.structures.find((s) => s.type === "floor");
+  return world(rig, f).x <= (floor ? floor.x : 0) ? 1 : -1;
+}
+export function wrapHeading(deg) {
+  const d = ((((deg + 180) % 360) + 360) % 360) - 180;
+  return Math.round(d * 10) / 10;
+}
 export function world(rig, f) {
   const p = f.position;
   const s = p.mount && rig.structures.find((s) => s.id === p.mount);

@@ -51,7 +51,7 @@ All `/api/*` routes answer only requests addressed to `127.0.0.1:<port>` or `loc
 | `stagelink.js` | Merges the Maestro Stage into the local layout (by `maestroId`, then address, then name). |
 | `layout.js` | Metric layout, 2D cameras (Front, Floor plan), structures, snapping and guides. |
 | `scene3d.js` | 3D projection, beams with haze and floor pools, model housings. |
-| `models.js` | Model recognition and drawings (2D canvas and SVG illustrations). |
+| `models.js` | Model recognition and drawings (2D canvas and SVG illustrations), and the Showtec Shark Beam FX One DMX table (zoom, Beam lens effects, strobe, colour macros). |
 | `simulate.js` | Cue simulation from patterns and palettes, and mover aiming at the dance floor. |
 | `maestro.js` | Playback polling, zones panel, transport, Maestro lamp. |
 | `cues.js` | Show workspace: cue list, cue editor, palette picker, Preview and Save. |

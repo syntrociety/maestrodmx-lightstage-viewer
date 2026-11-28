@@ -22,6 +22,80 @@ const patterns = [
   [/decoder/i, "decoder"],
 ];
 
+// Showtec Shark Beam FX One, after the DMX tables in its manual (V1, order code 45024).
+// The 8- and 16-channel modes use the same value ranges for these channels.
+export const SHARK = { zoom: [4, 60], strobeHz: [0.5, 20], rotatingOpening: 30 };
+const macroColours = [
+  "R", "G", "B", "W", "RW", "GW", "BW", "RG", "GB", "RB", "RGB", "GBW", "RBW", "RGBW",
+].map((s) => [0, 1, 2].map((i) => Math.min(255, (s.includes("RGB"[i]) ? 255 : 0) + (s.includes("W") ? 190 : 0))));
+const mix = (a, b, t) => a.map((n, i) => Math.round(n + (b[i] - n) * t));
+
+// Zoom 0–255: gradual, small to big (4–60°).
+export function sharkZoom(v) {
+  return SHARK.zoom[0] + (v / 255) * (SHARK.zoom[1] - SHARK.zoom[0]);
+}
+// Strobe/Shutter: 0–9 and 251–255 open, 10–250 strobe from low to high frequency.
+export function sharkShutter(v, now) {
+  if (v <= 9 || v >= 251) return 1;
+  const [lo, hi] = SHARK.strobeHz;
+  const hz = lo + ((v - 10) / 240) * (hi - lo);
+  return (now / 1000) * hz % 1 < 0.3 ? 1 : 0;
+}
+// Color Macros, only when the shutter is set to 251–255: 0–10 off, then fixed colours per 10,
+// 151–200 colour switch and 201–255 colour flow, from slow to fast. Returns null when off.
+export function sharkMacro(v, shutter, now) {
+  if (v <= 10 || shutter < 251) return null;
+  if (v <= 150) return macroColours[Math.min(13, Math.floor((v - 11) / 10))];
+  const fast = v <= 200 ? (v - 151) / 49 : (v - 201) / 54;
+  const step = (now / 1000) * (0.4 + fast * 5.6);
+  const n = macroColours.length;
+  const a = macroColours[Math.floor(step) % n], b = macroColours[(Math.floor(step) + 1) % n];
+  return v <= 200 ? a : mix(a, b, step % 1);
+}
+// Beam (the rotating three-lens front): 0–100 opens the three beams from closed to 90°,
+// 101–133 bounces between closed and open, 134–194 turns counterclockwise from fast to slow,
+// 195–255 clockwise from slow to fast. Spin is in radians; clockwise is positive.
+export function sharkBeam(v, now) {
+  const t = now / 1000;
+  if (v <= 100) return { mode: "open", opening: (v / 100) * 90, spin: 0 };
+  if (v <= 133) {
+    const hz = 0.25 + ((v - 101) / 32) * 1.75;
+    return { mode: "bounce", opening: 45 * (1 - Math.cos(2 * Math.PI * hz * t)), spin: 0 };
+  }
+  const ccw = v <= 194;
+  const turns = ccw ? 1.5 - ((v - 134) / 60) * 1.4 : 0.1 + ((v - 195) / 60) * 1.4;
+  return { mode: ccw ? "ccw" : "cw", opening: SHARK.rotatingOpening, spin: (ccw ? -1 : 1) * turns * 2 * Math.PI * t };
+}
+
+// A short reading of a Shark channel value for the inspector, or "" when the manual gives none.
+export function sharkMeaning(name, v) {
+  if (v == null || typeof v !== "number") return "";
+  if (/^zoom$/i.test(name)) return Math.round(sharkZoom(v)) + "°";
+  if (/^(beam|prism|lens fx|fx)$/i.test(name)) {
+    if (v === 0) return "closed";
+    if (v <= 100) return "open " + Math.round((v / 100) * 90) + "°";
+    if (v <= 133) return "bouncing " + Math.round(((v - 101) / 32) * 100) + "%";
+    return v <= 194 ? "↺ " + Math.round((1 - (v - 134) / 60) * 100) + "%" : "↻ " + Math.round(((v - 195) / 60) * 100) + "%";
+  }
+  if (/shutter|strobe/i.test(name)) {
+    if (v <= 9 || v >= 251) return "open";
+    const [lo, hi] = SHARK.strobeHz;
+    return "strobe " + (lo + ((v - 10) / 240) * (hi - lo)).toFixed(1) + " Hz";
+  }
+  if (/^colou?r macros?$/i.test(name)) {
+    if (v <= 10) return "off";
+    if (v <= 150) return ["Red", "Green", "Blue", "White", "Red+White", "Green+White", "Blue+White", "Red+Green", "Green+Blue", "Red+Blue", "Red+Green+Blue", "Green+Blue+White", "Red+Blue+White", "Red+Green+Blue+White"][Math.min(13, Math.floor((v - 11) / 10))];
+    return v <= 200 ? "colour switch" : "colour flow";
+  }
+  if (/^pan\/?tilt speed$/i.test(name)) return v === 0 ? "max speed" : Math.round((1 - v / 255) * 100) + "% speed";
+  if (/built-in|functions/i.test(name)) {
+    if (v <= 10 || v >= 241) return "off";
+    if (v <= 90) return "program " + Math.floor((v - 1) / 10);
+    return v <= 230 ? "sound" : "reset";
+  }
+  return "";
+}
+
 export function modelOf(f) {
   if (f.model && (MODELS[f.model] || f.model === "generic")) return f.model;
   const hit = patterns.find(([re]) => re.test(f.name || ""));

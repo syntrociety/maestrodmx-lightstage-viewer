@@ -6,7 +6,7 @@ A stage visualizer, cue editor and show companion for the **MaestroDMX** lightin
 
 ## What it does
 
-- **Maestro Stage as the source.** Fixtures, DMX patch, channel names and zones come from MaestroDMX over MCP. You place the fixtures once; new ones are listed to place, with snapping into rows like a lighting bar.
+- **Maestro Stage as the source.** Fixtures, DMX patch, channel names and zones come from MaestroDMX over MCP. You place the fixtures once by dragging them onto the floor plan, with snapping into rows like a lighting bar, and aim them per fixture or group.
 - **Zones, not channels, first.** Like Maestro itself: per zone a Pattern, Colour Palette and sliders such as Brightness and Excitement. The DMX inspector is there for checking.
 - **Show and cue control.** The playing show and cue, Previous/Play/Pause/Next, and Load Show.
 - **Cue editor with Preview.** Change patterns, palettes and sliders, try them on the lights with Maestro's cue preview, and save one cue at a time after an automatic Download Show backup.
@@ -58,7 +58,7 @@ Copy [the example rig](web/example.json), change its patch and start with `--rig
 
 ## Limits
 
-The picture approximates colour, output and movement. Geometry, suspension angles and optics are schematic; shutter, gobo, UV and zoom are shown as values. The simulation approximates Maestro's patterns with a steady beat. The viewer receives Art-Net and changes Maestro only through the show, cue and Preview actions you choose. The HTTP interface binds to 127.0.0.1 and accepts those actions only from its own page.
+The picture approximates colour, output and movement. Geometry, suspension angles and optics are schematic; shutter, gobo, UV and zoom are shown as values, except for the Shark Beam FX One, whose zoom, lens effects, strobe and colour macros follow its manual. The simulation approximates Maestro's patterns with a steady beat. The viewer receives Art-Net and changes Maestro only through the show, cue and Preview actions you choose. The HTTP interface binds to 127.0.0.1 and accepts those actions only from its own page.
 
 ## Development
 

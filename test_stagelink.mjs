@@ -98,13 +98,45 @@ import { snapFixture } from "./web/layout.js";
 }
 console.log("snap ok");
 
-// Shark Beam lens effect: a prism split that turns; other models ignore it.
+// Shark Beam FX One, after the DMX table in its manual.
 import { lensEffect } from "./web/scene3d.js";
+import { sharkBeam, sharkMacro, sharkShutter, sharkMeaning, sharkZoom } from "./web/models.js";
+import { photometry } from "./web/fixture.js";
 {
   const shark = { name: "Shark Beam FX One - Left", kind: "moving" };
-  assert.ok(lensEffect(shark, { lensFx: 0.3 }).split > 0, "lens effect splits the beam");
-  assert.equal(lensEffect(shark, { lensFx: 0 }).split, 0, "off below the threshold");
+  const at = (v, t = 1000) => lensEffect(shark, { lensFx: v / 255 }, t);
+  assert.equal(at(0).split, 0, "Beam 0 is closed: one beam");
+  assert.ok(Math.abs(at(100).split - 1) < 1e-9, "Beam 100 opens the three beams to 90°");
+  assert.equal(at(100).spin, 0, "0–100 does not turn");
+  assert.equal(at(50).opening, 45);
+  assert.equal(sharkBeam(101, 0).opening, 0, "bouncing starts closed");
+  assert.equal(sharkBeam(120, 0).mode, "bounce");
+  assert.ok(sharkBeam(134, 1000).spin < 0 && sharkBeam(194, 1000).spin < 0, "134–194 counterclockwise");
+  assert.ok(Math.abs(sharkBeam(134, 1000).spin) > Math.abs(sharkBeam(194, 1000).spin), "counterclockwise from fast to slow");
+  assert.ok(sharkBeam(195, 1000).spin > 0 && sharkBeam(255, 1000).spin > sharkBeam(195, 1000).spin, "195–255 clockwise, slow to fast");
   assert.equal(lensEffect({ name: "Compar 50", kind: "par" }, { lensFx: 0.5 }).split, 0, "only the Shark has it");
+  assert.equal(sharkZoom(0), 4);
+  assert.equal(sharkZoom(255), 60);
+  assert.equal(sharkShutter(0, 0), 1, "0–9 open");
+  assert.equal(sharkShutter(255, 0), 1, "251–255 open");
+  const flashes = new Set([0, 10, 20, 30, 40].map((t) => sharkShutter(250, t)));
+  assert.deepEqual([...flashes].sort(), [0, 1], "250 strobes at 20 Hz");
+  assert.equal(sharkMacro(15, 255, 0)[0], 255, "macro 11–20 is red");
+  assert.equal(sharkMacro(15, 255, 0)[1], 0);
+  assert.equal(sharkMacro(15, 100, 0), null, "macros need the shutter at 251–255");
+  assert.equal(sharkMacro(5, 255, 0), null, "0–10 not functional");
+  assert.equal(sharkMeaning("Beam", 0), "closed");
+  assert.equal(sharkMeaning("Beam", 200), "↻ 8%");
+  assert.equal(sharkMeaning("Zoom", 255), "60°");
+  assert.equal(sharkMeaning("Shutter/Strobe", 255), "open");
+  assert.equal(sharkMeaning("Built-in programs", 15), "program 1");
+  // Through photometry with Maestro's channel names: strobe darkens, a macro sets the colour, zoom sets the cone.
+  const head = { ...shark, position: { x: 0, y: 0, z: 2 }, channels: ["Dimmer", "Shutter/Strobe", "R", "G", "B", "Color Macros", "Zoom", "Beam"] };
+  const dark = [0, 10, 20, 30, 40].map((t) => photometry(head, [255, 250, 0, 0, 255, 0, 0, 0], t).level);
+  assert.ok(dark.includes(0) && dark.includes(1), "strobe blinks the output");
+  assert.deepEqual(photometry(head, [255, 255, 0, 0, 255, 25, 0, 0], 0).rgb, [0, 255, 0], "macro 21–30 is green");
+  const wide = photometry(head, [255, 255, 0, 0, 255, 0, 255, 0], 0);
+  assert.equal(beamRay({ fixtures: [head], structures: [] }, head, wide).spread, 60);
 }
 console.log("lens ok");
 
@@ -120,3 +152,16 @@ import { withinLimits } from "./web/simulate.js";
   assert.equal(withinLimits(0.5, undefined), 0.5);
 }
 console.log("maestro statics ok");
+
+// Heading: fixtures on a side stand turn inwards towards the dance floor.
+import { headingToFloor, wrapHeading } from "./web/layout.js";
+{
+  const venue = { structures: [{ id: "floor", type: "floor", x: 0, y: 4, z: 0, width: 8, depth: 6 }, { id: "left", type: "bar", x: -4, y: 0, z: 2.5, width: 2, depth: 1 }], fixtures: [] };
+  const left = { position: { x: 0, y: 0, z: 0, mount: "left" } };
+  const right = { position: { x: 4, y: 0, z: 2.5 } };
+  assert.equal(headingToFloor(venue, left), 45, "left stand turns towards +X");
+  assert.equal(headingToFloor(venue, right), -45, "right turns towards -X");
+  assert.equal(wrapHeading(190), -170);
+  assert.equal(wrapHeading(-185), 175);
+}
+console.log("heading ok");

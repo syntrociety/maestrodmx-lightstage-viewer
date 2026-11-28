@@ -7,7 +7,7 @@ import "./maestro.js";
 import "./cues.js";
 import { mergeStage, fromMaestro } from "./stagelink.js";
 import { cueLook, lookToSlots, stageArea, moverTarget, aimAt, withinLimits } from "./simulate.js";
-import { modelOf, draw2D, artSVG, MODELS } from "./models.js";
+import { modelOf, draw2D, artSVG, MODELS, sharkMeaning } from "./models.js";
 import { shared, emit, paintRange } from "./state.js";
 import {
   prepareLayout,
@@ -17,6 +17,9 @@ import {
   drawStructure,
   snapFixture,
   drawGuides,
+  headingToFloor,
+  inwardSign,
+  wrapHeading,
 } from "./layout.js";
 import { createEditor } from "./editor.js";
 const el = (id) => document.getElementById(id);
@@ -200,6 +203,7 @@ const editor = createEditor({
   selectFixture: select,
   save: saveLayout,
   refreshStage: () => adoptMaestroStage(true),
+  dragToPlan: (i, e, source) => dragFromList(i, e, source),
 });
 let perspective = false,
   pose = null,
@@ -611,12 +615,13 @@ function drawFixture(f, i) {
     3,
     Math.min(72, cam.scale * (flood ? 1.2 : moving ? 0.38 : 0.48)),
   );
-  // A Shark Beam with its lens effect on splits into three beams that turn around the axis.
+  // A Shark Beam with its three lenses opened fans out into three beams; they bounce or turn around the axis.
   const fx = lensEffect(f, state);
+  const fan = radius * (0.25 + 1.5 * Math.min(1, fx.split));
   const emitters = fx.split
     ? [0, 1, 2].map((k) => {
         const a = fx.spin + (k * 2 * Math.PI) / 3;
-        return { ex: endX + radius * 0.8 * Math.cos(a), ey: endY + radius * 0.3 * Math.sin(a), r: radius * 0.45, k: 0.6 };
+        return { ex: endX + fan * Math.cos(a), ey: endY + fan * 0.4 * Math.sin(a), r: radius * 0.55, k: 0.5 };
       })
     : [{ ex: endX, ey: endY, r: radius, k: 1 }];
   if (!monitor && brightness > 0) {
@@ -754,13 +759,16 @@ function paint(ms) {
 function updatePanel() {
   const f = rig.fixtures[selected],
     v = values(f, selected),
-    panel = el("channels");
+    panel = el("channels"),
+    shark = modelOf(f) === "shark";
   const rows = f.channels.map((name, i) => {
     const row = document.createElement("div");
     row.className = "channel";
     row.setAttribute("role", "listitem");
     row.style.setProperty("--dmx-progress", ((v[i] || 0) * 100) / 255 + "%");
-    for (const value of [f.address + i, f.labels?.[i] || name, v[i] ?? "—"]) {
+    const label = f.labels?.[i] || name;
+    const meaning = shark ? sharkMeaning(label, v[i]) || sharkMeaning(name, v[i]) : "";
+    for (const value of [f.address + i, meaning ? label + " · " + meaning : label, v[i] ?? "—"]) {
       const s = document.createElement("span");
       s.textContent = value;
       row.append(s);
@@ -922,7 +930,20 @@ canvas.onpointerdown = (e) => {
   if (hit) select(hit.i);
   else if (editing && object) editor.select("s:" + object.s.id);
   else return;
-  if (editing && overhead) {
+  if (editing && overhead && hit && e.shiftKey) {
+    // Shift-drag turns the fixture towards the pointer; Shift+Option (Alt) turns its whole group with it.
+    const f = rig.fixtures[hit.i];
+    const members = e.altKey && f.group
+      ? rig.fixtures.filter((g) => g.group === f.group && g.position.placed !== false)
+      : [f];
+    drag = {
+      id: e.pointerId, cam, pt, moved: false, turn: true, at: { x: hit.x, y: hit.y },
+      start: f.position.yaw || 0,
+      // Members on the other side of the dance floor turn mirrored, so a symmetric rig stays symmetric.
+      members: members.map((g) => [g, g.position.yaw || 0, inwardSign(rig, g) * inwardSign(rig, f)]),
+    };
+    canvas.setPointerCapture(e.pointerId);
+  } else if (editing && overhead) {
     const pos = editor.position();
     drag = { id: e.pointerId, cam, x: pos.x, y: pos.y, pt, moved: false };
     canvas.setPointerCapture(e.pointerId);
@@ -941,6 +962,16 @@ canvas.onpointermove = (e) => {
   if (drag?.id !== e.pointerId) return;
   const pt = pointer(e);
   if (Math.hypot(pt.x - drag.pt.x, pt.y - drag.pt.y) < 3 && !drag.moved) return;
+  if (drag.turn) {
+    // On the floor plan the audience is at the bottom: screen down is +Y, so the heading reads straight off.
+    if (Math.hypot(pt.x - drag.at.x, pt.y - drag.at.y) < 8) return;
+    const heading = Math.round((Math.atan2(pt.x - drag.at.x, pt.y - drag.at.y) * 180) / Math.PI);
+    const delta = heading - drag.start;
+    for (const [g, yaw, side] of drag.members) g.position.yaw = wrapHeading(yaw + side * delta);
+    drag.moved = true;
+    editor.sync();
+    return;
+  }
   const clamp = (v) => Math.max(-100, Math.min(100, Math.round(v * 100) / 100));
   const pos = editor.position();
   pos.x = clamp(drag.x + (pt.x - drag.pt.x) / drag.cam.scale);
@@ -957,6 +988,80 @@ canvas.onpointermove = (e) => {
   drag.moved = true;
   editor.sync();
 };
+// Drag a fixture from "Fixtures from Maestro" onto the floor plan. It lands live under the pointer,
+// snaps like a drag on the plan, and goes back where it was when released outside the plan.
+function dragFromList(i, e, source) {
+  if (!rig || !editing || !overhead || perspective || drag) return;
+  const f = rig.fixtures[i];
+  const before = { ...f.position };
+  const start = { x: e.clientX, y: e.clientY };
+  let ghost = null, over = false;
+  const kindHeight = f.kind === "moving" ? 2 : f.kind === "flood" ? 0.3 : 2.5;
+  const restore = () => {
+    for (const k of Object.keys(f.position)) delete f.position[k];
+    Object.assign(f.position, before);
+  };
+  const move = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    if (!ghost) {
+      if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5) return;
+      ghost = document.createElement("div");
+      ghost.className = "dragGhost";
+      ghost.textContent = f.name;
+      document.body.append(ghost);
+      source.classList.add("dragging");
+      document.body.classList.add("placingFixture");
+      drag = { id: e.pointerId, cam, moved: true, guides: [], fromList: true };
+      select(i);
+    }
+    ghost.style.transform = "translate(" + (ev.clientX + 14) + "px," + (ev.clientY + 10) + "px)";
+    over = document.elementFromPoint(ev.clientX, ev.clientY) === canvas;
+    ghost.classList.toggle("over", over);
+    if (!over) {
+      restore();
+      if (before.placed === false) f.position.placed = false;
+      drag.guides = [];
+      return;
+    }
+    const pt = pointer(ev);
+    const [ox, oy] = drag.cam.point(0, 0, 0);
+    const mount = f.position.mount && rig.structures.find((s) => s.id === f.position.mount);
+    const clamp = (v) => Math.max(-100, Math.min(100, Math.round(v * 100) / 100));
+    let x = (pt.x - ox) / drag.cam.scale - (mount?.x || 0);
+    let y = (pt.y - oy) / drag.cam.scale - (mount?.y || 0);
+    let z = before.placed === false ? kindHeight : before.z;
+    drag.guides = [];
+    if (!ev.altKey) {
+      const snap = snapFixture(rig, f, x, y);
+      x = snap.x;
+      y = snap.y;
+      if (snap.z !== undefined) z = snap.z;
+      drag.guides = snap.guides;
+    }
+    delete f.position.restore;
+    Object.assign(f.position, { x: clamp(x), y: clamp(y), z, placed: true });
+  };
+  const end = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    removeEventListener("pointermove", move, true);
+    removeEventListener("pointerup", end, true);
+    removeEventListener("pointercancel", end, true);
+    if (!ghost) return;
+    ghost.remove();
+    source.classList.remove("dragging");
+    document.body.classList.remove("placingFixture");
+    source.dataset.dragged = "1";
+    setTimeout(() => delete source.dataset.dragged, 0);
+    drag = null;
+    if (!over || ev.type === "pointercancel") restore();
+    else saveLayout();
+    editor.select("f:" + i);
+    editor.renderPlacement();
+  };
+  addEventListener("pointermove", move, true);
+  addEventListener("pointerup", end, true);
+  addEventListener("pointercancel", end, true);
+}
 // Right-click (or the context-menu key) on a fixture: show details or take it off the stage.
 // A removed fixture waits under Edit layout → Fixtures from Maestro until it is placed again.
 const contextMenu = el("contextMenu");
@@ -969,6 +1074,9 @@ function fixtureAt(pt) {
 function openContextMenu(i, x, y) {
   contextFixture = i;
   el("contextTitle").textContent = rig.fixtures[i].name;
+  const group = rig.groups.find((g) => g.id === rig.fixtures[i].group);
+  el("contextAimGroup").hidden = !group;
+  if (group) el("contextAimGroup").textContent = "Aim " + group.name + " at dance floor";
   contextMenu.hidden = false;
   const box = contextMenu.getBoundingClientRect();
   contextMenu.style.left = Math.min(x, innerWidth - box.width - 8) + "px";
@@ -1000,6 +1108,25 @@ el("contextSelect").onclick = () => {
   closeContextMenu();
   if (i >= 0) select(i);
 };
+// Turn a fixture, or its whole fixture group, towards the middle of the dance floor.
+function aimAtFloor(group) {
+  const i = contextFixture;
+  closeContextMenu();
+  if (i < 0) return;
+  const f = rig.fixtures[i];
+  const members = group ? rig.fixtures.filter((g) => g.group === f.group && g.position.placed !== false) : [f];
+  for (const g of members) g.position.yaw = headingToFloor(rig, g);
+  saveLayout();
+  select(i);
+  if (editing) editor.select("f:" + i);
+  const message = el("showMessage");
+  message.dataset.state = "success";
+  message.textContent =
+    (members.length > 1 ? members.length + " fixtures turned" : f.name + " turned") +
+    " towards the dance floor. Fine-tune with Heading under Edit layout.";
+}
+el("contextAim").onclick = () => aimAtFloor(false);
+el("contextAimGroup").onclick = () => aimAtFloor(true);
 el("contextRemove").onclick = () => {
   const i = contextFixture;
   closeContextMenu();

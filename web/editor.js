@@ -1,5 +1,5 @@
 import { optics } from "./fixture.js";
-import { types, world } from "./layout.js";
+import { types, world, headingToFloor, inwardSign, wrapHeading } from "./layout.js";
 
 const el = (id) => document.getElementById(id);
 const round = (n) => Math.round(n * 100) / 100;
@@ -10,7 +10,7 @@ const defaults = {
   floor: [8, 6, 0],
 };
 
-export function createEditor({ getRig, getSelected, selectFixture, save, refreshStage }) {
+export function createEditor({ getRig, getSelected, selectFixture, save, refreshStage, dragToPlan }) {
   let target = "";
   let showAll = false;
   function structure() {
@@ -124,7 +124,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     const zoneOf = (f) => rig.groups.find((g) => g.id === f.group);
     const todo = rig.fixtures.filter((f) => f.position.placed === false).length;
     el("placementSummary").textContent = todo
-      ? todo + " of " + rig.fixtures.length + " fixtures still need a place. Click one to put it on the floor plan, then drag it."
+      ? todo + " of " + rig.fixtures.length + " fixtures still need a place. Drag one onto the floor plan, or click it to put it in front of the booth."
       : "All " + rig.fixtures.length + " fixtures from " + rig.source.name + " are placed.";
     el("placementTodo").setAttribute("aria-pressed", String(!showAll));
     el("placementAll").setAttribute("aria-pressed", String(showAll));
@@ -166,8 +166,15 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
           off.textContent = "Disabled on Maestro";
           button.append(off);
         }
-        button.title = placed ? "Select " + f.name : "Put " + f.name + " on the floor plan";
-        button.onclick = () => place(i);
+        button.title = placed
+          ? "Select " + f.name + ", or drag it to another spot on the floor plan"
+          : "Drag " + f.name + " onto the floor plan, or click to put it in front of the booth";
+        // Drag onto the floor plan; a plain click still places it in front of the booth.
+        button.onpointerdown = (e) => e.button === 0 && dragToPlan?.(i, e, button);
+        button.onclick = () => {
+          if (button.dataset.dragged) delete button.dataset.dragged;
+          else place(i);
+        };
         item.append(button);
         return item;
       }),
@@ -296,7 +303,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
   el("groupMove").onclick = () => {
     const group = fixture().group;
     if (!group) return;
-    const inputs = ["groupX", "groupY", "groupZ"].map(el);
+    const inputs = ["groupX", "groupY", "groupZ", "groupYaw"].map(el);
     if (
       inputs.some(
         (input) =>
@@ -321,10 +328,20 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
         "This move would place a group member out of bounds.";
       return;
     }
-    members.forEach((f, i) =>
-      axes.forEach((k, j) => (f.position[k] = next[i][j])),
-    );
+    const turn = inputs[3].valueAsNumber;
+    members.forEach((f, i) => {
+      axes.forEach((k, j) => (f.position[k] = next[i][j]));
+      if (turn) f.position.yaw = wrapHeading((f.position.yaw || 0) + inwardSign(getRig(), f) * turn);
+    });
     inputs.forEach((e) => (e.value = "0"));
+    update();
+  };
+  el("groupAim").onclick = () => {
+    const group = fixture().group;
+    if (!group) return;
+    const rig = getRig();
+    for (const f of rig.fixtures)
+      if (f.group === group && f.position.placed !== false) f.position.yaw = headingToFloor(rig, f);
     update();
   };
   el("groupAdd").onclick = () => changeGroup(true);
