@@ -1,8 +1,86 @@
-<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lightstage Viewer</title><link rel="stylesheet" href="/style.css"></head>
-<body><header><strong><i></i> Lightstage Viewer</strong><label class="load">Open rig <input id="file" type="file" accept=".json,application/json"></label></header>
-<main><section class="workspace"><div class="heading"><div><small>Podiumbeeld</small><h1 id="rigName">Lichtopstelling</h1></div><div class="switch" aria-label="Signaalbron"><button id="demo" aria-pressed="true">Demo</button><button id="live" aria-pressed="false">Live Art-Net</button></div></div>
-<div class="scene"><canvas id="stage" aria-label="Podium met moving heads, PARs en floodlights"></canvas><div class="signal" id="status" role="status">Demo</div><div class="orientation">Aanzicht vanuit het publiek</div></div>
-<div class="controls"><label id="lookLabel">Demolook <select id="look"><option value="warm">Amber</option><option value="deep">Diepblauw</option><option value="pulse">Kleurwissel</option></select></label><label id="streamLabel" hidden>Bron / universe <select id="stream"></select></label><button id="pause">Pauzeer demo</button></div>
-<details><summary>Aansluiten op MaestroDMX</summary><p>Verbind de computer en Maestro via Ethernet. Open in een kopie van je Stage de Art-Net-uitgang en voeg het LAN-IP van deze computer handmatig als node toe. Patch de testarmaturen op die uitgang met de adressen van je rigbestand. Bij een bestaande Art-Net-uitgang kun je deze computer als extra node toevoegen.</p><p>Kies Live Art-Net en vervolgens de afzender en het universe uit de ontvangen pakketten. Controleer de universe-offset op Maestro. De fysieke DMX-uitgang krijgt een eigen patch. OSC van een EngineX-deck selecteert shows en bevat geen kanaalwaarden.</p></details><p id="notice" role="alert"></p></section>
-<aside><small>Inspector</small><h2>Armaturen</h2><label>Armatuur <select id="fixture"></select></label><div id="detail"></div><h3>DMX-kanalen</h3><div id="channels"></div><p class="hint">Schematische kleuren en bundels. De richting hangt ook af van montage en kalibratie. Shutter, strobe, gobo en zoom worden als kanaalwaarden getoond.</p></aside></main>
-<script type="module" src="/app.js"></script></body></html>
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Lightstage Viewer</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <strong><i></i> Lightstage Viewer</strong
+      ><label class="load"
+        >Open rig <input id="file" type="file" accept=".json,application/json"
+      /></label>
+    </header>
+    <main>
+      <section class="workspace">
+        <div class="heading">
+          <div>
+            <small>Podiumbeeld</small>
+            <h1 id="rigName">Lichtopstelling</h1>
+          </div>
+          <div class="switch" aria-label="Signaalbron">
+            <button id="demo" aria-pressed="true">Demo</button
+            ><button id="live" aria-pressed="false">Live Art-Net</button>
+          </div>
+        </div>
+        <div class="scene">
+          <canvas
+            id="stage"
+            aria-label="Podium met moving heads, PARs en floodlights"
+          ></canvas>
+          <div class="signal" id="status" role="status">Demo</div>
+          <div class="orientation">Aanzicht vanuit het publiek</div>
+        </div>
+        <div class="controls">
+          <label id="lookLabel"
+            >Demolook
+            <select id="look">
+              <option value="warm">Amber</option>
+              <option value="deep">Diepblauw</option>
+              <option value="pulse">Kleurwissel</option>
+            </select></label
+          ><label id="streamLabel" hidden
+            >Bron / universe
+            <select id="stream"></select></label
+          ><button id="pause">Pauzeer demo</button>
+        </div>
+        <details>
+          <summary>Aansluiten op MaestroDMX</summary>
+          <p>
+            Verbind de computer en Maestro via Ethernet. Open in een kopie van
+            je Stage de Art-Net-uitgang en voeg het LAN-IP van deze computer
+            handmatig als node toe. Patch de testarmaturen op die uitgang met de
+            adressen van je rigbestand. Bij een bestaande Art-Net-uitgang kun je
+            deze computer als extra node toevoegen.
+          </p>
+          <p>
+            Kies Live Art-Net en vervolgens de afzender en het universe uit de
+            ontvangen pakketten. Controleer de universe-offset op Maestro. De
+            fysieke DMX-uitgang krijgt een eigen patch. OSC van een EngineX-deck
+            selecteert shows en bevat geen kanaalwaarden.
+          </p>
+        </details>
+        <p id="notice" role="alert"></p>
+      </section>
+      <aside>
+        <small>Inspector</small>
+        <h2>Armaturen</h2>
+        <label
+          >Armatuur
+          <select id="fixture"></select
+        ></label>
+        <div id="detail"></div>
+        <h3>DMX-kanalen</h3>
+        <div id="channels"></div>
+        <p class="hint">
+          Schematische kleuren en bundels. De richting hangt ook af van montage
+          en kalibratie. Shutter, strobe, gobo en zoom worden als kanaalwaarden
+          getoond.
+        </p>
+      </aside>
+    </main>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
