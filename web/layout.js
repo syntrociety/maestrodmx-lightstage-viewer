@@ -186,6 +186,25 @@ export function drawGrid(ctx, cam) {
   for (let y = back; y <= front; y += step)
     path(ctx, [point(left, y), point(right, y)], null, "#303c40", false);
 }
+// A lighting stand in the style of a König & Meyer tripod: three black legs pivoting on a collar,
+// braces to a lower collar, a thick lower tube with a thinner extension and clamp knob, and a T-bar.
+// Offsets are relative to the stand; y points towards the audience, one leg points back.
+export const TOTEM_PLATE = 0.45; // floor plate, metres square
+export function standGeometry(s) {
+  const h = s.z;
+  const collar = Math.min(0.72, Math.max(0.3, 0.27 * h));
+  const reach = Math.min(0.72, Math.max(0.42, 0.25 * h));
+  const legs = [-90, 30, 150].map((a) => [Math.cos((a * Math.PI) / 180) * reach, Math.sin((a * Math.PI) / 180) * reach]);
+  return {
+    legs,
+    collar,
+    brace: collar * 0.42,
+    base: collar * 0.3,
+    joint: collar + (h - collar) * 0.42,
+    top: h,
+    half: s.width / 2,
+  };
+}
 export function drawStructure(ctx, cam, s, active, top) {
   const at = (dx, dy, z = 0) => cam.point(s.x + dx, s.y + dy, z);
   const w = s.width / 2,
@@ -194,6 +213,21 @@ export function drawStructure(ctx, cam, s, active, top) {
   const line = (a, b) =>
     path(ctx, [a, b], null, active ? "#dcf4a9" : "#899b98", false);
   const ink = active ? "#c8ef87" : "#647a78";
+  // Stands and truss are black metal: dark tubes with a light rim, so they read on the dark stage.
+  const rim = active ? "#dcf4a9" : "#7f908f";
+  const tube = (a, b, width, core = "#1a2124") => {
+    ctx.lineCap = "round";
+    ctx.lineWidth = width + 1.6;
+    path(ctx, [a, b], null, rim, false);
+    ctx.lineWidth = width;
+    path(ctx, [a, b], null, core, false);
+  };
+  // A flat plate: its top face, and its front edge so it shows in the front view too.
+  const plate = (z, a, b, thick, fill) => {
+    ctx.lineWidth = 1;
+    path(ctx, [at(-a, -b, z + thick), at(a, -b, z + thick), at(a, b, z + thick), at(-a, b, z + thick)], fill, rim);
+    path(ctx, [at(-a, b, z), at(a, b, z), at(a, b, z + thick), at(-a, b, z + thick)], fill, rim);
+  };
   ctx.lineWidth = 1.6;
   if (s.type === "floor") {
     path(ctx, rect(0), "rgba(106,147,143,.09)", ink);
@@ -223,24 +257,50 @@ export function drawStructure(ctx, cam, s, active, top) {
       ctx.stroke();
     }
   } else if (s.type === "bar") {
-    for (const [dx, dy] of [
-      [0, -d],
-      [-Math.min(w, 0.45), d],
-      [Math.min(w, 0.45), d],
-    ])
-      line(at(dx, dy), at(0, 0, 0.35 * s.z));
-    line(at(0, 0), at(0, 0, s.z));
-    ctx.lineWidth = 4;
-    line(at(-w, 0, s.z), at(w, 0, s.z));
+    const g = standGeometry(s);
+    for (const [lx, ly] of g.legs) {
+      tube(at(0, 0, g.collar), at(lx, ly), 2.2);
+      tube(at(lx * 0.55, ly * 0.55, g.collar * 0.45), at(0, 0, g.brace), 1.1);
+      ctx.fillStyle = rim;
+      ctx.beginPath();
+      ctx.arc(...at(lx, ly), 2.2, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    tube(at(0, 0, g.base), at(0, 0, g.joint), 3.6);
+    tube(at(0, 0, g.joint), at(0, 0, g.top), 2.3);
+    for (const [z, size] of [[g.collar, 3.4], [g.brace, 2.6], [g.joint, 3]]) {
+      const [cx, cy] = at(0, 0, z);
+      ctx.fillStyle = "#1a2124";
+      ctx.strokeStyle = rim;
+      ctx.lineWidth = 1;
+      ctx.fillRect(cx - size, cy - size * 0.7, size * 2, size * 1.4);
+      ctx.strokeRect(cx - size, cy - size * 0.7, size * 2, size * 1.4);
+    }
+    const [kx, ky] = at(0, 0, g.joint);
+    ctx.fillStyle = rim;
+    ctx.fillRect(kx + 3, ky - 1.5, 4, 3); // clamp knob
+    tube(at(-g.half, 0, g.top), at(g.half, 0, g.top), 3);
+    tube(at(0, 0, g.top - 0.12), at(0, 0, g.top), 4.2); // T-bar sleeve
+    ctx.lineCap = "butt";
   } else {
-    path(ctx, rect(s.z), "#435052", ink);
-    for (const side of [-1, 1]) line(at(side * w, d), at(side * w, d, s.z));
+    // Truss tower: a black 45 × 45 cm floor plate, a square truss with thick chords and
+    // lacing on the front and back faces, and a top plate the size of the truss.
+    const half = TOTEM_PLATE / 2;
+    plate(0, Math.max(half, w), Math.max(half, d), 0.03, "#0f1416");
     const sections = Math.max(1, Math.min(14, Math.ceil(s.z / 0.45)));
-    for (let j = 0; j < sections; j++)
-      line(
-        at(j % 2 ? w : -w, d, (s.z * j) / sections),
-        at(j % 2 ? -w : w, d, (s.z * (j + 1)) / sections),
-      );
+    for (const face of [-d, d]) {
+      const core = face < 0 ? "#252e31" : "#1a2124";
+      for (let j = 0; j < sections; j++)
+        tube(
+          at(j % 2 ? w : -w, face, 0.03 + ((s.z - 0.06) * j) / sections),
+          at(j % 2 ? -w : w, face, 0.03 + ((s.z - 0.06) * (j + 1)) / sections),
+          1.5,
+          core,
+        );
+      for (const side of [-1, 1]) tube(at(side * w, face, 0.03), at(side * w, face, s.z - 0.03), 3.6, core);
+    }
+    plate(s.z - 0.03, w, d, 0.03, "#1a2124");
+    ctx.lineCap = "butt";
   }
   const [x, base] = at(0, d);
   const y =

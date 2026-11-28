@@ -54,7 +54,7 @@ With Lexicon 1.12+ and its Local API enabled, use the link button next to **Load
 
 ## Layouts without Maestro
 
-Copy [the example rig](web/example.json), change its patch and start with `--rig path/to/rig.json`, or open it with **Open layout file**. Each fixture has a name, a kind (`moving`, `par`, `flood`, `laser` or `monitor`), a one-based start address, a metric `position` (or legacy `x`/`y` from 0 to 1) and an ordered list of channel names, one per DMX slot. The preview understands `R`, `G`, `B`, `W`, `Amber`, `Dimmer`, `Pan`, `Tilt`, `PanFine` and `TiltFine`; other names are shown in the inspector. `showScenery: true` shows stands and truss; `enabled: false` leaves a fixture out. Use one layout per universe. **Download layout** saves a portable copy.
+Copy [the example rig](web/example.json), change its patch and start with `--rig path/to/rig.json`, or open it with **Open layout file**. Each fixture has a name, a kind (`moving`, `par`, `flood`, `laser` or `monitor`), a one-based start address, a metric `position` (or legacy `x`/`y` from 0 to 1) and an ordered list of channel names, one per DMX slot. The preview understands `R`, `G`, `B`, `W`, `Amber`, `Dimmer`, `Pan`, `Tilt`, `PanFine` and `TiltFine`; other names are shown in the inspector. `showScenery: true` shows the scenery: tripod stands with a T-bar (drawn after König & Meyer lighting stands) and truss towers with a 45 × 45 cm black floor plate and a top plate the size of the truss; `enabled: false` leaves a fixture out. Use one layout per universe. **Download layout** saves a portable copy.
 
 ## Limits
 

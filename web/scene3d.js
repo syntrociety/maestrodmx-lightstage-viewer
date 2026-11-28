@@ -1,4 +1,4 @@
-import { world } from "./layout.js";
+import { standGeometry, TOTEM_PLATE, world } from "./layout.js";
 import { optics, photometry } from "./fixture.js";
 import { modelOf, sharkBeam, sharkZoom } from "./models.js";
 
@@ -336,30 +336,50 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
           "#182025",
         ]);
     } else if (showScenery && s.type === "bar") {
-      line([x, y, 0], [x, y, z], "#a2adae", 3);
-      line([x - w / 2, y, z], [x + w / 2, y, z], "#b6c1c2", 4);
-      for (const [a, b] of [
-        [-0.4, 0.4],
-        [0.4, 0.4],
-        [0, -0.4],
-      ])
-        line([x, y, 0.42], [x + a, y + b, 0], "#768a91", 2);
+      // König & Meyer-style tripod: black tubes drawn with a lighter rim.
+      const g = standGeometry(s);
+      const tube = (a, b, width) => {
+        line(a, b, "#6f7f84", width + 1.5);
+        line(a, b, "#191f22", width);
+      };
+      for (const [lx, ly] of g.legs) {
+        tube([x, y, g.collar], [x + lx, y + ly, 0], 2.2);
+        tube([x + lx * 0.55, y + ly * 0.55, g.collar * 0.45], [x, y, g.brace], 1.1);
+        tube([x + lx, y + ly, 0], [x + lx * 1.04, y + ly * 1.04, 0.02], 3.4);
+      }
+      tube([x, y, g.base], [x, y, g.joint], 3.6);
+      tube([x, y, g.joint], [x, y, z], 2.3);
+      tube([x, y, g.collar - 0.04], [x, y, g.collar + 0.04], 5);
+      tube([x, y, g.joint - 0.05], [x, y, g.joint + 0.04], 4.6);
+      tube([x, y, g.joint], [x + 0.07, y, g.joint], 2.4);
+      tube([x - w / 2, y, z], [x + w / 2, y, z], 3.2);
+      tube([x, y, z - 0.12], [x, y, z], 4.2);
     } else if (showScenery && s.type === "totem") {
-      for (const a of [-1, 1])
-        for (const b of [-1, 1])
-          line(
-            [x + (a * w) / 2, y + (b * d) / 2, 0],
-            [x + (a * w) / 2, y + (b * d) / 2, z],
-            "#849398",
-            2,
-          );
-      for (let k = 0; k < 4; k++)
-        line(
-          [x + ((k % 2 ? 1 : -1) * w) / 2, y + d / 2, (z * k) / 4],
-          [x + ((k % 2 ? -1 : 1) * w) / 2, y + d / 2, (z * (k + 1)) / 4],
-          "#a0aeb0",
-          2,
-        );
+      // Truss tower: black 45 × 45 cm floor plate, thick chords with lacing on every face, top plate.
+      const tube = (a, b, width) => {
+        line(a, b, "#6f7f84", width + 1.5);
+        line(a, b, "#191f22", width);
+      };
+      const black = ["#0f1416", "#161d20", "#232c30"];
+      const edge = (cz, pw, pd) => {
+        const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + (a * pw) / 2, y + (b * pd) / 2, cz]);
+        c.forEach((q, k) => line(q, c[(k + 1) % 4], "#7d8e92", 1.2));
+      };
+      const pw = Math.max(TOTEM_PLATE, w), pd = Math.max(TOTEM_PLATE, d);
+      box(x, y, 0, pw, pd, 0.03, black);
+      edge(0.03, pw, pd);
+      const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + (a * w) / 2, y + (b * d) / 2]);
+      for (const [cx, cy] of corners) tube([cx, cy, 0.03], [cx, cy, z - 0.03], 4);
+      const sections = Math.max(1, Math.min(14, Math.ceil(z / 0.45)));
+      for (let f = 0; f < 4; f++) {
+        const [a, b] = [corners[f], corners[(f + 1) % 4]];
+        for (let k = 0; k < sections; k++) {
+          const [p, q] = k % 2 ? [b, a] : [a, b];
+          tube([...p, 0.03 + ((z - 0.06) * k) / sections], [...q, 0.03 + ((z - 0.06) * (k + 1)) / sections], 1.6);
+        }
+      }
+      box(x, y, z - 0.03, w, d, 0.03, black);
+      edge(z, w, d);
     }
   }
   let result = "";
