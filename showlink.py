@@ -217,30 +217,31 @@ class Maestro:
                     raise IntegrationError("The show is loaded. Maestro has yet to confirm playback.")
                 sleep(0.2)
 
-    def stage_mode_names(self, call, fixtures):
+    def stage_modes(self, call, fixtures):
         ids = {f.get("fixtureProfileModeId") for f in fixtures} - {None, ""}
         if not ids:
             return {}
         now = monotonic()
         with self.cache_lock:
-            checked, names = self.cache.get("fixture_modes", (float("-inf"), {}))
+            checked, modes = self.cache.get("fixture_modes", (float("-inf"), {}))
         # A newly patched mode should appear soon even if it was just added to the library.
-        if now - checked < (60 if ids <= names.keys() else 8):
-            return names
+        if now - checked < (60 if ids <= modes.keys() else 8):
+            return modes
         try:
             library = call("get_fixture_profiles")
         except IntegrationError:
-            return names  # the Stage still supplies the authoritative channel order
-        names = {
-            mode["id"]: mode["name"]
+            return modes  # the Stage still supplies the authoritative channel order
+        modes = {
+            mode["id"]: {"modeName": mode["name"], "profileName": profile.get("name"),
+                         "profileCategory": profile.get("category")}
             for collection in ("system", "user")
             for profile in library.get(collection, {}).get("fixtureProfile", [])
             for mode in profile.get("mode", [])
             if mode.get("id") and mode.get("name")
         }
         with self.cache_lock:
-            self.cache["fixture_modes"] = (now, names)
-        return names
+            self.cache["fixture_modes"] = (now, modes)
+        return modes
 
     def stage(self):
         """Fixtures, patch and fixture groups of the active Stage, expanded per physical unit."""
@@ -249,7 +250,7 @@ class Maestro:
         with self.session() as call:
             stage = call("get_active_stage")
             stage_fixtures = stage.get("fixture", [])
-            mode_names = self.stage_mode_names(call, stage_fixtures)
+            modes = self.stage_modes(call, stage_fixtures)
             try:
                 drivers = call("get_frame_drivers").get("frameDrivers", [])
             except IntegrationError:
@@ -285,7 +286,8 @@ class Maestro:
                 "id": f["id"], "name": f["name"], "group": f.get("fixtureGroupId"),
                 "enabled": bool(f.get("enabled", True)) and bool(f.get("framedriverId"))
                            and driver.get("enabled", True) and (not artnet or universe is not None),
-                "modeName": mode_names.get(f.get("fixtureProfileModeId")),
+                **modes.get(f.get("fixtureProfileModeId"), {"modeName": None}),
+                "profileModeId": f.get("fixtureProfileModeId"),
                 "address": int(f.get("index", 0)) + 1, "count": max(1, min(512, int(f.get("fixtureCount", 1)))),
                 "port": port, "output": f.get("framedriverId"), "universe": universe,
                 "attributes": attributes,
@@ -366,6 +368,13 @@ class Maestro:
         palettes = self.palettes(show)
         cue = state.get("currentCue") or {}
         params = state.get("params") or cue.get("params") or []
+        with self.cache_lock:
+            previous_preview = self.cache.get("preview_cue")
+        preview_name = None
+        if state.get("previewEnabled") and previous_preview:
+            sid, name, expected = previous_preview
+            if sid == state.get("showId") and state.get("params") == expected:
+                preview_name = name
         zones = []
         for p in sorted(params, key=lambda p: p.get("zone", 0)):
             palette = palettes.get(str(p.get("paletteId")))
@@ -380,24 +389,25 @@ class Maestro:
             "configured": True, "status": status, "mode": mode,
             "show": {"id": show.get("id"), "name": show.get("name"), "cueCount": len(show.get("cues", []))},
             "cue": {"index": state.get("playIndex", -1), "name": cue.get("name", ""), "id": cue.get("id")},
-            "preview": bool(state.get("previewEnabled")), "zones": zones,
+            "preview": bool(state.get("previewEnabled")), "previewName": preview_name, "zones": zones,
         }
 
     def transport(self, action, index=None, identifier=None, cue_id=None):
+        if action != "start" and action not in TRANSPORT:
+            raise IntegrationError("Unknown show command.")
         if action == "start":
             identifier = show_id(identifier)
-            with self.lock, self.session() as call:
-                # Start by cue id in the show that is really loaded, not by a possibly stale index.
-                state = call("get_playback_state")
+        with self.lock, self.session() as call:
+            state = call("get_playback_state")
+            if state.get("previewEnabled"):
+                raise IntegrationError("Stop Preview on Maestro before using show transport.")
+            if action == "start":
                 if state.get("showId") != identifier:
                     raise IntegrationError("Load this show on Maestro first.")
                 _, index, _ = self.stored_cue(call, identifier, cue_id)
                 call("show_start_cue", index=index)
-        elif action in TRANSPORT:
-            with self.lock, self.session() as call:
+            else:
                 call(TRANSPORT[action])
-        else:
-            raise IntegrationError("Unknown show command.")
         return self.playback()
 
     def show(self, identifier):
@@ -462,7 +472,9 @@ class Maestro:
             _, _, stored = self.stored_cue(call, identifier, cue_id)
             cue = merged_cue(stored, change)
             call("show_preview_cue", cue_json=json.dumps(cue))
-        return {"preview": True}
+            with self.cache_lock:
+                self.cache["preview_cue"] = (identifier, cue.get("name"), cue.get("params"))
+        return {"preview": True, "previewName": cue.get("name")}
 
     def preview_end(self):
         with self.lock, self.session() as call:
@@ -472,6 +484,8 @@ class Maestro:
                 if monotonic() >= deadline:
                     raise IntegrationError("Maestro still reports an active preview.")
                 sleep(0.15)
+            with self.cache_lock:
+                self.cache.pop("preview_cue", None)
         return {"preview": False}
 
     def save_cue(self, identifier, cue_id, change, as_new=False):
@@ -573,6 +587,24 @@ class Lexicon:
 
     def track(self, track_id):
         return self.api("/track", params={"id": track_id})["data"]["track"]
+
+    def preparation(self, track_id=None):
+        if track_id is None:
+            ids = self.api("/tracks/selected")["data"]["ids"]
+            if len(ids) != 1:
+                raise IntegrationError("Select the matching track in Lexicon, then try again.")
+            track_id = ids[0]
+        t = self.track(track_id)
+        return {
+            **self.track_summary(t), "duration": t["duration"], "sizeBytes": t.get("sizeBytes"),
+            "incoming": bool(t.get("incoming")), "grid": [
+                {"at": m["startTime"], "bpm": m["bpm"]} for m in t.get("tempomarkers", [])
+            ], "hotCues": [
+                {"slot": c["position"], "at": c["startTime"], "name": c.get("name") or "",
+                 "color": c.get("color") or ""}
+                for c in t.get("cuepoints", []) if str(c.get("type")) == "1"
+            ],
+        }
 
     def assign(self, track_id, identifier, label):
         marker = f"[licht:{UUID(identifier).hex}]"

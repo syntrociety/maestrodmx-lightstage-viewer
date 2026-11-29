@@ -540,6 +540,7 @@ async function endPreview() {
     await previewRequest?.catch(() => {});
     const result = await api("preview-end", {});
     if (result?.preview !== false) throw Error("Maestro did not confirm that preview stopped.");
+    emit("preview-changed", result);
     previewing = false;
     return true;
   } catch (err) {
@@ -563,6 +564,7 @@ async function sendPreview() {
   try {
     const result = await request;
     if (result?.preview !== true) throw Error("Maestro did not confirm that preview started.");
+    emit("preview-changed", result);
     if (previewUpdates) message("Preview active on the lights.");
   } catch (err) {
     if (previewUpdates) {
@@ -676,7 +678,7 @@ async function closeWorkspace() {
 el("showView").onclick = () => (open ? closeWorkspace() : openWorkspace());
 // Views and Edit layout leave the Show workspace first (asking about unsaved changes),
 // then do their own work with a fresh click.
-for (const id of ["front", "top", "three", "edit"])
+for (const id of ["front", "top", "three", "edit", "rehearse"])
   el(id).addEventListener(
     "click",
     async (event) => {

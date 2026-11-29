@@ -1,10 +1,15 @@
 """Local, receive-only ArtDmx monitor and stage preview. Python 3.9+."""
 import argparse
+import base64
 import json
+import mimetypes
+import os
+import shutil
 import socket
 import threading
 import time
 import webbrowser
+from uuid import uuid4
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address
 from pathlib import Path
@@ -35,7 +40,9 @@ def decode(packet):
 
 ASSETS.update({"/" + name: (name, "text/javascript") for name in ("fixture.js", "modes.js", "scene3d.js", "showlink.js",
                                                                       "stagelink.js", "simulate.js", "state.js",
-                                                                      "maestro.js", "cues.js", "models.js", "ui.js")})
+                                                                      "maestro.js", "cues.js", "models.js", "ui.js",
+                                                                      "dj-grid.js", "rehearsal.js", "rehearsal-panel.js", "track-design.js",
+                                                                      "track-design-panel.js", "coverage.js", "beatgrid.js", "capture.js")})
 
 ASSETS.update({
     "/profiles": ("profiles.html", "text/html"),
@@ -52,6 +59,7 @@ class Receiver:
         self.streams = {}
         self.lock = threading.Lock()
         self.error = ""
+        self.capture = None
 
     def accept(self, packet, sender):
         if self.source is not None and sender != self.source:
@@ -71,6 +79,49 @@ class Receiver:
                     return
             if last or len(self.streams) < 64:
                 self.streams[key] = (now, sequence, data, universe)
+                take = self.capture
+                if take and take["end"] is None and take["stream"] == key:
+                    if now - take["start"] >= 600 or len(take["frames"]) >= 30000:
+                        take["end"] = min(now, take["start"] + 600)
+                    else:
+                        take["frames"].append((round((now - take["start"]) * 1000), sequence, data))
+
+    def capture_action(self, action, body):
+        with self.lock:
+            now = time.monotonic()
+            take = self.capture
+            if take and take["end"] is None and now - take["start"] >= 600:
+                take["end"] = take["start"] + 600
+            if action == "start":
+                if take and take["end"] is None:
+                    raise IntegrationError("A capture is already recording.")
+                stream, patch = body.get("stream"), body.get("patch")
+                if not isinstance(stream, str) or not isinstance(patch, str) or len(patch) != 64:
+                    raise IntegrationError("Choose a Stage and an Art-Net stream.")
+                frame = self.streams.get(stream)
+                if not frame or now - frame[0] > 3:
+                    raise IntegrationError("Wait for a fresh frame from the selected sender and universe.")
+                take = self.capture = {"id": str(uuid4()), "stream": stream, "patch": patch, "universe": frame[3],
+                    "start": now, "end": None, "frames": [(round((frame[0] - now) * 1000), frame[1], frame[2])]}
+            if not take:
+                if action == "status":
+                    return {}
+                raise IntegrationError("There is no capture.")
+            if action in ("stop", "download") and body.get("id") != take["id"]:
+                raise IntegrationError("This capture has been replaced.")
+            if action == "stop" and take["end"] is None:
+                take["end"] = now
+            result = {"id": take["id"], "stream": take["stream"], "patch": take["patch"], "universe": take["universe"],
+                      "recording": take["end"] is None, "count": len(take["frames"]),
+                      "durationMs": round(((now if take["end"] is None else take["end"]) - take["start"]) * 1000)}
+            if action != "download":
+                return result
+            if result["recording"]:
+                raise IntegrationError("Stop recording before replaying this capture.")
+            frames = list(take["frames"])
+        result.update(format="lightstage-artnet", version=1,
+                      frames=[[t, seq, base64.b64encode(data).decode("ascii")] for t, seq, data in frames])
+        return result
 
     def listen(self):
         try:
@@ -90,6 +141,7 @@ class Receiver:
             frame = self.streams.get(key)
             fresh = frame is not None and now-frame[0] <= 3
             return {"streams": active, "selected": key, "fresh": fresh,
+                    "ageMs": round((now-frame[0])*1000) if frame is not None else None,
                     "universe": frame[3] if fresh else None,
                     "slots": list(frame[2]) if fresh else [], "error": self.error}
 
@@ -122,6 +174,35 @@ class Handler(BaseHTTPRequestHandler):
             return self.integration(self.server.maestro.shows)
         if url.path == "/api/stage":
             return self.integration(self.server.maestro.stage)
+        if url.path == "/api/rehearsal-files":
+            pairs = getattr(self.server, "rehearsal_files", [])
+            return self.integration(lambda: [{"name": a.name, "id": i} for i, (a, _) in enumerate(pairs)])
+        if url.path == "/api/capture-status":
+            return self.integration(lambda: self.server.receiver.capture_action("status", {}))
+        if url.path == "/api/capture":
+            identifier = parse_qs(url.query).get("id", [""])[0]
+            return self.integration(lambda: self.server.receiver.capture_action("download", {"id": identifier}))
+        if url.path.startswith("/prepared/"):
+            parts = url.path.split("/")
+            pairs = getattr(self.server, "rehearsal_files", [])
+            if len(parts) != 4 or not parts[2].isascii() or not parts[2].isdigit() or len(parts[2]) > 5 or int(parts[2]) >= len(pairs) or parts[3] not in ("audio", "design"):
+                self.send_error(404)
+                return
+            audio, design = pairs[int(parts[2])]
+            path = audio if parts[3] == "audio" else design
+            try:
+                handle = path.open("rb")
+            except OSError:
+                self.send_error(404)
+                return
+            mime = (mimetypes.guess_type(audio.name)[0] or "application/octet-stream") if parts[3] == "audio" else "application/json"
+            with handle:
+                self.response_headers(mime, os.fstat(handle.fileno()).st_size)
+                try:
+                    shutil.copyfileobj(handle, self.wfile)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+            return
         if url.path == "/api/playback":
             return self.integration(self.server.maestro.playback)
         if url.path == "/api/show":
@@ -133,6 +214,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(400)
                 return
             return self.integration(lambda: self.server.lexicon.search(query))
+        if url.path == "/api/lexicon-preparation":
+            identifier = parse_qs(url.query).get("id", [None])[0]
+            if identifier is not None and (not identifier.isascii() or not identifier.isdigit() or len(identifier) > 12):
+                self.send_error(400)
+                return
+            return self.integration(lambda: self.server.lexicon.preparation(int(identifier) if identifier else None))
         if url.path == "/api/selected-track":
             return self.integration(self.server.lexicon.selected)
         if url.path == "/api/lexicon-status":
@@ -160,7 +247,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/fixture-manual":
             return self.fixture_manual()
         if self.path not in ("/api/pair", "/api/activate", "/api/assign", "/api/transport",
-                             "/api/preview", "/api/preview-end", "/api/cue"):
+                             "/api/preview", "/api/preview-end", "/api/cue", "/api/capture-start", "/api/capture-stop"):
             self.send_error(404)
             return
         if self.headers.get_content_type() != "application/json":
@@ -176,6 +263,8 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.send_error(400)
             return
+        if self.path in ("/api/capture-start", "/api/capture-stop"):
+            return self.integration(lambda: self.server.receiver.capture_action(self.path.split("-")[-1], body))
         if self.path == "/api/pair":
             return self.integration(self.server.lexicon.pair)
         maestro = self.server.maestro
@@ -229,9 +318,10 @@ class Handler(BaseHTTPRequestHandler):
             label += f" ({identifier[-8:]})"
         return self.server.lexicon.assign(track_id, identifier, label)
 
-    def respond(self, body, mime, status=200):
+    def response_headers(self, mime, length, status=200):
         self.send_response(status)
-        self.send_header("Content-Type", mime if mime.startswith("image/png") else mime + "; charset=utf-8")
+        textual = mime.startswith("text/") or mime in ("application/json", "image/svg+xml")
+        self.send_header("Content-Type", mime + "; charset=utf-8" if textual else mime)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
@@ -242,8 +332,11 @@ class Handler(BaseHTTPRequestHandler):
             "img-src 'self' data:; media-src 'self' blob:; object-src 'none'; "
             "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
         )
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(length))
         self.end_headers()
+
+    def respond(self, body, mime, status=200):
+        self.response_headers(mime, len(body), status)
         try:
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
@@ -261,6 +354,8 @@ def main():
     parser.add_argument("--artnet-source", type=IPv4Address, metavar="IP",
                         help="Accept Art-Net only from this IPv4 sender")
     parser.add_argument("--lexicon-port", type=int, default=48624)
+    parser.add_argument("--rehearsal-track", nargs=2, action="append", type=Path, default=[],
+                        metavar=("AUDIO", "DESIGN"), help="Offer a prepared local recording and its Lightstage design in Rehearse")
     parser.add_argument("--lexicon-token-file", type=Path,
                         default=Path.home() / ".config/lightstage-viewer/lexicon-token")
     parser.add_argument("--backup-dir", type=Path,
@@ -268,10 +363,13 @@ def main():
                         help="Folder for the Download Show copy made before the first Save Cue")
     parser.add_argument("--open", action="store_true")
     args = parser.parse_args()
+    if any(not audio.is_file() or not design.is_file() for audio, design in args.rehearsal_track):
+        parser.error("A prepared track requires an existing audio file and design file.")
     rig = args.rig.read_bytes()
     json.loads(rig)
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.rig = rig
+        server.rehearsal_files = args.rehearsal_track
         server.receiver = Receiver(str(args.artnet_source) if args.artnet_source else None)
         server.maestro = Maestro(args.maestro, str(args.backup_dir))
         server.lexicon = Lexicon(args.lexicon_port, args.lexicon_token_file)

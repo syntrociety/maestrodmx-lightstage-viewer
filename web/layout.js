@@ -132,6 +132,17 @@ export function laserPitch(rig, f) {
 // address. Returns the fixtures that changed.
 export function applyFileRevisions(target, file) {
   const changed = [];
+  // An unbound rig may seed a new Stage. Once a Stage has its own saved layout,
+  // only a file exported for that same Stage can revise it.
+  const savedStage = target.source;
+  const fileStage = file?.source;
+  if (savedStage || fileStage) {
+    if (!savedStage || !fileStage || savedStage.type !== fileStage.type) return changed;
+    const same = savedStage.id || fileStage.id
+      ? savedStage.id === fileStage.id
+      : savedStage.name && savedStage.name === fileStage.name;
+    if (!same) return changed;
+  }
   for (const src of file?.fixtures || []) {
     const rev = src.position?.revision;
     if (!Number.isInteger(rev) || rev < 1) continue;

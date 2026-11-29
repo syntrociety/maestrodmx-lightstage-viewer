@@ -151,7 +151,7 @@ function keys(e) {
 }
 
 function enhance(select) {
-  if (select.dataset.hudList || select.multiple || select.size > 1) return;
+  if (select.dataset.hudList || select.multiple || select.size > 1 || select.closest("dialog")) return;
   select.dataset.hudList = "1";
   select.setAttribute("aria-haspopup", "listbox");
   select.setAttribute("aria-expanded", "false");

@@ -11,6 +11,8 @@ Lightstage Viewer is a companion for the [MaestroDMX](https://maestrodmx.com) li
 - [Build a fixture profile from a manual](#build-a-fixture-profile-from-a-manual)
 - [Show and cues](#show-and-cues)
 - [Simulation and Art-Net in](#simulation-and-art-net-in)
+- [Rehearse a track in 3D](#rehearse-a-track-in-3d)
+- [Design a show for one recording](#design-a-show-for-one-recording)
 - [Music, Lexicon and haze](#music-lexicon-and-haze)
 - [Keyboard and mouse](#keyboard-and-mouse)
 - [Troubleshooting](#troubleshooting)
@@ -36,12 +38,14 @@ Enable MCP on Maestro first. No Maestro at hand? Run the demo controller from [T
 
 ## The screen
 
-- **Top bar:** the layout name and Stage, the views (Front, Floor plan, 3D, Show), the **Maestro** lamp (green when connected, red when Maestro stops answering), the signal menu (Simulation or Art-Net in), Profiles for reviewing fixture manuals, a coffee cup to support the project via PayPal, Edit layout, Open layout file, Hide panels and Fullscreen.
+- **Top bar**, in three parts. Left: the layout name and its Stage. Middle: the views (Front, Floor plan, 3D, Show, Rehearse). Right: the **live status** chip (the Maestro lamp, green when connected and red when Maestro stops answering, and the signal source, such as *Simulation · Doors*; click it for the signal menu), then **Edit layout**, **Hide panels**, **Fullscreen** and **More** (⋯). Every icon button names itself on hover and to screen readers.
+- **More** (⋯) holds what you need less often: **Open layout file…**, **Fixture profiles** (reviewing fixture manuals, in a new tab), **Open capture…** and **Review last capture** for Art-Net captures, and **Buy me a coffee** to support the project via PayPal.
 - **Zones · now playing** (left): each Maestro zone with the Pattern, Brightness and Colour Palette of the cue that is playing. Click a zone to select its first fixture.
-- **Fixture** (right): an illustration of the model whose lenses light up in the current colour, Brightness, Pan and Tilt in degrees, the patch and every DMX channel with Maestro's own names.
-- **Dock** (bottom): the playing show and cue with Previous cue, Play/Pause and Next cue; Choose show and Load Show; the Lexicon link; music to Maestro's audio input; and the preview haze.
+- **Fixture** (right): an illustration of the model whose lenses light up in the current colour, Brightness, and Pan and Tilt in degrees. **DMX mode** (the patch) and **DMX channels** (every channel with Maestro's own names) are folded sections; click one to open it. The heading shows the DMX range and the channel count while folded.
+- **View chip** (bottom left, above the dock): names the view, for example *Floor plan · audience at the bottom*, and the haze. Click it for the **View** popover: **Preview haze** in every view, and in 3D also **Dark room**, **Walls**, **Cinematic**, **View from**, **Eye height** and **Reset camera**.
+- **Dock** (bottom): the playing show and cue with Previous cue, Play/Pause and Next cue; the show picker (choose a show and **Load Show** in one control), Refresh shows and the Lexicon link; and **Music → Maestro**: Play/Pause next to the track name, which opens the player (position, another file, help).
 
-Click a panel title to fold it away. The viewer remembers this per panel.
+Click a panel title to fold the panel away, or a section heading to fold that section. The viewer remembers both in this browser.
 
 ## Views
 
@@ -49,7 +53,7 @@ Click a panel title to fold it away. The viewer remembers this per panel.
 | --- | --- |
 | **Front** | The stage as the audience sees it: heights at full scale, the dance floor as a shallow strip. |
 | **Floor plan** | Straight down. Drag fixtures here in Edit layout. |
-| **3D** | A walkable perspective from the dance floor or the DJ booth. Drag to look around, use the arrow keys to walk, set the eye height. **Dark room** (on by default) turns the room down to near black, as in a club at night, so the beams and the light they throw are what you see; the floor then reads as glossy and mirrors the lenses and the first metre of each beam. **Walls** (on by default) adds a back wall behind the booth, two side walls and a front wall at the far end of the room, sized from the stage, that show only the light that lands on them. A layout file can set its own with `"room": { "walls": ["back", "left", "right", "front"], "back": -3, "left": -6, "right": 6, "front": 12, "height": 5 }` (metres; any part may be left out). **Cinematic** (off by default) moves the camera on its own: eased moves of 6–12 s between the dance floor and booth views and wide, high, low and side shots, with a hold on each, and a cut to the next shot when Maestro changes cue. Dragging, walking, Reset camera or another viewpoint hands the camera back to you. |
+| **3D** | A walkable perspective from the dance floor or the DJ booth. Drag to look around, use the arrow keys to walk. The **View** popover (the chip at the bottom left) sets the viewpoint, eye height and the switches below. **Dark room** (on by default) turns the room down to near black, as in a club at night, so the beams and the light they throw are what you see; the floor then reads as glossy and mirrors the lenses and the first metre of each beam. **Walls** (on by default) adds a back wall behind the booth, two side walls and a front wall at the far end of the room, sized from the stage, that show only the light that lands on them. A layout file can set its own with `"room": { "walls": ["back", "left", "right", "front"], "back": -3, "left": -6, "right": 6, "front": 12, "height": 5 }` (metres; any part may be left out). **Cinematic** (off by default) moves the camera on its own: eased moves of 6–12 s between the dance floor and booth views and wide, high, low and side shots, with a hold on each, and a cut to the next shot when Maestro changes cue. Dragging, walking, Reset camera or another viewpoint hands the camera back to you. |
 | **Show** | The cue editor (see below). |
 
 ![Front view](screenshots/front-view.png)
@@ -58,11 +62,13 @@ Click a panel title to fold it away. The viewer remembers this per panel.
 
 Maestro manages the fixture patch and groups. Lightstage reads the active Stage, including repeated fixtures, and stores the visual layout with positions, heights and beam settings per Stage.
 
+Lightstage uses the fixture profile to recognise models such as a CS-1000RGB MK3 patched under a nickname. In **Edit layout**, **Visual fixture type** lets you choose how an unfamiliar fixture is drawn. The choice is saved with that Stage.
+
 ### Add a fixture
 
 1. In Maestro, open the Stage you want to visualize and go to **Patcher → Add Fixture → Load from Profile**. If the profile is missing, [prepare one from the manufacturer’s manual](#build-a-fixture-profile-from-a-manual) and import it into Maestro’s library first.
 2. In Patcher, choose the DMX mode that matches the physical fixture, assign its output, starting address and fixture group, then save. Keep this Stage active in Maestro. [MaestroDMX Patcher guide](https://maestrodmx.freshdesk.com/support/solutions/articles/153000070488)
-3. In Lightstage, open **Edit layout → Fixtures from Maestro → To place**. Newly patched fixtures appear automatically while the viewer tab is visible. Use the refresh button next to the list to check immediately. **Add scenery** is for stage objects such as stands and the booth.
+3. In Lightstage, open **Edit layout → Fixtures from Maestro → To place**. Newly patched fixtures appear automatically while the viewer tab is visible. Use the refresh button next to the list to check immediately. **Add to the stage → Add scenery** is for stage objects such as stands and the booth.
 
 ### Place fixtures
 
@@ -80,7 +86,7 @@ Fixed fixtures such as PARs shine along their **Heading**: 0° faces the audienc
 
 - **Right-click → Aim at dance floor** turns one fixture towards the middle of the dance floor; **Aim *group* at dance floor** does this for its whole fixture group, each fixture from its own spot.
 - **Shift-drag** a fixture on the floor plan (in Edit layout) to point it at the pointer. **Shift+⌥ Option (Alt)-drag** turns its whole group with it, mirrored on the other side of the dance floor.
-- Under **Edit fixture group**, **Turn inwards (°)** turns every member towards the middle (negative: outwards), mirrored left and right, so a symmetric rig stays symmetric. Type the exact value per fixture under **Heading (°)**.
+- Under **Fixture group tools**, **Turn inwards (°)** turns every member towards the middle (negative: outwards), mirrored left and right, so a symmetric rig stays symmetric. Type the exact value per fixture under **Heading (°)**.
 
 #### Aim at a target
 
@@ -90,11 +96,11 @@ In **Edit layout**, the **Aim** section of a selected PAR, uplight, moving head 
 - **Aim at** picks a target: the middle of the dance floor, the DJ booth, the back wall, audience left or right, over the audience, or **Own point**.
 - **Aim by clicking**, then click on the floor or a wall in Floor plan or 3D where the light should land. A dashed line from each lens shows the result before you click. Floor plan sets the point on the floor; 3D also reaches the walls. Esc cancels.
 - **Mirror to other side** copies the aim to the fixture across the room's centre line: the one at the mirrored position, or else the one whose name swaps Left/Right (Links/Rechts). Audience left becomes audience right and headings are mirrored. With **Whole group**, the group's fixtures on the selected fixture's side are copied to their partners.
-- **Undo aim** puts back the last aim change.
+- **Undo aim** puts back the last aim change, including after a patch refresh. Switching Stage or removing an affected fixture cancels the pending action.
 
 The layout stores the target, not only the angles, so a light keeps pointing at it when its stand, totem or the dance floor moves. What it sets depends on the fixture: a PAR or uplight gets a fixed direction; a moving head gets its home direction, and DMX pan and tilt move it from there; a laser gets the aim of its fan. Typing a heading or tilt, turning a fixture with Shift-drag or **Aim at dance floor** replaces the target with that direction. Targets come from the room and stage bounds (left is −X, as on the floor plan); move them in the layout file with `"targets": { "danceFloor": [0, 4, 0] }` and the same names (`booth`, `backWall`, `audienceLeft`, `audienceRight`, `overAudience`), in metres.
 
-A layout saved in the browser wins over the layout file the viewer was started with (`--rig`). To move one fixture from the file anyway, give its position a higher `"revision"` (1, then 2, ...): on the next load the browser takes that fixture's position from the file once and keeps everything else. The viewer reads the file when it starts, so restart it after editing the file.
+To update a fixture position from a saved `--rig` file, increase its position's `"revision"` and restart the viewer. For a Maestro Stage, use a layout exported for that Stage and retain its `source` identity. An unbound rig can supply the initial placement. Each saved Maestro Stage then owns its positions.
 
 ### Moving heads, stands and truss
 
@@ -111,7 +117,7 @@ Fixture positions and scenery are saved separately for each Maestro Stage in thi
 
 ### Build a fixture profile from a manual
 
-1. Open **Profiles** from the stage. Choose a catalog draft or select **Read PDF manual** and open the manufacturer’s text PDF. Extraction uses local Poppler and reads up to the first 120 pages of files up to 12 MB. Scans without selectable text need OCR first. Tables the parser cannot read completely are skipped.
+1. Open **More (⋯) → Fixture profiles** from the stage. Choose a catalog draft or select **Read PDF manual** and open the manufacturer’s text PDF. Extraction uses local Poppler and reads up to the first 120 pages of files up to 12 MB. Scans without selectable text need OCR first. Tables the parser cannot read completely are skipped.
 2. Select each DMX mode. Confirm channel order, addresses within the mode, role and proposed defaults against the cited chart. Expand **Manual values** to see the original value ranges. Maestro types and defaults are editable.
 3. **Compare Maestro JSON** loads a previous export side by side. Compare identical mode sizes carefully where the fixture has more than one personality with the same channel count. Include only the modes that belong to your hardware revision.
 4. Mark every included mode reviewed to enable **Download Maestro JSON**. In Maestro choose **Fixture Profiles → Add Profile → Upload Profile File**. The import adds a profile to the library. Follow [Add a fixture](#add-a-fixture) to patch an instance of that profile on the active Stage.
@@ -123,6 +129,8 @@ The catalog includes Ayra Compar 50, Showtec Shark Beam FX One, LightmaXX Nano S
 ![Cue editor with the palette picker open](screenshots/show-cue-editor.png)
 
 ### Browse cues in fullscreen or with hidden panels
+
+While Maestro Preview is active, the fullscreen bar identifies the preview and locks show transport. A preview started here displays its name when the returned parameters match. Stop Preview to resume cue navigation.
 
 With **Fullscreen** or **Hide panels** on, move the mouse or touch the screen to bring up a small bar at the bottom: the show, *Cue n / N · name*, and big **‹** and **›** buttons. It fades after about 3 seconds without input, so the picture stays clean. The keys work while it is hidden too:
 
@@ -149,7 +157,7 @@ Strobe and blinder limits stay with Maestro.
 
 ## Simulation and Art-Net in
 
-Open the signal menu in the top bar.
+Open the signal menu: click the live status chip in the top bar.
 
 - **Simulation** plays a cue without Art-Net: the one Maestro plays, any cue you choose, or the cue you are editing. Patterns, palettes and sliders come from Maestro; the movement is approximated with a steady 124 BPM pulse. Moving heads always aim at the dance floor in front of the booth, within Mover Range and at Mover Speed.
 - The simulation keeps what Maestro holds fixed on the Stage (for example a fixed Dimmer or Shutter, a lens or prism channel at 0) and keeps moving heads inside the share of pan and tilt Maestro may use. FX snapshots from FX Palettes are not simulated.
@@ -158,7 +166,7 @@ Open the signal menu in the top bar.
 
 ### How light is drawn
 
-Each light is drawn by its colour and its output separately, on a perceptual scale, so a PAR at 10% reads as a faint coloured light rather than a dark one. Fixture models differ in strength (a Shark Beam outshines a compact PAR), a narrow beam makes a smaller, brighter pool and a brighter shaft in haze, and overlapping pools add up. Lit lenses glow, and bright light blooms softly into its surroundings. The haze drifts: a slow smoke texture thins the scattered light in patches, more so with more **Preview haze**. A laser is drawn as a fan of thin beams in its colour that end in sharp dots where they land on a wall or the floor, or fade out in the haze. By default a laser shines over the audience: its fan passes about 2.6 m above the middle of the dance floor and keeps rising (at most 15° up). A laser you place from the fixture list stands 2.2 m high (its lens, as **Height (m)** shows), as on a tripod. Set its own **Downward tilt** (negative aims upwards) and **Heading** under **Edit layout → Beam and movement range**; both are stored in the layout. In the simulation it follows its zone (brightness, colour and movement); on Art-Net in it is read from common laser channels (on when Mode is above 0, colour from a Colour channel; Offset X/Y 0–127 set the position, with 64 in the middle, and 128–255 sweep automatically; Rotation Z 128–255 turns the fan, while 0–127 only turns the pattern and leaves the fan flat; Size X widens it unless Maestro drives Size X as the laser's dimmer; names such as Modes, Color or Rotation Z-Axis count too). The fan always spreads to both sides of where the laser points, and the zone's movement swings it left and right of centre, which is a likeness rather than its exact pattern. A fixture with a colour wheel (a `COLOR_WHEEL` channel on the Maestro Stage, such as the Laserworld CS-1000RGB MK3) is drawn only in the colours its wheel has, never in a mixed palette shade. In the simulation the palette colour snaps to the nearest wheel colour: the closest by RGB, with white folded in and both at full brightness, skipping "Original colour" and automatic effects. That is a best guess at how Maestro picks a wheel colour, so a warm gold may show as yellow or red. On Art-Net in the wheel channel's value is read after the fixture's manual where the viewer knows it (for the CS-1000: 0–24 original colour, 25–49 purple, 50–74 red, 75–99 yellow, 100–124 green, 125–149 cyan, 150–174 blue, 175–199 white, 200–224 automatic effect), else from the Stage's wheel. Original colour and automatic effects are no single colour and show as a slow cycle through the wheel's colours. The inspector names the wheel colour next to the channel. A fixture with a **Prism** channel splits its beam into thinner copies around the axis (0–7 out, then 3, 4, 5, 6 or 8 facets), turned by a **Prism rotation** channel. A **Gobo** channel lays a pattern into the pools on floor and walls (0–7 open, then dots, star, ring and breakup in turn, every 16 values) and breaks the beam up into shafts in the haze, turned by **Gobo rotation**. For both rotation channels, 0–127 sets an angle, 128–191 turns clockwise and 192–255 counterclockwise, slow to fast. Without the fixture's manual these ranges are a general guess; the Shark Beam FX One keeps its own three-lens Beam effect. A shutter or strobe channel on any fixture flashes the light, so Maestro's strobe cues show; without the fixture's manual the viewer assumes 0–9 (and the value Maestro holds when the shutter is open) is open and higher values strobe faster. **Preview haze** sets how much of the beams you see in the air.
+Each light is drawn by its colour and its output separately, on a perceptual scale, so a PAR at 10% reads as a faint coloured light rather than a dark one. Fixture models differ in strength (a Shark Beam outshines a compact PAR), a narrow beam makes a smaller, brighter pool and a brighter shaft in haze, and overlapping pools add up. Lit lenses glow, and bright light blooms softly into its surroundings. The haze drifts: a slow smoke texture thins the scattered light in patches, more so with more **Preview haze**. A laser is drawn as a fan of thin beams in its colour that end in sharp dots where they land on a wall or the floor, or fade out in the haze. By default a laser shines over the audience: its fan passes about 2.6 m above the middle of the dance floor and keeps rising (at most 15° up). A laser you place from the fixture list stands 2.2 m high (its lens, as **Height (m)** shows), as on a tripod. Set its own **Downward tilt** (negative aims upwards) and **Heading** under **Edit layout → Beam and movement range**; both are stored in the layout. The CS-1000RGB MK3's operation channel selects Off at 0–49, Sound-to-light at 50–99, Stand-alone at 100–149 and DMX at 150–255. For either autonomous mode the inspector shows unknown output and omits the fan. A fixed Stage mode also applies in Simulation. In DMX mode the preview uses the colour, offsets, rotation and size channels to approximate the fan. The fan always spreads to both sides of where the laser points, and the zone's movement swings it left and right of centre, which is a likeness rather than its exact pattern. A fixture with a colour wheel (a `COLOR_WHEEL` channel on the Maestro Stage, such as the Laserworld CS-1000RGB MK3) is drawn only in the colours its wheel has, never in a mixed palette shade. In the simulation the palette colour snaps to the nearest wheel colour: the closest by RGB, with white folded in and both at full brightness, skipping "Original colour" and automatic effects. That is a best guess at how Maestro picks a wheel colour, so a warm gold may show as yellow or red. On Art-Net in the wheel channel's value is read after the fixture's manual where the viewer knows it (for the CS-1000: 0–24 original colour, 25–49 purple, 50–74 red, 75–99 yellow, 100–124 green, 125–149 cyan, 150–174 blue, 175–199 white, 200–224 automatic effect), else from the Stage's wheel. Original colour and automatic effects are no single colour and show as a slow cycle through the wheel's colours. The inspector names the wheel colour next to the channel. A fixture with a **Prism** channel splits its beam into thinner copies around the axis (0–7 out, then 3, 4, 5, 6 or 8 facets), turned by a **Prism rotation** channel. A **Gobo** channel lays a pattern into the pools on floor and walls (0–7 open, then dots, star, ring and breakup in turn, every 16 values) and breaks the beam up into shafts in the haze, turned by **Gobo rotation**. For both rotation channels, 0–127 sets an angle, 128–191 turns clockwise and 192–255 counterclockwise, slow to fast. Without the fixture's manual these ranges are a general guess; the Shark Beam FX One keeps its own three-lens Beam effect. A shutter or strobe channel on any fixture flashes the light, so Maestro's strobe cues show; without the fixture's manual the viewer assumes 0–9 (and the value Maestro holds when the shutter is open) is open and higher values strobe faster. **Preview haze** sets how much of the beams you see in the air.
 
 ### Showtec Shark Beam FX One
 
@@ -173,11 +181,46 @@ The Shark's channels follow the DMX table in its manual (8- and 16-channel modes
 
 The manual gives no spread while the lenses rotate, so the viewer draws the turning beams 30° open. On Maestro these channels are usually fixed on the Stage or set by FX snapshots; in Simulation the Stage values apply (a Beam of 0 is one closed beam), and **Art-Net in** shows what the FX Palettes send.
 
+## Rehearse a track in 3D
+
+1. Choose **Rehearse → Open track…** and pick a local recording. You can select its Lightstage design file alongside it or drop both onto the stage. A previously saved timeline takes precedence. **Open prepared show…** appears when the viewer has a recording and design configured together.
+2. Click the waveform or play to the start of a section. Choose **Section**, **Show**, and **Cue**, then click **Add at playhead**. Use **Studio cues** for a first rehearsal offline. When connected, the show menu also lists the shows saved on Maestro.
+3. Add markers for the build-up, break and drop. Play through them or scrub backwards. Each marker selects its cue from that point until the next marker. Before the first marker, the stage is dark. Place a marker at 0:00 for an opening look.
+4. Click a marker below the waveform to jump to it. **Update marker** saves its section and cue. **Move here** moves the selected marker to the playhead. **Delete** removes it.
+5. For rhythmic patterns, check the estimated **BPM** and use **Set beat 1 here** on a downbeat to align the pulse. You can enter the tempo yourself. When the recording has no clear tempo, the preview uses changes in the audio level.
+
+The track clock drives the simulated cues, movement and beam effects in 3D. Playback, seeking and marker edits act locally. The browser saves the timeline and a snapshot of each linked cue and its palettes on this computer. Reopen the same recording at the same viewer address to recover it, including offline. After editing a cue in Maestro, select its current version and use **Update marker** to refresh its saved look. The existing Lexicon assignment links a whole show to a track for live use.
+
+With the stage focused, **Space** plays or pauses and **M** adds a marker. With the waveform focused, **← / →** seeks one second and **Shift + ← / →** seeks a tenth of a second.
+
+**Beatgrid** draws bar numbers and beat divisions on the waveform. **Full track** shows fewer lines on a long recording. Switch **Zoom** to **8 bars** to follow a phrase or **2 bars** to see every beat. The position readout gives the current bar and beat. **Snap to beat** aligns new or moved markers. The grid uses the local tempo and first beat for this recording.
+
+Use **Prev** and **Next** to step between markers. Click the current cue name to select it for editing. **Editing** identifies the marker that **Update marker** and **Move here** affect. **Loop transition** repeatedly plays the two bars before and after the selected marker. Click it again to release the loop.
+
+### Design a show for one recording
+
+1. Open your audio in **Rehearse**. In **Design track…**, choose **Melodic techno**, **Progressive house** or cues from the show selected on the timeline. **Suggest sections** compares sustained bass, energy and treble around phrase changes. Quiet or repetitive material can produce few suggestions. Check their timing against the recording.
+2. Choose **Audition** to hear a section and see its proposed cue. Closing the design returns you to your previous playback position. **Add markers** keeps existing markers, including any already at a suggested time. Use the timeline controls to change a section or cue.
+3. **Export design** downloads a shareable JSON file with the timeline, tempo, first beat and cue snapshots. The audio stays on your computer. To rehearse a design someone has prepared for you, open the exact audio file, select **Import design…**, then audition it. **Import timeline** applies it. **Replace timeline** replaces an existing design for that recording.
+4. Choose **Floor coverage** at a marker to see where the central beams of the placed, enabled moving heads and PARs land across the whole section. Each percentage uses lit samples from that fixture. **Inspect miss** pauses at its first sampled miss. Check the booth position and dance-floor dimensions in the layout first. The map samples the simulated beam axes and uses the room geometry, so photometric spread, split beams and physical alignment require a separate check.
+
+The melodic design reserves broad moving heads for the releases. Breaks retain an environmental wash, builds open the PARs, and the strongest proposed return gets a colour accent. The progressive design uses a beat-driven PAR chase. **Cues from selected show** ranks the actual cues by their zone brightness, intensity and motion. These are starting points for your review. A shared track design opens locally and can also carry entirely new cue snapshots.
+
+Open the signal menu and expand **Signal diagnostics** to check the Stage, controller, input, selected fixture and placement. In **Art-Net in**, the frame age measures time since the receiver accepted a packet for the chosen stream. Fullscreen keeps the active Stage, signal and controller Preview visible. The fixture placement list includes the reported mode and DMX address range.
+
+### Rehearse with Lexicon hot cues
+
+Open the audio in Rehearse, select that recording in Lexicon, and choose **Use Lexicon grid & hot cues**. The viewer checks filename, file size when supplied and duration. The source label shows **Incoming** for a record still in Lexicon’s preparation queue. **Refresh from Lexicon** reads the same record after pad or grid edits. Imported pads jump straight to their position while retaining play or pause. Their letters appear on the waveform alongside your lighting markers. Imported tempo changes drive the grid, beat snapping and the two-bar transition loop. Editing BPM or choosing **Set beat 1 here** switches to a manual grid. Refresh to use Lexicon again. Exporting a track design includes its library preparation for offline rehearsal.
+
+### Record and replay a Maestro passage
+
+In the signal menu (the live status chip), select **Art-Net in**, choose the sender and universe, then open **Art-Net Record & Replay**. **Record this stream** records the received frames at packet arrival. Press **Stop recording → Review capture** to replay, pause or seek and inspect the fixtures in 3D. **Save capture** downloads it for another session. **Open capture…** requires the same Stage and channel patch. **More** (⋯) has **Open capture…** and **Review last capture** too; both open the signal menu afterwards, where you play, seek and save. You can change the camera and the placement. Recording stops at ten minutes or 30,000 frames. Replay has its own clock and indicates a signal gap once a stream has been silent for three seconds. Captures contain lighting data.
+
 ## Music, Lexicon and haze
 
-- **Music → Maestro Audio** plays a local file through this computer's output. Patch that output to Maestro's Line In for audio-reactive cues.
+- **Music → Maestro** in the dock plays a local file through this computer's output. The play button chooses a file the first time; click the track name for its position and to choose another file. Patch that output to Maestro's Line In for audio-reactive cues.
 - The **link** button next to Load Show assigns the chosen show to a Lexicon track: connect Lexicon, search or use the selected track, then **Assign show to track**. The viewer writes a `[licht:…]` marker in the track comment and a tag in the MaestroDMX category.
-- **Preview haze** only changes how visible the beams are in the viewer. It does not control a fog machine (Maestro calls that Fog).
+- **Preview haze** (in the View popover, the chip at the bottom left of the stage) only changes how visible the beams are in the viewer. It does not control a fog machine (Maestro calls that Fog).
 
 ## Keyboard and mouse
 
@@ -189,6 +232,7 @@ The manual gives no spread while the lenses rotate, so the viewer draws the turn
 | Dropdown lists | Space, Enter or ↓ to open; arrows, Enter, Escape; type to jump |
 | Palette picker | Type to search; ↑↓ by row, ←→ by card, Enter to choose |
 | Close a menu or popover | Escape or click outside |
+| Open the signal menu, View popover or More menu | Tab to the chip or button, then Enter or Space |
 | Bring hidden panels back | Escape |
 | Place without snapping | Hold ⌥ Option (Alt) while dragging |
 | Turn a fixture / its group | Shift-drag / Shift+⌥-drag on the floor plan in Edit layout |

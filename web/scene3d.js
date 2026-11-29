@@ -452,6 +452,17 @@ export function aimMembers(rig, f, wholeGroup) {
   return wholeGroup && f.group ? placedIn(rig, f.group) : [f];
 }
 const snapshot = (f) => ({ f, yaw: f.position.yaw, pitch: f.position.pitch, aim: f.position.aim && structuredClone(f.position.aim) });
+// A Stage refresh constructs new fixture objects. A group undo is valid only
+// when every fixture in the operation still exists on this Stage.
+export function rebindAimSession(fixtures, pick, undo) {
+  const byId = new Map(fixtures.filter((f) => f.maestroId).map((f) => [f.maestroId, f]));
+  const current = byId.get(pick?.f.maestroId);
+  return {
+    pick: current ? { ...pick, f: current } : null,
+    undo: undo?.every(({ f }) => byId.has(f.maestroId))
+      ? undo.map((entry) => ({ ...entry, f: byId.get(entry.f.maestroId) })) : null,
+  };
+}
 // Undo for the last aim change: puts heading, tilt and target back as they were.
 export function restoreAim(undo) {
   for (const { f, yaw, pitch, aim } of undo || []) {
@@ -730,7 +741,7 @@ function paintItem(c, q, bloom) {
     c.stroke();
   }
 }
-function bloomPass(ctx, queue, smokeAmount = 0) {
+function bloomPass(ctx, queue, smokeAmount, now) {
   const first = queue.findIndex(isLight);
   if (first < 0) return;
   const W = ctx.canvas.width, H = ctx.canvas.height;
@@ -745,7 +756,7 @@ function bloomPass(ctx, queue, smokeAmount = 0) {
   // Solids drawn before the first light have nothing to hide.
   for (let i = first; i < queue.length; i++) paintItem(b, queue[i], true);
   b.resetTransform();
-  applySmoke(b, w, h, smokeAmount, performance.now());
+  applySmoke(b, w, h, smokeAmount, now);
   ctx.save();
   ctx.resetTransform();
   ctx.globalCompositeOperation = "lighter";
@@ -773,7 +784,7 @@ function bloomPass(ctx, queue, smokeAmount = 0) {
   ctx.restore();
 }
 
-export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show = false, walls = false) {
+export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show = false, walls = false, now = performance.now()) {
   // The room the light lands in: always the floor, and walls when they are switched on.
   const room = roomOf(rig);
   const planes = walls ? room.walls : [];
@@ -1197,7 +1208,7 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
   rig.fixtures.forEach((f, i) => {
     if (f.position.placed === false) return;
     const w = world(rig, f),
-      state = photometry(f, values(f, i)),
+      state = photometry(f, values(f, i), now),
       ray = beamRay(rig, f, state);
     const { p, d, hit, spread } = ray,
       beam = ["par", "moving", "flood"].includes(f.kind);
@@ -1218,7 +1229,7 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
             hit[1].toFixed(2) +
             " m"
           : "Beam centre above or parallel to the floor";
-    const fx = lensEffect(f, { ...state, spread });
+    const fx = lensEffect(f, { ...state, spread }, now);
     // A gobo masks the light that lands and breaks the beam up into shafts in the haze.
     const gobo = state.gobo && { ...state.gobo, rgb: light.hue, power: light.power };
     if (active && beam) {
@@ -1394,6 +1405,6 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
   queue.sort((a, b) => a.layer - b.layer || b.depth - a.depth);
   for (const q of queue) paintItem(ctx, q, false);
   // Moving haze: how much the smoke texture thins the light, with the Preview haze setting.
-  bloomPass(ctx, queue, haze.strength > 0 ? Math.min(0.9, 0.35 + 0.35 * haze.strength) : 0);
+  bloomPass(ctx, queue, haze.strength > 0 ? Math.min(0.9, 0.35 + 0.35 * haze.strength) : 0, now);
   return { hits: pick.sort((a, b) => b.depth - a.depth), result };
 }

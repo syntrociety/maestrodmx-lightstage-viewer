@@ -118,19 +118,19 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
 }
 .hudTop > * { pointer-events: auto; }
 .brand { display: flex; align-items: center; gap: 12px; height: var(--bar); padding: 0 18px 0 14px; min-width: 0; overflow: hidden; }
-@media (max-width: 1240px) { .brand > strong, .brand > .divider { display: none; } }
+@media (max-width: 1366px) { .brand > strong, .brand > .divider { display: none; } }
 .brand .logo { color: var(--accent); flex: none; }
 .brand strong { font-size: 17px; letter-spacing: -0.02em; }
-.brand h1 { font-size: 17px; font-weight: 600; white-space: nowrap; flex: none; }
-#stageSource { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+.brand h1 { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#stageSource { display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand .divider { height: 22px; align-self: center; margin: 0; }
 .topActions { display: flex; align-items: center; gap: 8px; }
 .chip {
   display: flex; align-items: center; height: var(--bar); padding: 0 16px; border-radius: 14px;
   font: 600 12px var(--mono); letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
 }
-#status { display: flex; align-items: center; gap: 10px; color: var(--soft); }
-#status::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
+#status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
+#status::before { content: ""; display: inline-block; vertical-align: 1px; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
 #status[data-state="live"] { color: var(--accent); }
 #status[data-state="waiting"] { color: var(--warn); }
 #status[data-state="demo"] { color: #8fd3ff; }
@@ -238,9 +238,7 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
 }
 .outputTile .eyebrow { color: rgba(255, 255, 255, 0.9); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 .outputTile strong { font-size: 28px; line-height: 1; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
-#modePanel { margin-top: 6px; border-top: 1px solid var(--line); }
 #patchInfo { white-space: pre-line; }
-.channelHeading { border-top: 1px solid var(--line); padding-top: 14px; }
 #channels {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px;
   max-height: 300px; overflow: auto; margin-bottom: 10px;
@@ -274,11 +272,6 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
   font: 11px var(--mono); color: var(--soft); letter-spacing: 0.02em;
 }
 #landing:empty { display: none; }
-.cameraTools { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 5px 0 12px; border-radius: 12px; font-size: 12.5px; }
-.cameraTools label { display: flex; align-items: center; gap: 8px; }
-.cameraTools select, .cameraTools input, .cameraTools button { height: 34px; min-height: 34px; padding: 0 10px; font-size: 13px; }
-.cameraTools button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-wash); }
-#eyeHeight { width: 5.5em; }
 
 /* Dock: every group is a label row above a 44px control row, so controls share one line. */
 .hudDock {
@@ -304,8 +297,6 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
 #maestroShow { width: clamp(170px, 15vw, 240px); }
 .pickerRow { display: flex; gap: 6px; }
 .dockDivider { width: 1px; height: 66px; flex: none; background: var(--line-strong); }
-.dockMusic { flex: 1 1 220px; }
-.musicText { display: grid; align-content: center; min-width: 0; flex: 1; height: 44px; }
 #musicFileName { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #musicPlayer { width: 100%; height: 34px; }
 #musicError { color: var(--warn); font-size: 12px; }
@@ -315,7 +306,6 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
 .lexiconTools .pickerRow input { flex: 1; }
 .lexiconTools select { width: 100%; }
 .lexiconConnection { display: grid; gap: 8px; }
-.hazeControl { width: 170px; flex: none; }
 .hazeControl > .eyebrow { display: flex; justify-content: space-between; }
 .hazeControl output { color: var(--accent); }
 .hazeControl input { width: 100%; height: 24px; margin: 0; }
@@ -395,6 +385,23 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
 :is(.panelsHidden, .stageFullscreenFallback) .hudLeft, :is(.panelsHidden, .stageFullscreenFallback) .hudRight, :is(.panelsHidden, .stageFullscreenFallback) .hudCamera, :is(.panelsHidden, .stageFullscreenFallback) .hudDock,
 :is(.panelsHidden, .stageFullscreenFallback) .cueWorkspace, :is(.panelsHidden, .stageFullscreenFallback) .brand, :is(.panelsHidden, .stageFullscreenFallback) .hudTop > .switch, :is(.panelsHidden, .stageFullscreenFallback) .toast { display: none !important; }
 :is(.panelsHidden, .stageFullscreenFallback) .hudTop { justify-content: flex-end; }
+.stageSignalSummary { display: none; min-width: 0; max-width: 38vw; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 8px 12px; color: var(--soft); font-size: 12px; }
+:is(.panelsHidden, .stageFullscreenFallback, :fullscreen) .stageSignalSummary { display: block; }
+:fullscreen .hudTop .brand { display: none; }
+#signalDiagnostics dl { display: grid; grid-template-columns: auto 1fr; margin: 8px 0 3px; gap: 5px 10px; font-size: 12px; }
+#signalDiagnostics dt { color: var(--muted); }
+#signalDiagnostics dd { margin: 0; overflow-wrap: anywhere; }
+#frameAge { font-variant-numeric: tabular-nums; color: var(--soft); }
+#chromePreview { color: var(--warn); }
+#captureLamp { color: #ff9886; }
+.replaying .dockShow, .replaying .hudLeft { display: none; }
+#preparedTracks { max-width: 16rem; }
+#captureTools { font-size: 12px; }
+.captureActions { display: flex; flex-wrap: wrap; gap: 5px; margin-block: 6px; }
+#captureTools button, .captureLoad { min-height: 29px; height: auto; padding: 5px 8px; font-size: 12px; }
+.captureLoad { position: relative; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; }
+.captureLoad input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+#captureSeek { display: block; width: 100%; } #captureMessage:empty { display: none; }
 
 
 @media (max-width: 1240px) {
@@ -402,8 +409,6 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
   .dockShow { flex: 1 1 100%; }
   .dockShow .showPicker { margin-left: auto; }
   .dockDivider { display: none; }
-  .hudCamera { display: none; }
-  :root { --dock: 216px; }
 }
 @media (max-width: 1000px), (max-height: 640px) {
   :root { --top: 0px; --dock: 0px; }
@@ -430,14 +435,9 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
   .showPicker .controlRow #maestroShow { flex: 1; width: auto; }
 }
 
-@media (max-width: 1360px) { #stageSource { display: none; } }
 @media (max-width: 1000px) {
   .topActions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
   #signalMenu { min-width: 0; max-width: 100%; }
-  .chip { max-width: 100%; overflow: hidden; }
-  #status { min-width: 0; overflow: hidden; text-overflow: ellipsis; display: block; }
-  #status::before { display: inline-block; margin-right: 8px; vertical-align: middle; }
-  .cameraTools { flex-wrap: wrap; max-width: 100%; }
 }
 @media (max-width: 1000px), (max-height: 640px) {
   .cueEditor { overflow: visible; }
@@ -466,16 +466,12 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
 #editor > h2 { display: none; }
 
 /* Maestro connection lamp */
-.lamp { gap: 10px; color: var(--soft); cursor: default; }
 .lampDot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
 .lamp[data-state="on"] .lampDot { background: #46e08a; box-shadow: 0 0 6px #46e08a, 0 0 14px rgba(70, 224, 138, 0.6); }
-.lamp[data-state="on"] { border-color: rgba(70, 224, 138, 0.35); }
 .lamp[data-state="off"] .lampDot { background: #ff5b4f; box-shadow: 0 0 10px rgba(255, 91, 79, 0.7); }
-.lamp[data-state="off"] { color: #ff8a80; border-color: rgba(255, 91, 79, 0.45); }
 .lamp[data-state="checking"] .lampDot { animation: lampPulse 1.2s ease-in-out infinite; }
 @keyframes lampPulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .lamp[data-state="checking"] .lampDot { animation: none; } }
-@media (max-width: 1240px) { .lamp { padding: 0 14px; font-size: 0; gap: 0; } }
 
 .toast[data-state="error"] { color: var(--warn); border-color: rgba(255, 178, 62, 0.5); background: rgba(40, 26, 4, 0.94); }
 .toast[data-state="pending"] { color: var(--soft); }
@@ -578,8 +574,6 @@ input, textarea { caret-color: var(--accent); }
 .musicLine { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
 .musicLine #musicFileName { min-width: 0; }
 #musicTime { flex: none; }
-.dockMusic { min-width: 250px; }
-.cameraTools select { padding: 0 28px 0 10px; background-position: right 9px center; }
 
 /* ---------- Micro-animations ---------- */
 :root { --ease: cubic-bezier(0.2, 0.8, 0.2, 1); --ease-out: cubic-bezier(0.16, 1, 0.3, 1); }
@@ -785,7 +779,6 @@ select[aria-expanded="true"] { border-color: var(--accent); }
 .zoneButton { grid-template-columns: 10px minmax(0, 1fr) auto; }
 .zoneName { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Text in a select sits on the vertical centre in Safari only when line-height matches its height */
-.cameraTools select { line-height: 32px; }
 .controlRow > select, .cueTiming select { line-height: 42px; }
 .hudRight select, .zoneCard select, .field select { line-height: 38px; }
 
@@ -793,8 +786,6 @@ select[aria-expanded="true"] { border-color: var(--accent); }
 @keyframes pulseText { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .cueLoading { animation: none; } }
 
-.fixtureProfilesLink { text-decoration: none; color: var(--ink); }
-:is(.panelsHidden, .stageFullscreenFallback) :is(.fixtureProfilesLink, .donateLink) { display: none; }
 .donateLink { text-decoration: none; }
 #aimPanel .aimSwitch { margin: 0 0 8px; }
 #aimPanel .aimActions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
@@ -811,4 +802,245 @@ canvas.aiming { cursor: crosshair; }
 .cueOverlayMessage { color: var(--warn); }
 .cueOverlayMessage:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .cueOverlay { transition: none; } }
+
+.rehearsalPanel {
+  position: fixed; z-index: 5; left: var(--gap); right: var(--gap); bottom: var(--gap);
+  display: grid; gap: 10px; padding: 14px 18px; border-radius: 18px; background: var(--glass-strong);
+}
+.rehearsing :is(.hudLeft, .hudRight, .hudDock, #landing) { display: none; }
+.rehearsing .hudCamera { bottom: calc(var(--rehearsal-height, 200px) + var(--gap) + 6px); max-width: calc(100% - 2 * var(--gap)); }
+.rehearsing .stageViewport { bottom: calc(var(--rehearsal-height, 200px) + var(--gap)); }
+:is(.panelsHidden, .stageFullscreenFallback) .rehearsalPanel { display: none; }
+.rehearsing:is(.panelsHidden, .stageFullscreenFallback) .stageViewport { bottom: 0; }
+.rehearsalHead, .rehearsalTimeline, .rehearsalTools, .rehearsalMarkers, .markerEdits { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rehearsalHead h2 { margin: 0 6px 0 0; font-size: 17px; }
+.rehearsalPanel button, .rehearsalPanel select, .rehearsalPanel input[type=number] { height: 34px; min-height: 34px; padding: 0 10px; font-size: 13px; }
+.rehearsalHead .trackTitle, .rehearsalNow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rehearsalHead .trackTitle { flex: 1; color: var(--soft); }
+.rehearsalNow { max-width: 38%; color: var(--accent); font-weight: 600; }
+#rehearsalPlay { width: 68px; }
+#rehearsalTime { color: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+.timelineNav, .timelineNav > div, .timelineNav label { display: flex; align-items: center; gap: 6px; }
+.timelineNav { justify-content: space-between; gap: 10px; }
+.timelineNav, #editingMarkerLabel { color: var(--soft); font-size: 12px; }
+.timelineNav button, .timelineNav select { min-height: 27px; height: 27px; padding-block: 0; font-size: 12px; }
+.timelineNav button[aria-pressed=true] { color: var(--accent); border-color: var(--accent); }
+#beatReadout { margin-right: auto; font-variant-numeric: tabular-nums; }
+#editingMarkerLabel { max-width: 19ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rehearsalHead .rehearsalNow { border: 0; background: transparent; }
+.waveTrack { position: relative; flex: 1; height: 64px; overflow: hidden; background: #131c23; border: 1px solid var(--line-strong); border-radius: 8px; }
+.waveTrack canvas, #wavePins, #waveSeek { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
+#waveSeek { opacity: 0; cursor: crosshair; }
+.waveTrack:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+#waveCursor, #wavePins i { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+#waveCursor { width: 2px; background: white; left: 0; }
+#wavePins i { border-left: 2px solid var(--marker, #9cb3bd); }
+[data-section="Build-up"] { --marker: #e8b677; } [data-section="Break"] { --marker: #88ade6; }
+[data-section="Drop"] { --marker: #d5ed77; } [data-section="Outro"] { --marker: #b89ad9; }
+#waveState { position: absolute; inset: 0; display: grid; place-content: center; color: var(--soft); font-size: 12px; }
+.rehearsalTools { align-items: flex-end; }
+.rehearsalTools label { display: grid; gap: 3px; min-width: 0; color: var(--soft); font-size: 12px; }
+.rehearsalTools select { min-width: 100px; max-width: 22vw; }
+.rehearsalTools .tempoField { margin-left: auto; width: 76px; }
+.djPreparation, #djPads { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.djPreparation { flex-wrap: wrap; }
+#djGridSource { font-size: 12px; color: var(--muted); }
+#djPads { overflow-x: auto; }
+#djPads button { white-space: nowrap; border-bottom: 3px solid var(--pad-color, #8bbac8); font-size: 12px; }
+#wavePins .djPin { top: auto; bottom: 2px; height: 15px; padding: 0 2px; color: white; font: bold 10px monospace; background: #171c23; border-color: var(--pad-color, #8bbac8); }
+.markerRail { flex: 1; display: flex; gap: 6px; overflow-x: auto; }
+.markerRail button { border-left: 3px solid var(--marker, #9cb3bd); flex: none; }
+.markerRail [aria-current=time] { color: var(--accent); }
+.markerRail [aria-pressed=true] { background: var(--accent-wash); outline: 1px solid var(--accent); outline-offset: -2px; }
+.markerEdits { gap: 4px; }
+.rehearsalMarkers:has(.markerRail[hidden]):has(.markerEdits[hidden]), #rehearsalMessage:empty { display: none; }
+#rehearsalMessage { margin: 0; color: var(--soft); font-size: 12px; }
+.trackDesign {
+  position: fixed; inset: 76px var(--gap) auto auto; margin: 0; padding: 18px; width: min(440px, 46vw);
+  max-height: calc(100dvh - 100px); overflow: auto; color: var(--ink); background: var(--glass-strong);
+}
+.trackDesign[open] { display: grid; gap: 12px; }
+.trackDesign::backdrop { background: rgb(0 0 0 / 18%); }
+.trackDesign header, .trackDesign footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.trackDesign h2, .trackDesign p { margin: 0; }
+.trackDesign h2 { font-size: 20px; }
+.trackDesign .trackTitle, #designMessage, #designRows small { color: var(--soft); font-size: 12px; }
+.trackDesign .trackTitle { overflow-wrap: anywhere; }
+.trackDesign footer { justify-content: flex-start; padding-top: 10px; border-top: 1px solid var(--line); }
+.trackDesign button, .trackDesign select { min-height: 32px; height: auto; padding: 6px 10px; font-size: 13px; }
+.designStyle { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; }
+.designStyle label { grid-column: 1 / -1; color: var(--soft); font-size: 12px; }
+#designRows { display: grid; gap: 4px; max-height: 35vh; overflow: auto; list-style: none; padding: 0; margin: 0; }
+#designRows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; padding: 6px 8px; border-left: 3px solid var(--marker, #93b3b0); }
+#designRows li strong { font-size: 13px; }
+#designRows li small { grid-column: 1; }
+#designRows li button { grid-column: 2; grid-row: 1 / 3; align-self: center; }
+#designMessage:empty, #designRows:empty { display: none; }
+#coverageMap { width: 100%; height: auto; border-radius: 8px; }
+#coverageText, #coverageRows { font-size: 12px; color: var(--soft); }
+#coverageRows { display: grid; gap: 4px; max-height: 30vh; overflow: auto; padding: 0; margin: 0; list-style: none; }
+#coverageRows li { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 25px; }
+@media (max-width: 1000px), (max-height: 640px) {
+  .rehearsalPanel { position: relative; inset: auto; }
+  .rehearsalTools, .rehearsalMarkers { flex-wrap: wrap; }
+  .rehearsing .hudCamera, .rehearsing .stageViewport { bottom: auto; }
+}
 .donateLink:hover { color: var(--accent); }
+
+/* ---------- Calm HUD: one top bar, a View popover, a compact dock, folded panel sections ---------- */
+/* Top bar: brand and layout | view switch | live status and icon actions. Never wraps on a laptop. */
+.hudTop { justify-content: flex-start; }
+.brand { flex: 0 1 auto; padding: 0 16px 0 14px; }
+.brandName { display: grid; gap: 1px; min-width: 0; }
+.viewSwitch { margin-inline: auto; flex: none; }
+.topActions { flex: none; min-width: 0; }
+.chip .chevron { flex: none; color: var(--muted); transition: transform 0.16s var(--ease); }
+.popover[open] > summary .chevron { transform: rotate(180deg); }
+.liveChip { gap: 10px; max-width: 360px; min-width: 0; padding: 0 14px; }
+.liveChip .lamp { display: inline-flex; align-items: center; gap: 8px; padding-right: 12px; border-right: 1px solid var(--line-strong); color: var(--soft); flex: none; }
+.liveChip:has(.lamp[data-state="off"]) { border-color: rgba(255, 91, 79, 0.45); }
+.liveChip:has(.lamp[data-state="off"]) .lamp { color: #ff8a80; }
+#signalMenu .popPanel h2.eyebrow { font-size: 11px; }
+#frameAge, #captureLamp { flex: none; }
+:is(.panelsHidden, .stageFullscreenFallback) :is(#edit, #moreMenu) { display: none; }
+
+/* More menu: low-frequency actions as a list. */
+.menuPanel { width: 300px; gap: 2px; padding: 8px; }
+.menuPanel .eyebrow { padding: 10px 10px 4px; font-size: 10.5px; }
+.menuPanel .eyebrow:first-child { padding-top: 4px; }
+.menuItem {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 10px;
+  border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink);
+  font: 500 14px var(--sans); text-align: left; text-decoration: none; cursor: pointer;
+}
+.menuItem > svg { flex: none; color: var(--soft); }
+.menuItem small { display: block; margin-top: 1px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.menuPanel .menuItem:hover:not(:disabled), .menuPanel .menuItem:focus-visible, .menuPanel .menuItem:focus-within { background: var(--control-hover); border-color: transparent; }
+.menuPanel .menuItem.donateLink:hover > svg { color: var(--accent); }
+.menuItem:disabled { opacity: 0.45; cursor: default; }
+
+/* View chip on the stage (bottom left) and its popover: haze for every view, camera and room in 3D. */
+.hudCamera { align-items: flex-end; }
+.viewChip {
+  gap: 9px; height: 44px; padding: 0 14px; border-radius: 12px;
+  font: 500 12px var(--mono); letter-spacing: 0.02em; text-transform: none; color: var(--soft);
+}
+.viewChip > svg:first-child { flex: none; color: var(--accent); }
+.viewSummary { color: var(--muted); }
+.viewSummary:not(:empty)::before { content: "·"; margin-right: 9px; }
+.popover.start .popPanel { left: 0; right: auto; }
+details.popover.start.up[open] > .popPanel { transform-origin: bottom left; }
+.viewPanel { width: 330px; gap: 14px; }
+.viewPanel .hazeControl { display: grid; gap: 10px; }
+.viewPanel .cameraTools { display: grid; gap: 8px; }
+.viewPanel .cameraTools h2.eyebrow { padding-top: 6px; border-top: 1px solid var(--line); padding-top: 14px; }
+.viewPanel .cameraTools h2.eyebrow ~ h2.eyebrow { margin-top: 4px; }
+.cameraFields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 4px; }
+#eyeHeight { width: 100%; }
+.toggleButton {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px;
+  padding: 8px 12px; text-align: left; border-color: var(--line); background: rgba(255, 255, 255, 0.025);
+}
+.toggleButton small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.toggleButton::after {
+  content: ""; flex: none; width: 40px; height: 24px; border-radius: 12px;
+  background: radial-gradient(circle at 12px 50%, #8f9a96 0 8px, transparent 8.5px), rgba(255, 255, 255, 0.13);
+  transition: background 0.16s var(--ease);
+}
+.toggleButton[aria-pressed="true"]::after { background: radial-gradient(circle at 28px 50%, var(--accent-ink) 0 8px, transparent 8.5px), var(--accent); }
+
+/* Dock: the show, its cue and transport; the show picker is one joined control; music is compact. */
+.joined { display: flex; min-width: 0; }
+.joined > select { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.joined .primary { border-top-left-radius: 0; border-bottom-left-radius: 0; height: 44px; min-height: 44px; white-space: nowrap; }
+.dockMusic { margin-left: auto; flex: 0 1 290px; min-width: 0; }
+.dockMusic .controlRow > .musicMenu { flex: 1 1 auto; min-width: 0; }
+.musicSummary {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; padding: 0 12px;
+  border: 1px solid var(--line-strong); border-radius: 10px; background: var(--control); color: var(--soft); font-size: 13px; min-width: 0;
+}
+.musicSummary:hover { background: var(--control-hover); }
+.musicMenu[open] > .musicSummary { border-color: var(--accent); }
+.musicSummaryName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.musicPanel { width: 340px; }
+.musicPanel .musicText { display: grid; gap: 8px; }
+#musicPick { justify-self: start; display: inline-flex; align-items: center; gap: 8px; }
+
+/* Right panel: DMX mode, channels and the layout editor fold into sections. */
+details.section { border-top: 1px solid var(--line); }
+details.section > summary {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 0;
+  font-size: 14px; font-weight: 600; color: var(--ink);
+}
+details.section > summary::before, details.section[open] > summary::before { content: none; }
+details.section > summary::after {
+  content: ""; flex: none; width: 14px; height: 14px; margin-left: auto; transition: transform 0.16s var(--ease);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none' stroke='%239da8a4' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 5.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E") center / 14px no-repeat;
+  transform: rotate(-90deg);
+}
+details.section[open] > summary::after { transform: none; }
+details.section > summary:hover { color: var(--accent); }
+details.section[open] { padding-bottom: 12px; }
+.sectionMeta { margin-left: auto; font: 500 11px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sectionMeta + * { margin-left: 0; }
+details.section > summary:has(.sectionMeta)::after { margin-left: 0; }
+.inspectorHead + .outputRow { margin-bottom: 14px; }
+.itemPicker select { font-weight: 600; }
+.sectionBlock { padding-bottom: 4px; }
+.editorFooter { margin-top: 0; padding-top: 14px; border-top: 1px solid var(--line); }
+details.placement { display: block; margin: 0; padding-bottom: 0; border-top: 0; border-bottom: 0; }
+details.placement[open] { padding-bottom: 14px; }
+.placementBody { display: grid; gap: 10px; }
+.placementHead { gap: 10px; align-items: flex-start; }
+.placementHead .hint { margin: 0 !important; }
+#placementCount { color: var(--soft); }
+
+/* Laptops: tighten the bar before anything wraps. */
+@media (max-width: 1360px) {
+  .switch button { padding: 0 13px; }
+  .liveChip { max-width: 380px; }
+}
+@media (max-width: 1100px) {
+  #stageSource { display: none; }
+  .lampName { display: none; }
+  .liveChip .lamp { padding-right: 10px; }
+  .liveChip { max-width: 230px; }
+  .nowPlaying { width: clamp(150px, 16vw, 220px); }
+  .dockMusic { flex-basis: 220px; }
+}
+@media (max-width: 1240px) {
+  .hudDock { flex-wrap: nowrap; }
+  .dockShow { flex: 0 1 auto; }
+  .dockShow .showPicker { margin-left: 0; }
+}
+/* Narrow: the view switch gets its own row and fills it; nothing scrolls sideways. */
+@media (max-width: 1000px) {
+  .hudTop { flex-wrap: wrap; row-gap: 10px; }
+  .brand { flex: 1 1 0; }
+  .viewSwitch { order: 3; flex: 1 1 100%; margin: 0; overflow: hidden; }
+  .viewSwitch button { flex: 1 1 auto; padding: 0 8px; }
+  .viewSwitch .divider { margin-inline: 2px; }
+  .topActions { flex-wrap: nowrap; max-width: none; }
+  .hudDock { flex-wrap: wrap; }
+  .dockMusic { margin-left: 0; flex: 1 1 100%; }
+  .popover.start .popPanel { left: 16px; right: 16px; }
+}
+@media (max-width: 520px) {
+  .liveChip { max-width: 150px; }
+  .topActions { gap: 6px; }
+  .topActions .iconButton.glass { width: 44px; height: 44px; }
+  .chip { height: 44px; }
+  .brand { height: 44px; padding: 0 12px; }
+  .brand .logo { display: none; }
+}
+/* Popovers sit above the panels and stay legible: a nested backdrop blur does not apply inside glass. */
+.popPanel { background: rgba(10, 13, 15, 0.97); }
+.hudCamera:has(.popover[open]), .hudDock:has(.popover[open]) { z-index: 7; }
+.popPanel h2.eyebrow { font-size: 11px; letter-spacing: 0.12em; }
+.joined > select { height: 44px; min-height: 44px; line-height: 42px; }
+@media (min-width: 1001px) and (max-width: 1100px) {
+  .brand { min-width: 140px; }
+  .topActions { gap: 6px; }
+  .topActions .iconButton.glass { width: 46px; }
+  .liveChip { max-width: 200px; }
+}

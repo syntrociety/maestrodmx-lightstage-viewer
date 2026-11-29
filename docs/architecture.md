@@ -23,7 +23,10 @@ The HTTP server accepts only the loopback host names `127.0.0.1:<port>` and `loc
 
 | Route | Method | Purpose |
 | --- | --- | --- |
-| `/frame?stream=` | GET | Latest Art-Net slots for a sender/universe. |
+| `/frame?stream=` | GET | Latest Art-Net slots for a sender/universe and the age of the last accepted packet in milliseconds. |
+| `/api/capture-start`, `/api/capture-stop` | POST | Start or finish one bounded receiver-side recording of the selected stream. |
+| `/api/capture-status`, `/api/capture?id=…` | GET | Capture status and the finished recording with monotonic offsets, sequences and base64 slots. |
+| `/api/rehearsal-files`, `/prepared/<index>/audio`, `/prepared/<index>/design` | GET | Prepared audio/design pairs explicitly supplied on the command line. The browser selects a fixed numeric index. |
 | `/rig.json` | GET | The layout passed with `--rig`. |
 | `/api/stage` | GET | Reads patch records, channel order, mode names when available, and fixture groups from the active Maestro Stage. The browser expands fixture repeats. |
 | `/api/fixture-manual` | POST | Reads a PDF locally and returns a draft for review in `/profiles`. |
@@ -56,12 +59,18 @@ The HTTP server accepts only the loopback host names `127.0.0.1:<port>` and `loc
 | `scene3d.js` | 3D projection, beams with haze and floor pools, model housings, Show mode (dark room) with floor sheen, walls from `roomOf` (cone sections on each plane, `section`, `rayExit`), laser fans (`laserFan`), prism facets (`prismFacets`), procedural gobo masks, the cinematic camera (`cinematicShots`, `blendPose`, `cinematicPose`), and one bloom pass with a drifting smoke texture: light is drawn sharp, then into a half-resolution buffer that is blurred once (`ctx.filter`, or downscaled copies where the browser does not blur, as in Safari). |
 | `models.js` | Model recognition and drawings (2D canvas and SVG illustrations), and the Showtec Shark Beam FX One DMX table (zoom, Beam lens effects, strobe, colour macros). |
 | `simulate.js` | Cue simulation from patterns and palettes, and mover aiming at the dance floor. |
+| `rehearsal.js`, `rehearsal-panel.js` | Browser-local waveform analysis, track clock, section markers and offline cue snapshots. Rehearsal reads the Maestro show catalogue through GET requests and uses the same 3D renderer as the stage. |
+| `track-design.js`, `track-design-panel.js` | Section proposals from quarter-second envelopes, cue design, reversible audition, portable JSON import and export. |
+| `coverage.js` | Samples the active recording section with the same simulation, photometry and central ray as the 3D view. |
+| `beatgrid.js`, `capture.js` | Adaptive beatgrid and zoom window, local recording controls and read-only Art-Net replay with patch matching. |
 | `maestro.js` | Playback polling, zones panel, transport, Maestro lamp. |
 | `cues.js` | Show workspace: cue list, cue editor, palette picker, Preview and Save. |
 | `editor.js`, `modes.js` | Layout editor, placement list, DMX modes for local layouts. |
 | `ui.js` | Replaces native dropdown pop-ups with a HUD list (mouse and keyboard; touch keeps the native picker). |
 | `state.js` | Shared state, `api()`, the confirm dialog and slider fill. |
 | `showlink.js` | Show selection and Lexicon assignment. |
+
+Track design files use `format: "lightstage-track-show"` and `version: 1`. The `recording` object contains the file name, SHA-256 of the original bytes and decoded duration in milliseconds. The `plan` is the versioned rehearsal timeline. Each marker stores its absolute time in milliseconds and a reference to a cue snapshot including show ID, cue ID, zone parameters and palettes. A matching audio hash and valid snapshots are required on import. Times stay attached to the same mix when an audio file is renamed. User-authored Maestro cues remain usable offline as snapshots. Hardware show exports use Maestro’s separate SHOW format.
 
 New files under `web/` must be added to `ASSETS` in `viewer.py`; the server serves nothing else.
 
@@ -73,4 +82,5 @@ The browser stores visual layout drafts by Maestro Stage ID under `lightstage/st
 python3 -m unittest -v        # Art-Net decoding, cue merging and validation, backups, palettes, Stage outputs
 node test_geometry.mjs        # layout and beam geometry
 node test_stagelink.mjs       # Stage merge, simulation, mover aiming, snapping
+node --test test_*.mjs        # all frontend tests, including waveform, beat grid and cue markers
 ```

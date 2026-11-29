@@ -1,4 +1,5 @@
 import { wheelStops } from "./fixture.js";
+import { modelOf } from "./models.js";
 // Maestro owns the Stage: fixture names, patch, channel order and fixture groups.
 // The viewer keeps only what Maestro does not know: 3D position, beam optics and drawing style.
 const roles = {
@@ -25,6 +26,17 @@ function wheelFrom(attributes) {
   if (index < 0) return undefined;
   const stops = wheelStops(attributes[index].colorWheelSetting.colors);
   return stops.length ? { index, stops } : undefined;
+}
+
+const modelKinds = { laser: "laser", shark: "moving", mhl74: "moving", compar: "par", bbp94: "flood", nano: "par", fog: "monitor", decoder: "monitor" };
+
+function profileKind(unit) {
+  if (/^lasers?$/i.test(unit.profileCategory || "")) return "laser";
+  const model = modelOf(unit);
+  if (modelKinds[model]) return modelKinds[model];
+  if (/^moving heads?$/i.test(unit.profileCategory || "")) return "moving";
+  if (/^floodlights?$/i.test(unit.profileCategory || "")) return "flood";
+  if (/^pars?$/i.test(unit.profileCategory || "")) return "par";
 }
 
 function kindFor(types) {
@@ -73,9 +85,18 @@ export function mergeStage(rig, stage) {
       const statics = attributes.map((a) => (Number.isInteger(a.static) ? a.static : null));
       const limit = (type) => attributes.find((a) => a.type === type && Array.isArray(a.range))?.range;
       const mode = unit.modeName || "Maestro Stage";
+      const sameProfile = unit.profileModeId && unit.profileModeId === local?.profileModeId;
+      const profileName = unit.profileName || (sameProfile && local.profileName);
+      const inferred = profileKind({ ...unit, profileName });
+      // Older Stage drafts marked unrecognised lasers as monitors or moving heads.
+      // Preserve local drawing choices, including an explicit override for a known profile.
+      const kind = local?.kindOverride || (inferred === "laser" ? inferred : local?.kind || inferred) || kindFor(types);
       fixtures.push({
         name,
-        kind: local?.kind || kindFor(types),
+        kind,
+        ...(local?.kindOverride ? { kindOverride: local.kindOverride } : {}),
+        ...(profileName ? { profileName } : {}),
+        ...(unit.profileModeId ? { profileModeId: unit.profileModeId } : {}),
         address,
         channels,
         labels: attributes.map((a) => a.name || a.type),

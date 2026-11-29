@@ -24,6 +24,16 @@ const stage = {
 };
 
 const merged = mergeStage(rig, stage);
+{
+  const unit = { ...stage.fixtures[1], name: "Back FX", profileName: "CS-1000RGB MK3", profileCategory: "Lasers" };
+  const incoming = { ...stage, fixtures: [unit] };
+  const first = mergeStage({ fixtures: [] }, incoming);
+  assert.equal(first.fixtures[0].kind, "laser");
+  first.fixtures[0].kind = "monitor";
+  assert.equal(mergeStage(first, incoming).fixtures[0].kind, "laser", "upgrade previously misidentified profiles");
+  first.fixtures[0].kindOverride = "monitor";
+  assert.equal(mergeStage(first, incoming).fixtures[0].kind, "monitor", "explicit local choice survives sync");
+}
 assert.deepEqual(merged.fixtures.map((f) => [f.name, f.address]), [["Par · 1", 1], ["Par · 2", 11], ["Head", 40]]);
 const kept = merged.fixtures[1];
 assert.equal(kept.maestroId, "par#2");
@@ -361,5 +371,7 @@ import { cueStep } from "./web/state.js";
   assert.equal(cueStep("ArrowRight", pb(0, 0)), null, "an empty show");
   assert.equal(cueStep("ArrowUp", pb(2)), null, "↑ ↓ still walk in 3D");
   assert.equal(cueStep("ArrowRight", null), null);
+  for (const key of ["ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"])
+    assert.equal(cueStep(key, { ...pb(1), preview: true }), null);
 }
 console.log("cue keys ok");

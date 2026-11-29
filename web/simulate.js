@@ -1,6 +1,6 @@
 import { basePitch, currentMode, mountAxes, nearestWheelStop } from "./fixture.js";
 // Offline approximation of a Maestro cue: each zone's Pattern, Colour Palette and sliders.
-// Maestro itself reacts to live audio; this simulation uses a steady 124 BPM pulse instead.
+// Free-running simulation has a steady pulse. Rehearsal supplies the recording's beat or onsets.
 const BPM = 124;
 const hexRgb = (hex) => {
   const n = parseInt(String(hex || "#000000").slice(1, 7), 16);
@@ -22,23 +22,27 @@ const chase = new Set(["Party"]);
 const beats = new Set(["Energetic", "Dance", "Party"]);
 
 // Returns { level 0–1, rgb 0–255, pan 0–1, tilt 0–1 } for one fixture.
-export function cueLook(params, palettes, t, i) {
+export function cueLook(params, palettes, t, i, rhythm = null) {
   if (!params || params.patternId === "All Black") return { level: 0, rgb: [0, 0, 0], pan: 0.5, tilt: 0.5 };
   const palette = palettes[params.paletteId];
   const colours = palette?.colorChannels?.length
     ? palette.colorChannels.map((colour) => ["r", "g", "b", "w", "am", "u"].map((key) => (colour[key] ?? 0) * 255))
     : (palette?.colors || ["#ffffff"]).map((hex) => [...hexRgb(hex), 0, 0, 0]);
   const pattern = params.patternId || "Still";
-  const brightness = params.brightness ?? 1;
+  let brightness = params.brightness ?? 1;
+  if (rhythm && params.startBrightness != null)
+    brightness = params.startBrightness + (brightness - params.startBrightness) * smooth(rhythm.progress ?? 0);
+  if (params.firstBeatAccent && rhythm?.sectionBeat != null && rhythm.sectionBeat >= 0 && rhythm.sectionBeat < 1)
+    brightness += (1 - brightness) * (1 - rhythm.sectionBeat);
   const reactive = params.audioReactivity !== false;
   const excitement = params.intensity ?? 0.5;
   const background = params.background ?? (calm.has(pattern) ? 1 : 0.4);
-  const beat = (t * BPM) / 60;
+  const beat = rhythm ? rhythm.beat : (t * BPM) / 60;
 
   let pulse = 1;
   if (reactive && beats.has(pattern)) {
-    const phase = chase.has(pattern) ? beat + i * 0.25 : beat;
-    const hit = Math.exp(-((phase % 1) * (pattern === "Dance" ? 6 : 4)));
+    const phase = beat + (chase.has(pattern) ? i * 0.25 : 0);
+    const hit = beat == null ? rhythm.pulse : Math.exp(-(phase - Math.floor(phase)) * (pattern === "Dance" ? 6 : 4));
     pulse = background + (1 - background) * (excitement * hit + (1 - excitement) * 0.55);
   } else if (reactive && (pattern === "Ambient" || pattern === "Chill")) {
     const wave = 0.5 + 0.5 * Math.sin(t * (pattern === "Chill" ? 0.6 : 1.1) + i * 0.9);

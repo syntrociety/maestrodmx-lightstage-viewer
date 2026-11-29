@@ -141,9 +141,15 @@ export function outputOf(f) {
 }
 export function modelOf(f) {
   if (f.model && (MODELS[f.model] || f.model === "generic")) return f.model;
-  const hit = patterns.find(([re]) => re.test(f.name || ""));
+  const hit = patterns.find(([re]) => re.test(f.profileName || "")) || patterns.find(([re]) => re.test(f.name || ""));
   if (hit) return hit[1];
   return f.kind === "laser" ? "laser" : "generic";
+}
+
+// The CS-1000 MK3's channel table only applies to this model and revision.
+export function isCs1000Mk3(f) {
+  const model = /\bcs[\s-]*1000[\s-]*(?:rgb[\s-]*)?(?:mk|mark)[\s.-]*(?:3|iii)\b/i;
+  return model.test(f.profileName || "") || model.test(f.name || "");
 }
 
 // ---------- 2D canvas drawings, centred on the lens, roughly 32 px wide ----------

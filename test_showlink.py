@@ -173,6 +173,21 @@ class StageAndValidationTests(TestCase):
         self.assertEqual(maestro.preview_end(), {"preview": False})
         self.assertEqual(seen, ["show_preview_end", "get_playback_state", "get_playback_state"])
 
+    def test_transport_after_preview_started_from_another_client(self):
+        maestro = Maestro("http://maestro.test/mcp")
+        calls = []
+        @contextmanager
+        def session():
+            def call(name, **kwargs):
+                calls.append(name)
+                return {"previewEnabled": True}
+            yield call
+        maestro.session = session
+        for action in ("next", "previous", "play", "pause", "start"):
+            with self.assertRaisesRegex(IntegrationError, "Stop Preview"):
+                maestro.transport(action, identifier="11111111-1111-4111-8111-111111111111")
+        self.assertEqual(calls, ["get_playback_state"] * 5)
+
     def test_lexicon_summary_ships_only_audio_filename(self):
         row = Lexicon.track_summary({"id": 1, "location": "/private/music/track.wav"})
         self.assertEqual(row["filename"], "track.wav")
@@ -186,7 +201,8 @@ class StageAndValidationTests(TestCase):
             "get_frame_drivers": {"frameDrivers": [{"id": "usb", "type": "USB_DMX"}]},
             "get_fixture_profiles": {
                 "system": {"fixtureProfile": []},
-                "user": {"fixtureProfile": [{"mode": [{"id": "mode-2", "name": "Basic"}]}]},
+                "user": {"fixtureProfile": [{"name": "Compar 50", "category": "PARs",
+                                             "mode": [{"id": "mode-2", "name": "Basic"}]}]},
             },
         }
         maestro = Maestro("http://maestro.test/mcp")
@@ -200,6 +216,7 @@ class StageAndValidationTests(TestCase):
         maestro.session = session
         fixture = maestro.stage()["fixtures"][0]
         self.assertEqual(fixture["modeName"], "Basic")
+        self.assertEqual((fixture["profileName"], fixture["profileCategory"]), ("Compar 50", "PARs"))
         self.assertEqual(fixture["address"], 9)
         self.assertEqual(maestro.stage()["fixtures"][0]["attributes"], fixture["attributes"])
         self.assertEqual(requested.count("get_fixture_profiles"), 1)

@@ -1,4 +1,4 @@
-import { viewpoint, draw3D, moveCamera, beamRay, lensEffect, headPoint, prismFacets, cinematicShots, cinematicPose, AIM_TARGETS, aimMembers, applyAims, lensOf, mirrorAim, pickRay, projectPoint, rayExit, restoreAim, roomOf, setAim } from "./scene3d.js";
+import { viewpoint, draw3D, moveCamera, beamRay, lensEffect, headPoint, prismFacets, cinematicShots, cinematicPose, AIM_TARGETS, aimMembers, applyAims, lensOf, mirrorAim, pickRay, projectPoint, rayExit, rebindAimSession, restoreAim, roomOf, setAim } from "./scene3d.js";
 import { validateModes, currentMode, photometry, optics, lightOf, wheelColourAt } from "./fixture.js";
 import { modeControls } from "./modes.js";
 import "./ui.js";
@@ -7,8 +7,8 @@ import { stepCue } from "./maestro.js";
 import "./cues.js";
 import { mergeStage, fromMaestro, liveOutput, simulationEnabled, stageLayoutKey } from "./stagelink.js";
 import { cueLook, lookToSlots, stageArea, moverTarget, aimAt, withinLimits } from "./simulate.js";
-import { modelOf, draw2D, artSVG, MODELS, sharkMeaning, outputOf } from "./models.js";
-import { shared, emit, paintRange, cueStep, CUE_KEYS } from "./state.js";
+import { isCs1000Mk3, modelOf, draw2D, artSVG, MODELS, sharkMeaning, outputOf } from "./models.js";
+import { shared, emit, paintRange, cueStep, CUE_KEYS, previewLabel } from "./state.js";
 import {
   prepareLayout,
   world,
@@ -25,6 +25,9 @@ import {
   LASER_HEIGHT,
 } from "./layout.js";
 import { createEditor } from "./editor.js";
+import { createRehearsal } from "./rehearsal-panel.js";
+import { openCoverage, sampleCoverage } from "./coverage.js";
+import { createCapture } from "./capture.js";
 const el = (id) => document.getElementById(id);
 const canvas = el("stage"),
   ctx = canvas.getContext("2d");
@@ -72,12 +75,13 @@ const browsingCues = () =>
   !!document.fullscreenElement || document.body.classList.contains("panelsHidden") || document.body.classList.contains("stageFullscreenFallback");
 function renderCueOverlay() {
   const pb = shared.playback;
-  const show = browsingCues() && pb?.mode === "Show" && pb.show?.cueCount > 0;
+  const show = mode !== "rehearsal" && mode !== "replay" && browsingCues() && (pb?.preview || pb?.mode === "Show" && pb.show?.cueCount > 0);
   cueOverlay.hidden = !show;
   if (!show) return;
   const index = pb.cue?.index ?? -1;
-  el("cueOverlayShow").textContent = pb.show.name || "Show";
-  el("cueOverlayCue").textContent = index >= 0 ? "Cue " + (index + 1) + " / " + pb.show.cueCount + " · " + (pb.cue.name || "") : "No cue playing";
+  el("cueOverlayShow").textContent = pb.show?.name || "Maestro";
+  el("cueOverlayCue").textContent = pb.preview ? previewLabel(pb) : index >= 0 ? "Cue " + (index + 1) + " / " + pb.show.cueCount + " · " + (pb.cue.name || "") : "No cue playing";
+  el("cueOverlayKeys").textContent = pb.preview ? "Stop Preview to browse the show." : "← → or Page Up/Down: cue · Home / End: first / last";
   el("cueOverlayPrev").disabled = !cueStep("ArrowLeft", pb);
   el("cueOverlayNext").disabled = !cueStep("ArrowRight", pb);
   // Above the dock when the panels show (fullscreen with panels), else near the bottom edge.
@@ -105,9 +109,9 @@ el("cueOverlayNext").onclick = () => browseCue(cueStep("ArrowRight", shared.play
 shared.events.addEventListener("playback", renderCueOverlay);
 // Captured before the stage sees it: in fullscreen ← → step cues instead of walking (↑ ↓ still walk).
 document.addEventListener("keydown", (event) => {
-  if (!browsingCues() || !(event.key in CUE_KEYS) || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (mode === "rehearsal" || mode === "replay" || !browsingCues() || !(event.key in CUE_KEYS) || event.metaKey || event.ctrlKey || event.altKey) return;
   const target = event.target;
-  if (target?.closest?.("input, select, textarea, [contenteditable], dialog[open]")) return;
+  if (target?.closest?.("input, select, textarea, [contenteditable], dialog[open], .hudListbox")) return;
   const pb = shared.playback;
   if (!(pb?.mode === "Show" && pb.show?.cueCount > 0)) return;
   event.preventDefault();
@@ -148,6 +152,24 @@ for (const panel of document.querySelectorAll(".collapsible")) {
   };
 }
 
+// Folded sections in the right panel (DMX mode, channels, editor groups) remember their state.
+for (const section of document.querySelectorAll("details.section[id]")) {
+  const key = "lightstage/section/" + section.id;
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved !== null) section.open = saved === "1";
+  } catch {
+    // Sections keep their default state.
+  }
+  section.addEventListener("toggle", () => {
+    try {
+      localStorage.setItem(key, section.open ? "1" : "0");
+    } catch {
+      // The section still folds for this visit.
+    }
+  });
+}
+
 // Show messages appear briefly at the top; errors stay until clicked.
 {
   const toast = el("showMessage");
@@ -176,6 +198,27 @@ document.addEventListener("keydown", (event) => {
     open.querySelector("summary")?.focus();
   }
 });
+// The More menu: low-frequency actions. Capture items reuse the signal menu's own controls and
+// open it afterwards, because replay (play, seek, save) is steered from there.
+{
+  const more = el("moreMenu");
+  const showReplay = () => {
+    el("captureTools").open = true;
+    el("signalMenu").open = true;
+  };
+  for (const link of more.querySelectorAll("a.menuItem")) link.addEventListener("click", () => (more.open = false));
+  el("file").addEventListener("change", () => (more.open = false));
+  el("menuOpenCapture").onclick = () => el("captureFile").click();
+  el("captureFile").addEventListener("change", () => {
+    more.open = false;
+    showReplay();
+  });
+  el("menuReviewCapture").onclick = () => {
+    more.open = false;
+    showReplay();
+    el("reviewDmx").click();
+  };
+}
 // Only one popover at a time.
 for (const pop of document.querySelectorAll("details.popover"))
   pop.addEventListener("toggle", () => {
@@ -196,6 +239,13 @@ function updateHaze() {
   el("hazeValue").value = percentage + "%";
   paintRange(hazeControl);
   hazeControl.setAttribute("aria-valuetext", percentage + "%");
+  updateViewSummary();
+}
+// The View chip on the stage names the view and its live settings; the popover holds the rest.
+function updateViewSummary() {
+  const parts = ["Haze " + hazeControl.valueAsNumber + "%"];
+  if (el("cinematic").getAttribute("aria-pressed") === "true" && !el("cameraTools").hidden) parts.push("Cinematic");
+  el("viewSummary").textContent = parts.join(" · ");
 }
 try {
   const saved = localStorage.getItem(hazeKey);
@@ -262,6 +312,7 @@ let frame = [],
   hitAreas = [],
   lastTick = 0,
   lastPanel = 0;
+let receivedAt = null, receivedStream = "";
 
 function validate(data) {
   if (
@@ -359,7 +410,6 @@ function draftKey(data) {
 // The layout the server was started with (--rig), for rig-file position revisions.
 let serverRig = null;
 function install(data, restore = false) {
-  if (restore) serverRig = structuredClone(data);
   const legacy = structuredClone(data);
   if (!legacy.structures) legacy.structures = [];
   for (const f of legacy.fixtures || [])
@@ -372,6 +422,7 @@ function install(data, restore = false) {
   const previousKey = draftKey(legacy);
 
   const next = validate(data);
+  if (restore) serverRig = structuredClone(next);
   // A changed server patch gets its own draft; importing a file uses its explicit contents.
   if (restore || !localDraftKey) localDraftKey = draftKey(next);
   storageKey = fromMaestro(next) ? stageLayoutKey(next.source) : localDraftKey;
@@ -382,7 +433,7 @@ function install(data, restore = false) {
     try {
       const lastStage = localStorage.getItem(localDraftKey + "/last-stage");
       let cached =
-        (lastStage?.startsWith("lightstage/stage/") && localStorage.getItem(lastStage)) ||
+        (!fromMaestro(next) && lastStage?.startsWith("lightstage/stage/") && localStorage.getItem(lastStage)) ||
         localStorage.getItem(storageKey) || localStorage.getItem(previousKey);
       if (!cached && /^[0-9a-f]{1,8}$/.test(data.previousLayoutKey || ""))
         cached = localStorage.getItem(
@@ -430,6 +481,7 @@ function install(data, restore = false) {
 }
 function refreshRig(previous = null) {
   editor.reset();
+  refreshAimSession(!!previous);
   hitAreas = [];
   structureHits = [];
   stagePatchControls();
@@ -444,6 +496,7 @@ function refreshRig(previous = null) {
     ...rig.fixtures.map((f, i) => new Option(f.name, String(i))),
   );
   frameOutput = liveOutput(rig, frameUniverse);
+  capture.checkRig();
   select(selected);
   if (editing && previous?.structure && rig.structures.some((s) => "s:" + s.id === previous.structure))
     editor.select(previous.structure);
@@ -543,6 +596,7 @@ function select(i) {
   selected = i;
   el("fixture").value = String(i);
   const f = rig.fixtures[i];
+  if (aimPicking && aimPicking.f !== f) cancelAimPick("Aim cancelled after changing the selection.");
   el("inspector").hidden = editing || !f;
   el("noFixtures").hidden = editing || !!f;
   if (!f) {
@@ -564,7 +618,7 @@ function select(i) {
     .join(" · ");
   const model = modelOf(f);
   el("fixtureArt").innerHTML = artSVG(model, f.kind);
-  el("fixtureModel").textContent = MODELS[model]?.label || "";
+  el("fixtureModel").textContent = f.profileName || (model === "laser" && !isCs1000Mk3(f) ? "Laser" : MODELS[model]?.label || "");
   el("fixtureModel").title = MODELS[model]?.note || "";
   shared.selectedGroup = f.group || "";
   emit("selection", f);
@@ -586,15 +640,32 @@ el("file").onchange = async (e) => {
   }
   e.target.value = "";
 };
+let previousSignal = "demo", rehearsalFrame = null;
 function setMode(next) {
+  const rehearsing = next === "rehearsal";
+  if (rehearsing && mode !== next) previousSignal = mode;
+  if (!rehearsing && mode === "rehearsal") musicPlayer.pause();
+  if (mode === "replay" && next !== mode) capture.pause();
   mode = next;
+  rehearsalFrame = null;
+  document.body.classList.toggle("rehearsing", rehearsing);
+  document.body.classList.toggle("replaying", next === "replay");
+  el("rehearse").setAttribute("aria-pressed", String(rehearsing));
+  rehearsal.setActive(rehearsing);
+  renderCueOverlay();
   frame = [];
   fresh = false;
+  receivedAt = null;
+  receivedStream = "";
   el("demo").setAttribute("aria-pressed", String(mode === "demo"));
   el("live").setAttribute("aria-pressed", String(mode === "live"));
-  el("lookLabel").hidden = el("pause").hidden = el("upmixWhiteLabel").hidden = mode === "live";
-  el("streamLabel").hidden = mode === "demo";
-  if (mode === "demo") updateSignal(simulationLabel(), "demo");
+  el("lookLabel").hidden = el("pause").hidden = mode !== "demo";
+  el("upmixWhiteLabel").hidden = mode === "live" || mode === "replay";
+  el("streamLabel").hidden = mode !== "live";
+  capture.controls();
+  if (rehearsing) updateSignal("Rehearsal", "demo");
+  else if (mode === "replay") updateSignal("Recorded Art-Net", "demo");
+  else if (mode === "demo") updateSignal(simulationLabel(), "demo");
   else updateSignal("Waiting for Art-Net", "waiting");
   lastPanel = -1000;
 }
@@ -607,6 +678,23 @@ el("live").onclick = () => setMode("live");
 el("demo").onclick = () => setMode("demo");
 // Music player: one play/pause button, a position slider and the time, in the HUD style.
 const musicPlayer = el("musicPlayer");
+const rehearsal = createRehearsal(musicPlayer);
+const capture = createCapture({ getRig: () => rig, getMode: () => mode, getStream: () => fresh && receivedStream, setMode });
+el("showCoverage").onclick = () => {
+  const moment = rehearsal.at(musicPlayer.currentTime);
+  if (!rig || !moment.cue) return;
+  const report = sampleCoverage(rig, moment.start, moment.end, rehearsal.at,
+    (f, i, m) => demoValues(f, i, m.elapsed, m.cue, m));
+  openCoverage(report, moment.marker.section + " · " + moment.cue.name, (seconds, i) => {
+    musicPlayer.pause(); musicPlayer.currentTime = seconds; select(i);
+  });
+};
+el("rehearse").onclick = () => {
+  if (mode === "rehearsal") return setMode(previousSignal);
+  if (editing) el("edit").click();
+  if (rig) changeView(false, true);
+  setMode("rehearsal");
+};
 const musicError = el("musicError");
 const musicSeek = el("musicSeek");
 let musicUrl = "";
@@ -620,7 +708,8 @@ function musicState() {
   el("musicToggle").setAttribute("aria-label", label);
   el("musicToggle").title = label;
   el("musicToggle").classList.toggle("active", playing);
-  musicSeek.hidden = el("musicTime").hidden = el("musicPick").hidden = !loaded;
+  musicSeek.hidden = el("musicTime").hidden = !loaded;
+  el("musicPick").textContent = loaded ? "Choose another audio file…" : "Choose audio file…";
 }
 function musicProgress() {
   const d = musicPlayer.duration;
@@ -630,27 +719,73 @@ function musicProgress() {
   }
   el("musicTime").textContent = clock(musicPlayer.currentTime) + " / " + clock(d);
 }
+el("musicPick").onclick = () => el("musicFile").click();
 el("musicToggle").onclick = () => {
   if (!musicUrl) el("musicFile").click();
   else if (musicPlayer.paused) musicPlayer.play().catch(() => {});
   else musicPlayer.pause();
 };
-el("musicFile").onchange = (event) => {
-  const file = event.target.files[0];
-  if (!file) return;
+function playFile(file, design = null, focus = null) {
   musicError.hidden = true;
   if (musicUrl) URL.revokeObjectURL(musicUrl);
   musicUrl = URL.createObjectURL(file);
   musicPlayer.src = musicUrl;
-  el("musicFileName").textContent = file.name;
-  el("musicFileName").title = file.name;
+  rehearsal.setFile(file, design, focus);
+  el("musicFileName").textContent = el("musicSummary").textContent = file.name;
+  el("musicFileName").title = el("musicSummary").title = file.name;
   musicSeek.value = "0";
   paintRange(musicSeek);
   musicState();
   if (!el("trackQuery").value)
     el("trackQuery").value = file.name.replace(/\.[^\.]+$/, "");
-  event.target.value = "";
+}
+let fileRequest = 0;
+el("musicFile").onchange = (event) => {
+  const file = event.target.files[0]; event.target.value = ""; fileRequest++;
+  if (file) playFile(file);
 };
+async function openTrackFiles(files) {
+  const request = ++fileRequest;
+  const audio = files.filter((f) => f.type.startsWith("audio/") || /\.(mp3|wav|wave|flac|aiff?|m4a|aac|ogg|opus)$/i.test(f.name));
+  const designs = files.filter((f) => /\.json$/i.test(f.name));
+  if (audio.length !== 1 || designs.length > 1) return rehearsal.message("Choose one audio file and optionally its Lightstage design.");
+  try {
+    if (designs[0]?.size > 4 * 1024 * 1024) throw Error("Choose a track design under 4 MB.");
+    const design = designs.length ? await designs[0].text() : null;
+    if (request === fileRequest) playFile(audio[0], design);
+  } catch (error) { rehearsal.message(error.message); }
+}
+el("rehearsalFiles").onchange = (event) => {
+  const files = [...event.target.files]; event.target.value = ""; openTrackFiles(files);
+};
+for (const node of [el("rehearsalPanel"), el("stageScene")]) {
+  node.addEventListener("dragover", (e) => { if (mode === "rehearsal" && e.dataTransfer.types.includes("Files")) e.preventDefault(); });
+  node.addEventListener("drop", (e) => {
+    if (mode === "rehearsal" && e.dataTransfer.files.length) { e.preventDefault(); openTrackFiles([...e.dataTransfer.files]); }
+  });
+}
+async function openPrepared(track, focus = null) {
+  const request = ++fileRequest;
+  rehearsal.message("Opening " + track.name + "…");
+  try {
+    const [audio, plan] = await Promise.all(["audio", "design"].map((part) => fetch("/prepared/" + track.id + "/" + part)));
+    if (!audio.ok || !plan.ok) throw Error("The prepared track could not be opened.");
+    const [blob, design] = await Promise.all([audio.blob(), plan.text()]);
+    if (request === fileRequest) playFile(new File([blob], track.name, { type: blob.type }), design, focus);
+  } catch (error) { if (request === fileRequest) rehearsal.message(error.message); }
+}
+fetch("/api/rehearsal-files").then((r) => r.json()).then((tracks) => {
+  if (!Array.isArray(tracks) || !tracks.length) return;
+  const menu = el("preparedTracks");
+  menu.replaceChildren(new Option("Open prepared show…", ""), ...tracks.map((t) => new Option(t.name, String(t.id))));
+  menu.hidden = false;
+  menu.onchange = () => { const track = tracks.find((t) => String(t.id) === menu.value); menu.value = ""; if (track) openPrepared(track); };
+  const deepLink = new URLSearchParams(location.hash.slice(1));
+  if (deepLink.get("panel") === "rehearsal" && deepLink.has("track") && !fileRequest) {
+    const track = tracks.find((t) => String(t.id) === deepLink.get("track"));
+    if (track) openPrepared(track, { at: Number(deepLink.get("at")), bars: Number(deepLink.get("bars")) });
+  }
+}).catch(() => {});
 musicSeek.oninput = () => {
   paintRange(musicSeek);
   if (Number.isFinite(musicPlayer.duration))
@@ -661,6 +796,7 @@ for (const type of ["timeupdate", "loadedmetadata", "durationchange"]) musicPlay
 musicPlayer.onerror = () => {
   musicError.textContent = "This audio file could not be played.";
   musicError.hidden = false;
+  el("musicMenu").open = true;
 };
 el("pause").onclick = () => {
   paused = !paused;
@@ -670,6 +806,8 @@ el("stream").onchange = () => {
   streamKey = el("stream").value;
   fresh = false;
   frame = [];
+  receivedAt = null;
+  receivedStream = "";
 };
 async function poll() {
   if (mode === "live") {
@@ -694,6 +832,8 @@ async function poll() {
           menu.dataset.list = JSON.stringify(options);
         }
         frame = d.slots;
+        receivedAt = Number.isFinite(d.ageMs) ? performance.now() - d.ageMs : null;
+        receivedStream = d.selected || "";
         frameUniverse = d.universe;
         frameOutput = liveOutput(rig, frameUniverse);
         fresh = d.fresh && frameOutput !== null;
@@ -710,12 +850,41 @@ async function poll() {
         );
       }
     } catch {
+      if (mode !== "live" || requested !== streamKey) return setTimeout(poll, 85);
       fresh = false;
       frame = [];
       if (mode === "live") updateSignal("Receiver unavailable", "waiting");
     }
-  } else updateSignal(simulationLabel(), "demo");
+  } else if (mode === "demo") updateSignal(simulationLabel(), "demo");
   setTimeout(poll, 85);
+}
+
+function renderSignalDiagnostics(ms) {
+  const put = (id, value) => { if (el(id).textContent !== value) el(id).textContent = value; };
+  const stage = rig?.source?.name || rig?.name || "Loading stage";
+  const source = { live: "Art-Net in", demo: "Simulation", replay: "Recorded Art-Net", rehearsal: "Rehearsal" }[mode];
+  const lag = receivedAt == null ? null : Math.max(0, ms - receivedAt);
+  const age = lag == null ? "" : lag < 1000 ? Math.round(lag) + " ms" : (lag / 1000).toFixed(1) + " s";
+  const pb = shared.playback, connected = el("maestroLamp").dataset.state;
+  const preview = connected === "on" && pb?.preview ? previewLabel(pb) : "";
+  el("chromePreview").hidden = !preview;
+  el("frameAge").hidden = mode !== "live" || !age;
+  if (age) put("frameAge", age);
+  put("stageSignalSummary", [stage, source, mode === "live" && (age ? "Frame " + age : "Waiting for frames"), preview].filter(Boolean).join(" · "));
+  if (!el("signalDiagnostics").open) return;
+  put("diagnosticStage", el("stageSource").textContent || stage);
+  put("diagnosticController", [connected === "absent" ? "No controller configured" : el("maestroLampState").textContent, preview || (connected === "on" && pb?.cue?.name)].filter(Boolean).join(" · "));
+  put("diagnosticInput", mode === "live" ? [el("status").textContent, receivedStream, age && "Last frame " + age + " ago"].filter(Boolean).join(" · ") : source);
+  const f = rig?.fixtures[selected];
+  put("diagnosticFixture", f ? [f.name, f.mode, "DMX " + f.address + "–" + (f.address + f.channels.length - 1)].filter(Boolean).join(" · ") : "No fixture selected");
+  let view = "Placed";
+  if (!f) view = "Select a fixture";
+  else if (f.enabled === false) view = "Fixture disabled";
+  else if (f.position?.placed === false) view = "Awaiting placement";
+  else if (mode === "live" && !fresh) view = "Waiting for a matched Art-Net frame";
+  else if (mode === "live" && fromMaestro(rig) && (f.output !== frameOutput || f.universe !== frameUniverse)) view = "Fixture is on a different output or universe";
+  else if (mode === "live" && frame.length < f.address + f.channels.length - 1) view = "Frame does not contain every fixture channel";
+  put("diagnosticView", view);
 }
 
 // Simulation follows a real cue: the one being edited, the one Maestro plays, or a chosen cue.
@@ -725,7 +894,7 @@ function simulationSource() {
   const zones = shared.playback?.zones;
   if (look === "now" && zones?.length)
     return {
-      label: shared.playback.cue?.name || "now playing",
+      label: shared.playback.preview ? previewLabel(shared.playback) : shared.playback.cue?.name || "now playing",
       params: zones.map((z) => z.params),
       palettes: Object.fromEntries(zones.filter((z) => z.palette).map((z) => [z.palette.id, z.palette])),
     };
@@ -746,12 +915,19 @@ function aimMover(f, i, t, range, speed) {
   const aim = aimAt(lens, target, optics(f), f.position.yaw ?? 0);
   return { pan: withinLimits(aim.pan, f.limits?.pan), tilt: withinLimits(aim.tilt, f.limits?.tilt) };
 }
-function demoValues(f, i, t) {
-  const source = simulationSource();
+function demoValues(f, i, t, source = simulationSource(), rhythm = null) {
   if (source) {
-    const zone = zoneOf(f);
-    const params = (source.params || []).find((p) => p?.zone === zone);
-    const look = cueLook(params, source.palettes, t, i);
+    let zone = zoneOf(f);
+    if (zone == null && source.zones) {
+      const group = rig.groups.find((g) => g.id === f.group);
+      const match = Object.entries(source.zones).find(([, name]) => name === group?.name);
+      if (match) zone = Number(match[0]);
+    }
+    const trackLook = source.showId === "design-melodic" || source.showId === "design-progressive";
+    const params = trackLook ? source.params.find((p) => p.kind === f.kind)
+      : source.showId === "studio" ? source.params[0] : (source.params || []).find((p) => p?.zone === zone);
+    if (rhythm && (!params || params.patternId === "All Black" || (trackLook && params.brightness === 0))) return [];
+    const look = cueLook(params, source.palettes, t, i, rhythm);
     if (f.kind === "moving") Object.assign(look, aimMover(f, i, t, params?.motion ?? 0, params?.motionSpeed ?? 0));
     const slots = lookToSlots(f, look, el("upmixWhite").checked);
     // A laser's channels are pattern controls, not colour and dimmer; the renderer reads its look.
@@ -776,6 +952,10 @@ function demoValues(f, i, t) {
 
 function values(f, i) {
   if (f.enabled === false) return [];
+  if (mode === "rehearsal") {
+    if (!rehearsalFrame?.cue || !simulationEnabled(rig, f)) return [];
+    return demoValues(f, i, rehearsalFrame.elapsed, rehearsalFrame.cue, rehearsalFrame);
+  }
   if (mode === "demo") return simulationEnabled(rig, f) ? demoValues(f, i, demoTime) : [];
   if (fromMaestro(rig) && (f.universe !== frameUniverse || f.output !== frameOutput)) return [];
   return fresh
@@ -789,7 +969,7 @@ function project(f) {
 function drawFixture(f, i) {
   const [x, y] = project(f),
     v = values(f, i);
-  const state = photometry(f, v);
+  const state = photometry(f, v, lightTime);
   // Hue at full strength and perceived output, so dim colours read as faint light (see lightOf).
   const light = lightOf(state);
   const rgb = light.hue, level = Math.min(1, light.power * outputOf(f));
@@ -814,7 +994,7 @@ function drawFixture(f, i) {
   );
   const focus = Math.max(0.6, Math.min(2.6, (18 / (ray.spread || 20)) ** 0.7));
   // A Shark Beam with its three lenses opened fans out into three beams; they bounce or turn around the axis.
-  const fx = lensEffect(f, state);
+  const fx = lensEffect(f, state, lightTime);
   const fan = radius * (0.25 + 1.5 * Math.min(1, fx.split));
   const emitters = fx.split
     ? prismFacets(fx.facets, fx.spin).map((a) => ({ ex: endX + fan * Math.cos(a), ey: endY + fan * 0.4 * Math.sin(a), r: radius * 0.55 * fx.width, k: fx.strength }))
@@ -896,10 +1076,18 @@ function drawFixture(f, i) {
   }
   hitAreas.push({ x, y, i });
 }
-let insetsAt = -1000;
+let insetsAt = -1000, lightTime = 0;
 function paint(ms) {
   // Schedule the next frame first, so one bad frame never stops the stage.
   requestAnimationFrame(paint);
+  rehearsalFrame = mode === "rehearsal" ? rehearsal.frame() : null;
+  lightTime = rehearsalFrame ? rehearsalFrame.seconds * 1000 : ms;
+  if (mode === "replay") {
+    const recorded = capture.frame(ms);
+    lightTime = recorded?.time ?? 0;
+    frame = recorded?.slots || []; frameUniverse = recorded?.universe ?? null;
+    frameOutput = liveOutput(rig, frameUniverse); fresh = !!recorded?.slots && frameOutput !== null;
+  }
   if (!paused && mode === "demo")
     demoTime += Math.min(0.08, (ms - lastTick) / 1000);
   lastTick = ms;
@@ -912,6 +1100,8 @@ function paint(ms) {
     canvas.height = height;
   }
   if (ms - insetsAt > 250) {
+    renderSignalDiagnostics(ms);
+    if (el("captureTools").open) capture.controls();
     insets = measureInsets();
     insetsAt = ms;
   }
@@ -930,7 +1120,7 @@ function paint(ms) {
   if (rig) applyAims(rig);
   if (rig && perspective) {
     cinematicFrame(ms);
-    const view = draw3D(ctx, rig, pose, values, selected, scenery, haze, darkRoom, walls);
+    const view = draw3D(ctx, rig, pose, values, selected, scenery, haze, darkRoom, walls, lightTime);
     hitAreas = view.hits;
     if (ms - lastPanel > 125) {
       updatePanel();
@@ -981,12 +1171,14 @@ function paint(ms) {
 function updatePanel() {
   const f = rig.fixtures[selected];
   if (!f) return;
+  const count = f.channels.length + (f.channels.length === 1 ? " channel" : " channels");
+  if (el("channelSummary").textContent !== count) el("channelSummary").textContent = count;
   const v = values(f, selected),
     panel = el("channels"),
     shark = modelOf(f) === "shark";
   // A colour wheel channel shows the wheel colour by name.
   const wheel = currentMode(f)?.wheel;
-  const wheelColour = wheel && v.length ? wheelColourAt(f, wheel, v[wheel.index] ?? 0) : null;
+  const wheelColour = wheel && v.length ? wheelColourAt(f, wheel, v[wheel.index] ?? 0, lightTime) : null;
   const wheelMeaning = wheelColour ? wheelColour.name + (wheelColour.cycle ? " · colour cycle" : "") : "";
   const rows = f.channels.map((name, i) => {
     const row = document.createElement("div");
@@ -1012,10 +1204,11 @@ function updatePanel() {
     return row;
   });
   panel.replaceChildren(...rows);
-  const state = photometry(f, v);
+  const state = photometry(f, v, lightTime);
   const lit = v.length > 0 && state.level > 0 && Math.max(...state.rgb) > 0;
   const rgb = state.rgb.map((c) => Math.round(c));
-  el("outputLevel").textContent = v.length ? Math.round(state.level * 100) + "%" : "—";
+  const unknownOutput = state.laserMode && !["Off", "DMX"].includes(state.laserMode);
+  el("outputLevel").textContent = unknownOutput ? "Unknown" : v.length ? Math.round(state.level * 100) + "%" : "—";
   el("outputTile").style.background = lit
     ? "linear-gradient(160deg, rgb(" + rgb + "), rgba(" + rgb + ",0.35))"
     : "";
@@ -1034,13 +1227,14 @@ function updatePanel() {
       "Pan " + Math.round((state.pan - 0.5) * o.panTravel) + "° · Tilt " + Math.round((state.tilt - 0.5) * o.tiltTravel) + "°";
   }
   el("outputLabel").textContent =
-    f.enabled === false ? "Disabled on Maestro" : !v.length ? "No signal" : moving ? "Brightness" : "Brightness · fixed fixture";
+    f.enabled === false ? "Disabled on Maestro" : !v.length ? "No signal" : state.laserMode ? "Laser · " + state.laserMode : moving ? "Brightness" : "Brightness · fixed fixture";
 }
 function changeView(top, three = false) {
   perspective = three;
   lookDrag = null;
   el("three").setAttribute("aria-pressed", String(three));
   el("cameraTools").hidden = el("landing").hidden = !three;
+  updateViewSummary();
   canvas.classList.toggle("perspective", three);
 
   overhead = top;
@@ -1082,6 +1276,17 @@ function cancelAimPick(text = "") {
   el("aimPick").setAttribute("aria-pressed", "false");
   canvas.classList.remove("aiming");
   if (text) el("aimStatus").textContent = text;
+}
+function refreshAimSession(sameStage) {
+  if (!aimPicking && !lastAimUndo) return;
+  const next = rebindAimSession(sameStage ? rig.fixtures : [], aimPicking, lastAimUndo);
+  if (aimPicking && !next.pick) cancelAimPick("Aim cancelled because the fixture or Stage changed.");
+  if (lastAimUndo && !next.undo) {
+    el("aimUndo").disabled = true;
+    el("aimStatus").textContent = "The fixture or Stage changed. The previous aim can no longer be undone.";
+  }
+  aimPicking = next.pick;
+  lastAimUndo = next.undo;
 }
 function startAimPick() {
   const f = aimFixture();
@@ -1177,6 +1382,7 @@ function setCinematic(on) {
   const here = pose && { eye: [...pose.eye], yaw: pose.yaw, pitch: pose.pitch };
   cinematic = on && rig ? { shots: here ? [here, ...cinematicShots(rig)] : cinematicShots(rig), k: 0, start: null, cue: undefined } : null;
   el("cinematic").setAttribute("aria-pressed", String(!!cinematic));
+  updateViewSummary();
 }
 function cinematicFrame(ms) {
   if (!cinematic) return;
@@ -1242,6 +1448,7 @@ el("front").onclick = () => changeView(false);
 el("top").onclick = () => changeView(true);
 el("edit").onclick = () => {
   if (!rig) return;
+  if (mode === "rehearsal") setMode(previousSignal);
   cancelAimPick();
   editing = !editing;
   el("editor").hidden = !editing;
@@ -1251,8 +1458,8 @@ el("edit").onclick = () => {
   el("edit").title = el("editLabel").textContent = editing ? "Done editing layout" : "Edit layout";
   el("rightTitle").textContent = editing ? "Layout" : el("fixtureMeta").textContent;
   updateUnplaced();
-  if (editing) el("addressField").after(el("modePanel"));
-  else el("channelHeading").before(el("modePanel"));
+  if (editing) el("itemBasics").after(el("modePanel"));
+  else el("channelsPanel").before(el("modePanel"));
   el("modePanel").hidden = false;
   if (!editing) select(selected);
   if (editing) {
@@ -1593,6 +1800,7 @@ shared.events.addEventListener("zone-select", (event) => {
   if (i >= 0) select(i);
 });
 shared.events.addEventListener("cue-mode", (event) => {
+  if (event.detail && mode === "rehearsal") setMode(previousSignal);
   document.body.classList.toggle("cueMode", event.detail);
 });
 try {
@@ -1602,6 +1810,7 @@ try {
   el("notice").textContent = "Could not load the layout. " + err.message;
 }
 setMode("demo");
+if (new URLSearchParams(location.hash.slice(1)).get("panel") === "rehearsal") setMode("rehearsal");
 poll();
 requestAnimationFrame(paint);
 await adoptMaestroStage();

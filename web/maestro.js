@@ -1,5 +1,5 @@
 // Live view of Maestro's show playback: zones now playing, the current cue and cue transport.
-import { shared, api, emit, paletteMap } from "./state.js";
+import { shared, api, emit, paletteMap, previewLabel } from "./state.js";
 
 const el = (id) => document.getElementById(id);
 const percent = (v) => Math.round((v ?? 0) * 100) + "%";
@@ -87,7 +87,7 @@ function renderShow(pb) {
   el("showDot").dataset.state = pb.preview ? "paused" : (pb.status || "").toLowerCase();
   const index = pb.cue.index;
   el("cueInfo").textContent =
-    index >= 0 && pb.show.cueCount
+    pb.preview ? previewLabel(pb) : index >= 0 && pb.show.cueCount
       ? "Cue " + (index + 1) + " / " + pb.show.cueCount + " · " + pb.cue.name
       : pb.mode === "Live" ? "Live look" : "No cue playing";
   const playing = pb.status === "Playing";
@@ -95,7 +95,7 @@ function renderShow(pb) {
   el("playPause").title = playing ? "Pause" : "Play";
   el("pauseIcon").hidden = !playing;
   el("playIcon").hidden = playing;
-  const inShow = pb.mode === "Show" && pb.show.cueCount > 0;
+  const inShow = !pb.preview && pb.mode === "Show" && pb.show.cueCount > 0;
   el("prevCue").disabled = busy || !inShow || index <= 0;
   el("nextCue").disabled = busy || !inShow || index >= pb.show.cueCount - 1;
   el("playPause").disabled = busy || !inShow;
@@ -251,5 +251,10 @@ shared.events.addEventListener("show-loaded", () => {
   setTimeout(() => api("playback").then((pb) => pb.configured && apply(pb)).catch(() => {}), 300);
 });
 shared.events.addEventListener("playback-changed", (event) => apply(event.detail));
+shared.events.addEventListener("preview-changed", ({ detail }) => {
+  if (!shared.playback) return;
+  generation++;
+  apply({ ...shared.playback, preview: detail.preview, previewName: detail.previewName });
+});
 
 poll();

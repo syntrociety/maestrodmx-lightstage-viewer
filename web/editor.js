@@ -72,6 +72,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
       "placedField",
       "clone",
       "addressField",
+      "drawingField",
     ])
       el(id).hidden = !!s;
     for (const id of ["widthField", "depthField", "remove"]) el(id).hidden = !s;
@@ -91,6 +92,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     el("panField").hidden = el("tiltField").hidden = el("mountingField").hidden = f?.kind !== "moving";
     if (f?.kind === "moving") el("mounting").value = f.position.orientation === "side" ? "side" : "upright";
     if (f) {
+      el("drawingKind").value = f.kind;
       el("group").replaceChildren(
         new Option("No group", ""),
         ...getRig().groups.map((g) => new Option(g.name, g.id)),
@@ -138,6 +140,7 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
       round(w.z) +
       " m";
   }
+  let lastTodo = 0;
   // Every fixture from the Maestro Stage, with whether it already has a place on stage.
   function renderPlacement() {
     const rig = getRig();
@@ -146,6 +149,10 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     if (!maestro) return;
     const zoneOf = (f) => rig.groups.find((g) => g.id === f.group);
     const todo = rig.fixtures.filter((f) => f.position.placed === false).length;
+    el("placementCount").textContent = todo ? todo + " to place" : rig.fixtures.length ? "All placed" : "";
+    // New fixtures to place open the section again, even if it was folded.
+    if (todo > lastTodo) el("placement").open = true;
+    lastTodo = todo;
     el("placementSummary").textContent = todo
       ? todo + " of " + rig.fixtures.length + " fixtures still need a place. Drag one onto the floor plan, or click it to put it in front of the booth."
       : rig.fixtures.length
@@ -177,7 +184,9 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
         const meta = document.createElement("span");
         meta.className = "placementMeta";
         const group = zoneOf(f);
-        meta.textContent = [group ? (group.zone ? "Zone " + group.zone + " " : "") + group.name : "", "DMX " + f.address]
+        const route = Number.isInteger(f.universe) ? "U" + f.universe + " · " : "";
+        meta.textContent = [group ? (group.zone ? "Zone " + group.zone + " " : "") + group.name : "",
+          f.mode, route + "DMX " + f.address + "–" + (f.address + f.channels.length - 1)]
           .filter(Boolean)
           .join(" · ");
         const state = document.createElement("span");
@@ -305,6 +314,12 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     if (e.target.value === "side") p.orientation = "side";
     else delete p.orientation;
     update();
+  };
+  el("drawingKind").onchange = (event) => {
+    const f = fixture();
+    f.kind = f.kindOverride = event.target.value;
+    selectFixture(getRig().fixtures.indexOf(f));
+    save();
   };
   el("placed").onchange = (e) => {
     fixture().position.placed = e.target.checked;

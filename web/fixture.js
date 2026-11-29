@@ -1,4 +1,4 @@
-import { goboPattern, MODELS, modelOf, prismFacetCount, sharkMacro, sharkShutter, strobeShutter, wheelSpin } from "./models.js";
+import { goboPattern, isCs1000Mk3, MODELS, modelOf, prismFacetCount, sharkMacro, sharkShutter, strobeShutter, wheelSpin } from "./models.js";
 // Mode channel order is the physical order of DMX slots, including unused slots.
 const aliases = {
   MASTER_DIMMER: "Dimmer",
@@ -79,7 +79,7 @@ const BASIC = { purple: [128, 0, 255], red: [255, 0, 0], yellow: [255, 255, 0], 
 // that is no single colour (original colour, an automatic effect) cycles slowly through the
 // wheel's colours. Returns null when no stop covers v.
 export function wheelColourAt(f, wheel, v, now = performance.now()) {
-  const manual = MODELS[modelOf(f)]?.wheel;
+  const manual = isCs1000Mk3(f) ? MODELS.laser.wheel : null;
   let name, rgb;
   const range = manual?.find(([lo, hi]) => v >= lo && v <= hi);
   if (range) {
@@ -270,18 +270,22 @@ export function photometry(f, values, now = performance.now()) {
   }
   // A channel's value by channel or label name, or null when the fixture has none.
   const at = (re) => { const i = named(re); return i < 0 || !values.length ? null : (values[i] ?? 0); };
-  let pan = axis("Pan"), tilt = axis("Tilt"), laser = null;
+  let pan = axis("Pan"), tilt = axis("Tilt"), laser = null, laserMode = null;
   if (f.kind === "laser") {
     // A laser fans its beams out, centred on its aim (see laserAim) and to both sides. In the
     // simulation its zone's look rides along on the slots (values.look, see demoValues); on
-    // Art-Net it is read from common laser channels, after the CS-1000 manual: on when Mode (or
-    // any channel) is above 0, colour from R/G/B or a Colour channel, Offset X/Y 0–127 a position
+    // Art-Net the CS-1000 MK3's mode determines whether DMX describes the beam.
+    // Colour comes from R/G/B or a Colour channel, Offset X/Y 0–127 a position
     // (64 centred) and 128–255 automatic movement, Rotation Z 128–191 turning counterclockwise and
     // 192–255 clockwise. Rotation Z 0–127 only turns the pattern itself, so the fan stays flat.
     // Size X widens the fan, unless Maestro drives it as the laser's dimmer. Without the manual
     // this is a likeness, not the laser's exact pattern.
     const look = values.look;
     const t = now / 1000;
+    const modeAt = named(/^(?:operation\s+|operating\s+)?modes?$|^(?:control|laser on|on\s*\/\s*off)$/i);
+    const mode = look ? f.statics?.[modeAt] : values[modeAt];
+    if (values.length && isCs1000Mk3(f) && (!look || mode != null))
+      laserMode = mode == null ? "Unknown mode" : mode < 50 ? "Off" : mode < 100 ? "Sound-to-light" : mode < 150 ? "Stand-alone" : "DMX";
     if (look) {
       level = look.level;
       // A laser with a colour wheel shows the wheel colour the simulation chose, never a mix.
@@ -289,18 +293,23 @@ export function photometry(f, values, now = performance.now()) {
       pan = look.pan;
       tilt = look.tilt;
     } else if (values.length) {
-      const mode = at(/^(modes?|control|laser on|on\s*\/\s*off)$/i);
-      level = (mode ?? Math.max(0, ...values)) > 0 ? level : 0;
+      if (!laserMode && (mode ?? Math.max(0, ...values)) === 0) level = 0;
       if (!wheelColour && !colour.some((c) => c > 0)) {
-        const c = at(/^colou?rs?$/i) ?? 0;
-        colour = c < 16 ? [255, 255, 255] : LASER_COLOURS[Math.floor((c - 16) / 34) % LASER_COLOURS.length];
+        const c = at(/^colou?rs?(?:\s+change)?$/i) ?? 0;
+        if (isCs1000Mk3(f)) {
+          colour = wheelColourAt(f, { stops: [] }, c, now).rgb;
+        } else {
+          colour = c < 16 ? [255, 255, 255] : LASER_COLOURS[Math.floor((c - 16) / 34) % LASER_COLOURS.length];
+        }
       }
       pan = laserOffset(at(/^offset\s*x(\s*-?\s*axis)?$/i), t);
       tilt = laserOffset(at(/^offset\s*y(\s*-?\s*axis)?$/i), t * 0.8);
     }
     const sizeAt = named(/^size\s*x(\s*-?\s*axis)?$/i);
     const size = sizeAt < 0 || f.channels[sizeAt] === "Dimmer" || !values.length ? null : (values[sizeAt] ?? 0);
-    laser = { count: 9, width: size == null ? 40 : 12 + (size / 255) * 48, roll: laserRoll(at(/^rotation\s*z(\s*-?\s*axis)?$/i), t) };
+    if (!laserMode || laserMode === "DMX")
+      laser = { count: 9, width: size == null ? 40 : 12 + (size / 255) * 48, roll: laserRoll(at(/^rotation\s*z(\s*-?\s*axis)?$/i), t) };
+    else level = 0;
   }
   // A prism and a gobo wheel, by channel or label name, each with an optional rotation channel.
   const facets = modelOf(f) === "shark" ? 0 : prismFacetCount(at(/^prism(\s*(1|insert|select|selection))?$/i));
@@ -312,6 +321,7 @@ export function photometry(f, values, now = performance.now()) {
     prism,
     gobo,
     laser,
+    laserMode,
     zoom: zoomAt >= 0 && values.length ? (values[zoomAt] ?? 0) / 255 : null,
     lensFx: lensAt >= 0 && values.length ? (values[lensAt] ?? 0) / 255 : 0,
     rgb: colour,

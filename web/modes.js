@@ -36,6 +36,7 @@ export function modeControls(getRig, getFixture, commit) {
       info = "Patched on the Maestro Stage · " +
         (f.mode === "Maestro Stage" ? "" : f.mode + " · ") + f.channels.length + " channels\n" + info;
     el("patchInfo").textContent = info;
+    el("modeSummary").textContent = (conflicts.length ? "Overlaps · " : "") + "DMX " + f.address + "–" + (f.address + f.channels.length - 1);
   }
   function select(modes, m) {
     const f = getFixture();

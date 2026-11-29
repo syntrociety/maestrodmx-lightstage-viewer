@@ -29,6 +29,8 @@ class ArtDmxTests(unittest.TestCase):
             self.assertTrue(r.snapshot('a / 301')['fresh'])
         with patch('viewer.time.monotonic', return_value=14):
             self.assertEqual(r.snapshot('a / 301')['slots'],[])
+            self.assertEqual(r.snapshot('a / 301')['ageMs'], 4000)
+            self.assertIsNone(r.snapshot('missing')['ageMs'])
             r.accept(packet(0,b'ef'), 'a')
             self.assertEqual(r.snapshot('a / 301')['slots'],list(b'ef'))
 
@@ -39,6 +41,20 @@ class ArtDmxTests(unittest.TestCase):
         self.assertEqual(receiver.snapshot("")["streams"], [])
         receiver.accept(packet(universe=42), "192.0.2.12")
         self.assertEqual(receiver.snapshot("")["universe"], 42)
+
+    def test_capture_records_arrival_time_and_selected_stream_and_bounds_idle_sessions(self):
+        receiver = Receiver()
+        with patch('viewer.time.monotonic', return_value=10):
+            receiver.accept(packet(), 'a')
+            take = receiver.capture_action('start', {'stream': 'a / 301', 'patch': 'a' * 64})
+        with patch('viewer.time.monotonic', return_value=10.125):
+            receiver.accept(packet(2, b'ab'), 'b')
+            receiver.accept(packet(2, b'cd'), 'a')
+        with patch('viewer.time.monotonic', return_value=612):
+            self.assertFalse(receiver.capture_action('status', {})['recording'])
+            result = receiver.capture_action('download', {'id': take['id']})
+            self.assertEqual(result['durationMs'], 600000)
+            self.assertEqual(result['frames'], [[0, 1, 'gP8='], [125, 2, 'Y2Q=']])
 
 
 class BrowserBoundaryTests(unittest.TestCase):

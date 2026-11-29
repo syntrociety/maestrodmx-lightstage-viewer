@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyFileRevisions, laserPitch, prepareLayout } from "./web/layout.js";
 import { laserOffset, laserRoll } from "./web/fixture.js";
-import { aimAngles, aimTargets, applyAims, mirrorAim, mirrorPartner, restoreAim, setAim, laserAim, beamRay, blendPose, CINEMATIC_HOLD, cinematicMove, cinematicPose, cinematicShots, goboShafts, headPoint, laserFan, lensEffect, prismFacets, rayExit, roomOf, section } from "./web/scene3d.js";
+import { aimAngles, aimTargets, applyAims, mirrorAim, mirrorPartner, rebindAimSession, restoreAim, setAim, laserAim, beamRay, blendPose, CINEMATIC_HOLD, cinematicMove, cinematicPose, cinematicShots, goboShafts, headPoint, laserFan, lensEffect, prismFacets, rayExit, roomOf, section } from "./web/scene3d.js";
 import { goboPattern, GOBOS, prismFacetCount, wheelSpin } from "./web/models.js";
 import { applyMode, currentMode, photometry } from "./web/fixture.js";
 
@@ -110,12 +110,19 @@ test("a laser takes its look from the simulation or from its own channels", () =
   assert.equal(sim.pan, 0.7);
   assert.equal(sim.laser.count, 9);
   assert.equal(photometry(laser, [0, 10, 0, 0, 0]).level, 0, "Mode 0 is off");
-  const live = photometry(laser, [100, 10, 64, 255, 20]);
+  const live = photometry(laser, [150, 10, 64, 255, 65]);
   assert.equal(live.level, 1);
-  assert.deepEqual(live.rgb, [255, 0, 0], "Colour 16–49 is red");
+  assert.deepEqual(live.rgb, [255, 0, 0], "CS-1000 colour 50–74 is red");
   assert.equal(live.laser.roll, 0, "Rotation Z 0–127 turns the pattern, not the fan");
   assert.equal(live.laser.width, 60);
-  assert.deepEqual(photometry(laser, [100, 0, 0, 0, 0]).rgb, [255, 255, 255], "Colour 0 is all colours");
+  const catalogue = { ...laser, name: "Back light", profileName: laser.name, labels: ["Operation mode", "Pattern", "Rotation Z", "Size X", "Color change"] };
+  for (const [value, mode] of [[0, "Off"], [49, "Off"], [50, "Sound-to-light"], [99, "Sound-to-light"], [100, "Stand-alone"], [149, "Stand-alone"], [150, "DMX"], [255, "DMX"]]) {
+    const state = photometry(catalogue, [value, 255, 64, 255, 65]);
+    assert.equal(state.laserMode, mode);
+    assert.equal(state.level, mode === "DMX" ? 1 : 0);
+    assert.equal(Boolean(state.laser), mode === "DMX");
+  }
+  assert.equal(photometry({ ...laser, name: "Generic laser" }, [40, 10, 64, 255, 20]).level, 1);
 });
 
 test("a prism splits the beam into evenly spaced facets that turn with its rotation", () => {
@@ -231,6 +238,34 @@ test("a rig file position with a higher revision wins over the saved layout, onc
   // Matched by address when the name differs.
   const renamed = { fixtures: [{ name: "Laser", kind: "laser", address: 495, position: { x: 1, y: 1, z: 1 } }] };
   assert.equal(applyFileRevisions(renamed, file).length, 1);
+});
+
+test("file position revisions follow their Stage identity", () => {
+  const stage = (id) => ({ type: "maestro", id, name: "Demo club" });
+  const fixture = { kind: "par", name: "Wash", address: 1, position: { x: 2 } };
+  const target = { source: stage("A"), fixtures: [structuredClone(fixture)] };
+  const file = { source: stage("B"), fixtures: [{ ...fixture, position: { x: 8, revision: 2 } }] };
+  assert.equal(applyFileRevisions(target, file).length, 0);
+  delete file.source;
+  assert.equal(applyFileRevisions(target, file).length, 0);
+  file.source = stage("A");
+  assert.equal(applyFileRevisions(target, file).length, 1);
+});
+
+test("an active aim and a group undo resolve the new fixture objects after a patch refresh", () => {
+  const rig = aimRig();
+  rig.fixtures.forEach((f, i) => { f.maestroId = "id" + i; });
+  const original = rig.fixtures[0];
+  const undo = setAim(rig, original, "danceFloor", { wholeGroup: true });
+  const next = structuredClone(rig);
+  const pick = { f: original, hover: [0, 4, 0] };
+  const rebound = rebindAimSession(next.fixtures, pick, undo);
+  assert.equal(rebound.pick.f, next.fixtures[0]);
+  restoreAim(rebound.undo);
+  assert.equal(next.fixtures[0].position.aim, undefined);
+  assert.equal(original.position.aim.target, "danceFloor");
+  assert.equal(rebindAimSession([next.fixtures[0]], pick, undo).undo, null);
+  assert.deepEqual(rebindAimSession([], pick, undo), { pick: null, undo: null });
 });
 
 // A small symmetric rig: two totems with a PAR each (group Wash), a booth and a dance floor.

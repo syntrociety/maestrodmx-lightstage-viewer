@@ -10,6 +10,8 @@ export const shared = {
 export const paletteMap = (list) =>
   Object.fromEntries((list || []).filter(Boolean).map((p) => [String(p.id), p]));
 
+export const previewLabel = (pb) => pb.previewName ? "Preview · " + pb.previewName : "Preview active on Maestro";
+
 // What a key does to the cue Maestro is playing, for browsing cues in fullscreen: the same
 // Previous / Next as the dock's buttons, Home and End to the first and last cue of the loaded
 // show. Returns { action: "previous" | "next" }, { start: index }, or null when the key does
@@ -17,7 +19,7 @@ export const paletteMap = (list) =>
 export const CUE_KEYS = { ArrowLeft: "previous", PageUp: "previous", ArrowRight: "next", PageDown: "next", Home: "first", End: "last" };
 export function cueStep(key, pb) {
   const what = CUE_KEYS[key];
-  if (!what || !pb || pb.mode !== "Show" || !(pb.show?.cueCount > 0)) return null;
+  if (!what || !pb || pb.preview || pb.mode !== "Show" || !(pb.show?.cueCount > 0)) return null;
   const index = pb.cue?.index ?? -1, last = pb.show.cueCount - 1;
   if (what === "previous") return index > 0 ? { action: "previous" } : null;
   if (what === "next") return index < last ? { action: "next" } : null;

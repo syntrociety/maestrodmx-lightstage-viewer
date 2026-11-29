@@ -11,6 +11,8 @@ A stage visualizer, cue editor and show companion for the **MaestroDMX** lightin
 - **Show and cue control.** The playing show and cue, Previous/Play/Pause/Next, and Load Show.
 - **Cue editor with Preview.** Change patterns, palettes and sliders, try them on the lights with Maestro's cue preview, and save one cue at a time after an automatic Download Show backup.
 - **Simulation from your real cues**, or **Art-Net in** for the DMX values Maestro actually sends.
+- **Track rehearsal in 3D.** Open an audio file, mark build-ups, breaks and drops on its waveform, and assign a Maestro cue to each section. Play or scrub to see the corresponding look. Markers and cue snapshots are saved in this browser for offline playback.
+- **Track-specific show design.** Audition section suggestions in melodic techno or progressive house, use your Maestro cues, and exchange designs for the same recording. Inspect the simulated dance-floor coverage of each section. [Track design guide](docs/user-guide.md#design-a-show-for-one-recording)
 - **Recognisable fixtures and scenery** in 2D and 3D: moving heads (upright or bolted to the front of a truss), PARs, uplights, spots, laser and fog, on tripod stands and truss towers, with the DJ gear on the booth. Light reads like light: hue and output drawn separately, stronger fixtures brighter, narrow beams as bright shafts in haze, overlapping pools adding up, a dark room in 3D so the light carries the picture (with a glossy floor that mirrors the lenses and beams), walls that catch the light, smoke drifting through the beams, laser fans that shine over the audience (tilt and heading per laser) and land as dots on the walls, prisms that split a beam into 3–8 facets, gobo patterns in the pools and shafts in the haze, strobe on any fixture with a shutter channel, and a Cinematic camera that moves between shots of the room on its own.
 - **Lexicon and Engine DJ**: assign a show to a track as a `[licht:…]` marker for the EngineX Maestro mod.
 
@@ -28,6 +30,8 @@ python3 viewer.py --maestro http://maestro.local:8888/mcp --open
 
 The interface opens at http://127.0.0.1:8317. Close it with Ctrl+C.
 
+To open a prepared track with its lighting design, add `--rehearsal-track "track.mp3" "track.lightstage.json"`. Repeat the option for additional tracks. Rehearse offers them under **Open prepared show…**.
+
 No Maestro at hand? Try the demo controller with a fictional club:
 
 ```sh
@@ -42,7 +46,7 @@ python3 viewer.py --rig docs/demo/demo-layout.json --maestro http://127.0.0.1:83
 
 ## Fixture profiles from PDF
 
-To add a fixture that is already in Maestro’s library, use **Stage → Patcher → Add Fixture** in Maestro. Lightstage picks up the active patch. For a new profile, open **Profiles** from the stage or visit `/profiles`. Choose a catalog fixture or use **Read PDF manual** to extract DMX tables from a text PDF. On macOS install Poppler with `brew install poppler` if `pdftotext` is missing. See the [fixture review workflow](docs/user-guide.md#build-a-fixture-profile-from-a-manual).
+To add a fixture that is already in Maestro’s library, use **Stage → Patcher → Add Fixture** in Maestro. Lightstage picks up the active patch. For a new profile, open **More (⋯) → Fixture profiles** from the stage or visit `/profiles`. Choose a catalog fixture or use **Read PDF manual** to extract DMX tables from a text PDF. On macOS install Poppler with `brew install poppler` if `pdftotext` is missing. See the [fixture review workflow](docs/user-guide.md#build-a-fixture-profile-from-a-manual).
 
 ## Art-Net in
 
@@ -60,7 +64,7 @@ With Lexicon 1.12+ and its Local API enabled, use the link button next to **Load
 
 ## Layouts without Maestro
 
-Copy [the example rig](web/example.json), change its patch and start with `--rig path/to/rig.json`, or open it with **Open layout file**. Each fixture has a name, a kind (`moving`, `par`, `flood`, `laser` or `monitor`), a one-based start address, a metric `position` (or legacy `x`/`y` from 0 to 1) and an ordered list of channel names, one per DMX slot. The preview understands `R`, `G`, `B`, `W`, `Amber`, `Dimmer`, `Pan`, `Tilt`, `PanFine` and `TiltFine`; other names are shown in the inspector. `showScenery: true` shows the scenery: tripod stands with a T-bar (drawn after König & Meyer lighting stands) and truss towers with a 45 × 45 cm black floor plate and a top plate the size of the truss; `enabled: false` leaves a fixture out. Use one layout per universe. **Download layout** saves a portable copy.
+Copy [the example rig](web/example.json), change its patch and start with `--rig path/to/rig.json`, or open it with **More (⋯) → Open layout file…**. Each fixture has a name, a kind (`moving`, `par`, `flood`, `laser` or `monitor`), a one-based start address, a metric `position` (or legacy `x`/`y` from 0 to 1) and an ordered list of channel names, one per DMX slot. The preview understands `R`, `G`, `B`, `W`, `Amber`, `Dimmer`, `Pan`, `Tilt`, `PanFine` and `TiltFine`; other names are shown in the inspector. `showScenery: true` shows the scenery: tripod stands with a T-bar (drawn after König & Meyer lighting stands) and truss towers with a 45 × 45 cm black floor plate and a top plate the size of the truss; `enabled: false` leaves a fixture out. Use one layout per universe. **Download layout** saves a portable copy.
 
 ## Limits
 
