@@ -1,4 +1,4 @@
-import { viewpoint, draw3D, moveCamera, beamRay, lensEffect, headPoint, prismFacets, cinematicShots, cinematicPose, AIM_TARGETS, aimMembers, applyAims, lensOf, mirrorAim, pickRay, projectPoint, rayExit, rebindAimSession, restoreAim, roomOf, setAim } from "./scene3d.js";
+import { viewpoint, draw3D, softLayer, moveCamera, beamRay, lensEffect, headPoint, prismFacets, cinematicShots, cinematicPose, AIM_TARGETS, aimMembers, applyAims, lensOf, mirrorAim, pickRay, projectPoint, rayExit, rebindAimSession, restoreAim, roomOf, setAim } from "./scene3d.js";
 import { validateModes, currentMode, photometry, optics, lightOf, wheelColourAt } from "./fixture.js";
 import { modeControls } from "./modes.js";
 import "./ui.js";
@@ -966,7 +966,8 @@ function project(f) {
   const { x, y, z } = headPoint(rig, f);
   return cam.point(x, y, z);
 }
-function drawFixture(f, i) {
+// With haze2D, only the fixture's haze beams are drawn, into that context (see softLayer).
+function drawFixture(f, i, haze2D = null) {
   const [x, y] = project(f),
     v = values(f, i);
   const state = photometry(f, v, lightTime);
@@ -1002,25 +1003,24 @@ function drawFixture(f, i) {
   if (!monitor && brightness > 0) {
     const { strength, feather } = haze;
     for (const { ex, ey, r, k } of emitters) {
-      ctx.save();
-      ctx.globalCompositeOperation = "screen";
-      if (strength > 0) {
-        ctx.filter = "blur(" + (4 * feather * canvas.width) / 1000 + "px)";
-        for (const [width, opacity] of [[1, 0.09], [0.7, 0.16], [0.35, 0.16]]) {
-          const grad = ctx.createLinearGradient(x, y, ex, ey);
-          grad.addColorStop(0, dye(Math.min(1, level * opacity * strength * k * focus * 1.6)));
-          grad.addColorStop(0.6, dye(Math.min(1, level * opacity * strength * k * focus * 0.7)));
-          grad.addColorStop(1, dye(0));
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.moveTo(x - 2, y);
-          ctx.lineTo(ex - r * width, ey);
-          ctx.quadraticCurveTo(ex, ey + 8 * width, ex + r * width, ey);
-          ctx.lineTo(x + 2, y);
-          ctx.fill();
-        }
-        ctx.filter = "none";
+      if (haze2D) {
+        if (strength > 0)
+          for (const [width, opacity] of [[1, 0.09], [0.7, 0.16], [0.35, 0.16]]) {
+            const grad = haze2D.createLinearGradient(x, y, ex, ey);
+            grad.addColorStop(0, dye(Math.min(1, level * opacity * strength * k * focus * 1.6)));
+            grad.addColorStop(0.6, dye(Math.min(1, level * opacity * strength * k * focus * 0.7)));
+            grad.addColorStop(1, dye(0));
+            haze2D.fillStyle = grad;
+            haze2D.beginPath();
+            haze2D.moveTo(x - 2, y);
+            haze2D.lineTo(ex - r * width, ey);
+            haze2D.quadraticCurveTo(ex, ey + 8 * width, ex + r * width, ey);
+            haze2D.lineTo(x + 2, y);
+            haze2D.fill();
+          }
+        continue;
       }
+      ctx.save();
       // The pool on the floor: hot in the middle, soft at the edge; overlapping pools add up.
       ctx.globalCompositeOperation = "lighter";
       ctx.translate(ex, ey);
@@ -1036,6 +1036,7 @@ function drawFixture(f, i) {
       ctx.restore();
     }
   }
+  if (haze2D) return;
   // A lit lens glows.
   if (!monitor && brightness > 0) {
     const g = Math.max(8, Math.min(26, cam.scale * 0.22));
@@ -1076,7 +1077,7 @@ function drawFixture(f, i) {
   }
   hitAreas.push({ x, y, i });
 }
-let insetsAt = -1000, lightTime = 0;
+let insetsAt = -1000, lightTime = 0, lastStageDraw = -1000;
 function paint(ms) {
   // Schedule the next frame first, so one bad frame never stops the stage.
   requestAnimationFrame(paint);
@@ -1091,6 +1092,10 @@ function paint(ms) {
   if (!paused && mode === "demo")
     demoTime += Math.min(0.08, (ms - lastTick) / 1000);
   lastTick = ms;
+  // Behind the Show workspace the stage is dimmed and mostly covered: about 12 frames a second is
+  // enough there, and leaves the editor responsive. The clocks above keep running at full rate.
+  if (document.body.classList.contains("cueMode") && ms - lastStageDraw < 80) return;
+  lastStageDraw = ms;
   const rect = canvas.getBoundingClientRect(),
     dpr = Math.min(2, devicePixelRatio || 1);
   const width = Math.round(rect.width * dpr),
@@ -1145,6 +1150,12 @@ function paint(ms) {
       items.push({ f, i, depth: w.y + 0.001 });
     });
     items.sort((a, b) => a.depth - b.depth);
+    // Haze beams of every fixture in one blurred layer, under the fixtures and scenery.
+    if (haze.strength > 0)
+      softLayer(ctx, (4 * haze.feather * canvas.width) / 1000, (b) => {
+        b.globalCompositeOperation = "screen";
+        for (const { f, i } of items) if (f) drawFixture(f, i, b);
+      });
     for (const { s, f, i, stand } of items) {
       if (stand) drawStructure(ctx, cam, stand, false, overhead);
       else if (s)
@@ -1168,42 +1179,62 @@ function paint(ms) {
   }
   if (rig) drawAimPreview();
 }
+// The DMX channel rows are built once per fixture and patch; each update only changes what differs.
+let channelRows = [], channelKey = "";
+function renderChannels(f, v, meaningOf) {
+  const panel = el("channels");
+  const key = selected + "|" + f.address + "|" + f.channels.join("\u0001") + "|" + (f.labels || []).join("\u0001");
+  if (key !== channelKey) {
+    channelKey = key;
+    channelRows = f.channels.map((name, i) => {
+      const row = document.createElement("div");
+      row.className = "channel";
+      row.setAttribute("role", "listitem");
+      const label = f.labels?.[i] || name;
+      const [number, title, value] = [f.address + i, label, ""].map((text) => {
+        const s = document.createElement("span");
+        s.textContent = text;
+        return s;
+      });
+      const what = document.createElement("small");
+      what.className = "channelMeaning";
+      row.append(number, title, value);
+      return { row, title, value, what, label, progress: "", text: "", meaning: null };
+    });
+    panel.replaceChildren(...channelRows.map((c) => c.row));
+  }
+  channelRows.forEach((c, i) => {
+    const progress = ((v[i] || 0) * 100) / 255 + "%";
+    if (progress !== c.progress) c.row.style.setProperty("--dmx-progress", (c.progress = progress));
+    const text = String(v[i] ?? "—");
+    if (text !== c.text) c.value.textContent = c.text = text;
+    // What the value does (Shark, colour wheel), on a second line under the channel name.
+    const meaning = meaningOf(c.label, i) || "";
+    if (meaning !== c.meaning) {
+      c.meaning = meaning;
+      c.what.textContent = meaning;
+      if (meaning) c.title.append(c.what);
+      else c.what.remove();
+      c.title.title = meaning ? c.label + " · " + meaning : c.label;
+    }
+  });
+}
+el("channelsPanel").addEventListener("toggle", () => (lastPanel = -1000));
 function updatePanel() {
   const f = rig.fixtures[selected];
   if (!f) return;
   const count = f.channels.length + (f.channels.length === 1 ? " channel" : " channels");
   if (el("channelSummary").textContent !== count) el("channelSummary").textContent = count;
   const v = values(f, selected),
-    panel = el("channels"),
     shark = modelOf(f) === "shark";
   // A colour wheel channel shows the wheel colour by name.
   const wheel = currentMode(f)?.wheel;
   const wheelColour = wheel && v.length ? wheelColourAt(f, wheel, v[wheel.index] ?? 0, lightTime) : null;
   const wheelMeaning = wheelColour ? wheelColour.name + (wheelColour.cycle ? " · colour cycle" : "") : "";
-  const rows = f.channels.map((name, i) => {
-    const row = document.createElement("div");
-    row.className = "channel";
-    row.setAttribute("role", "listitem");
-    row.style.setProperty("--dmx-progress", ((v[i] || 0) * 100) / 255 + "%");
-    const label = f.labels?.[i] || name;
-    const meaning = shark ? sharkMeaning(label, v[i]) || sharkMeaning(name, v[i]) : i === wheel?.index ? wheelMeaning : "";
-    const cells = [f.address + i, label, v[i] ?? "—"].map((value) => {
-      const s = document.createElement("span");
-      s.textContent = value;
-      return s;
-    });
-    // What the value does (Shark), on a second line under the channel name.
-    if (meaning) {
-      const what = document.createElement("small");
-      what.className = "channelMeaning";
-      what.textContent = meaning;
-      cells[1].append(what);
-    }
-    cells[1].title = meaning ? label + " · " + meaning : label;
-    row.append(...cells);
-    return row;
-  });
-  panel.replaceChildren(...rows);
+  // The channel grid is only kept up to date while someone can see it.
+  const visible = el("channelsPanel").open && !el("inspector").hidden &&
+    !el("channelsPanel").closest(".collapsed") && !document.body.classList.contains("panelsHidden");
+  if (visible) renderChannels(f, v, shark ? (label, i) => sharkMeaning(label, v[i]) || sharkMeaning(f.channels[i], v[i]) : (_, i) => (i === wheel?.index ? wheelMeaning : ""));
   const state = photometry(f, v, lightTime);
   const lit = v.length > 0 && state.level > 0 && Math.max(...state.rgb) > 0;
   const rgb = state.rgb.map((c) => Math.round(c));
@@ -1221,8 +1252,8 @@ function updatePanel() {
   el("aimPad").parentElement.classList.toggle("single", !moving);
   if (moving) {
     const o = optics(f);
-    el("aimDot").style.left = state.pan * 100 + "%";
-    el("aimDot").style.top = state.tilt * 100 + "%";
+    el("aimDot").style.setProperty("--pan", state.pan.toFixed(4));
+    el("aimDot").style.setProperty("--tilt", state.tilt.toFixed(4));
     el("aimText").textContent =
       "Pan " + Math.round((state.pan - 0.5) * o.panTravel) + "° · Tilt " + Math.round((state.tilt - 0.5) * o.tiltTravel) + "°";
   }

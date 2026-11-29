@@ -52,11 +52,11 @@ The HTTP server accepts only the loopback host names `127.0.0.1:<port>` and `loc
 
 | Module | Role |
 | --- | --- |
-| `app.js` | Render loop, panels, inspector, music player, startup and periodic Stage sync while the viewer is visible. |
+| `app.js` | Render loop, panels, inspector, music player, startup and periodic Stage sync while the viewer is visible. The 2D views draw all haze beams into one layer that `softLayer` blurs once per frame; behind the Show workspace the stage is drawn at about 12 frames a second; the DMX channel rows are reused and only updated while the section is open. |
 | `stagelink.js` | Refreshes the patch from Maestro and carries over layout details by fixture ID, then name, then unambiguous address. |
 | `profiles.js`, `profile-export.js` | Review PDF-derived channel tables and download a Maestro fixture profile after confirming each included mode. |
 | `layout.js` | Metric layout, 2D cameras (Front, Floor plan), structures, snapping and guides. |
-| `scene3d.js` | 3D projection, beams with haze and floor pools, model housings, Show mode (dark room) with floor sheen, walls from `roomOf` (cone sections on each plane, `section`, `rayExit`), laser fans (`laserFan`), prism facets (`prismFacets`), procedural gobo masks, the cinematic camera (`cinematicShots`, `blendPose`, `cinematicPose`), and one bloom pass with a drifting smoke texture: light is drawn sharp, then into a half-resolution buffer that is blurred once (`ctx.filter`, or downscaled copies where the browser does not blur, as in Safari). |
+| `scene3d.js` | 3D projection, beams with haze and floor pools, model housings, Show mode (dark room) with floor sheen, walls from `roomOf` (cone sections on each plane, `section`, `rayExit`), laser fans (`laserFan`), prism facets (`prismFacets`), procedural gobo masks, the cinematic camera (`cinematicShots`, `blendPose`, `cinematicPose`), and one bloom pass with a drifting smoke texture: light is drawn sharp, then into a half-resolution buffer that is blurred once (`ctx.filter`, or downscaled copies where the browser does not blur, as in Safari). `softLayer` gives the 2D views the same single blur (downscaled copies in Safari); a cone's silhouette in the air uses every other rim point. |
 | `models.js` | Model recognition and drawings (2D canvas and SVG illustrations), and the Showtec Shark Beam FX One DMX table (zoom, Beam lens effects, strobe, colour macros). |
 | `simulate.js` | Cue simulation from patterns and palettes, and mover aiming at the dance floor. |
 | `rehearsal.js`, `rehearsal-panel.js` | Browser-local waveform analysis, track clock, section markers and offline cue snapshots. Rehearsal reads the Maestro show catalogue through GET requests and uses the same 3D renderer as the stage. |

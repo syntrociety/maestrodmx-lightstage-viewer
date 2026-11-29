@@ -32,7 +32,7 @@ function clip(vertices, distance) {
   return out;
 }
 function convexHull(points) {
-  const sorted = points.sort(([x, y], [a, b]) => x - a || y - b);
+  const sorted = points.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
   function half(vertices) {
     const side = [];
     for (const p of vertices) {
@@ -741,6 +741,46 @@ function paintItem(c, q, bloom) {
     c.stroke();
   }
 }
+// The 2D views draw the haze beams of all fixtures into one half-resolution layer and blur it once,
+// instead of a ctx.filter per beam (each a full blur on the GPU). Safari, which accepts but ignores
+// ctx.filter, gets downscaled copies instead.
+export function softLayer(ctx, blur, paint, mode = "screen") {
+  const W = ctx.canvas.width, H = ctx.canvas.height;
+  const w = Math.max(1, Math.ceil(W / 2)), h = Math.max(1, Math.ceil(H / 2));
+  const buffer = surface("soft2d", w, h), b = buffer.getContext("2d");
+  b.resetTransform();
+  b.globalCompositeOperation = "source-over";
+  b.globalAlpha = 1;
+  b.clearRect(0, 0, w, h);
+  const m = ctx.getTransform(), k = w / W;
+  b.setTransform(m.a * k, m.b * k, m.c * k, m.d * k, m.e * k, m.f * k);
+  paint(b);
+  b.resetTransform();
+  ctx.save();
+  ctx.resetTransform();
+  ctx.globalCompositeOperation = mode;
+  if (canFilter()) {
+    const soft = surface("soft2dBlur", w, h), x = soft.getContext("2d");
+    x.clearRect(0, 0, w, h);
+    x.filter = "blur(" + Math.max(1, blur * k).toFixed(1) + "px)";
+    x.drawImage(buffer, 0, 0);
+    x.filter = "none";
+    ctx.drawImage(soft, 0, 0, W, H);
+  } else {
+    let source = buffer;
+    for (const [step, alpha] of [[2, 0.4], [4, 0.35], [8, 0.25]]) {
+      const c = surface("soft2dDown" + step, Math.max(1, Math.ceil(w / step)), Math.max(1, Math.ceil(h / step)));
+      const x = c.getContext("2d");
+      x.imageSmoothingEnabled = true;
+      x.clearRect(0, 0, c.width, c.height);
+      x.drawImage(source, 0, 0, c.width, c.height);
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(c, 0, 0, W, H);
+      source = c;
+    }
+  }
+  ctx.restore();
+}
 function bloomPass(ctx, queue, smokeAmount, now) {
   const first = queue.findIndex(isLight);
   if (first < 0) return;
@@ -1266,8 +1306,11 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
         const inRoom = (face) => cut.reduce((f, plane) => clip(f, (q) => side(q, plane)), clip(face, (q) => q[2]));
         const project = (face) => clip(inRoom(face).map(camera), (q) => q[2] - near);
         if (air) {
-          for (let j = 0; j < ends.length; j++) throughAir.push(...project([p, ends[j], ends[(j + 1) % ends.length]]));
-          throughAir.push(...project(ends));
+          // The silhouette in the air is softened by the bloom, so every other rim point is enough
+          // (half the clipping and hull work); floor and wall pools keep the full rim.
+          const rim = ends.filter((_, j) => j % 2 === 0);
+          for (let j = 0; j < rim.length; j++) throughAir.push(...project([p, rim[j], rim[(j + 1) % rim.length]]));
+          throughAir.push(...project(rim));
         }
         if (throughAir.length >= 3) {
           const verts = convexHull(throughAir.map(screen));

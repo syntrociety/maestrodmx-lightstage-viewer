@@ -1044,3 +1044,22 @@ details.placement[open] { padding-bottom: 14px; }
   .topActions .iconButton.glass { width: 46px; }
   .liveChip { max-width: 200px; }
 }
+/* While rehearsing, Rehearse is the one lit mode; the view under it keeps a quiet mark (lime text, no fill). */
+.rehearsing .hudTop .switch button:not(#rehearse)[aria-pressed="true"] {
+  background: transparent; color: var(--accent); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent-wash);
+}
+.rehearsalPanel select { line-height: 32px; padding-right: 30px; background-position: right 10px center; }
+
+/* Performance: no backdrop blur over the live stage. Every blurred region re-blurred the canvas on each
+   frame (3D: 25 vs 40 fps). A denser dark glass keeps the look; modal dialogs, shown rarely, keep the blur. */
+:root { --glass: rgba(9, 11, 13, 0.86); --glass-strong: rgba(9, 11, 13, 0.92); }
+.glass { -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04); }
+.panel { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 12px 40px rgba(0, 0, 0, 0.35); }
+.confirmDialog, .trackDesign { -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); }
+/* The aim dot moves with transform (no layout per update). */
+.aimPad { container-type: size; }
+.aimDot {
+  left: 0; top: 0;
+  transform: translate(calc(var(--pan, 0.5) * 100cqw - 50%), calc(var(--tilt, 0.5) * 100cqh - 50%));
+  transition: transform 0.12s linear, box-shadow 0.25s var(--ease);
+}
