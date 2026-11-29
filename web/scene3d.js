@@ -1,4 +1,6 @@
 import { boothGear, laserPitch, standGeometry, TOTEM_PLATE, world } from "./layout.js";
+import { trussBox, trussFrame } from "./truss.js";
+import { platformBase } from "./platform.js";
 import { basePitch, lightOf, mountAxes, optics, photometry } from "./fixture.js";
 import { modelOf, outputOf, sharkBeam, sharkZoom } from "./models.js";
 
@@ -63,8 +65,12 @@ export function headPoint(rig, f) {
   const own = mountAxes(f.position.yaw ?? 0, o.orientation)[2];
   let out = moverSize(f) * 2.73;
   // On its side the base is bolted to a truss: the one it is mounted on, or the one it stands in.
-  const inside = (x) =>
-    ["totem", "bar"].includes(x.type) && Math.abs(w.x - x.x) <= x.width / 2 && Math.abs(w.y - x.y) <= x.depth / 2 && w.z <= x.z + 0.05;
+  const inside = (x) => {
+    if (!["totem", "bar", "truss"].includes(x.type)) return false;
+    if (Math.abs(w.x - x.x) > x.width / 2 || Math.abs(w.y - x.y) > x.depth / 2 || w.z > x.z + 0.05) return false;
+    if (x.type === "truss" && w.z < trussBox(x).bottom - 0.05) return false;
+    return true;
+  };
   const s = o.orientation === "side" && (rig.structures.find((x) => x.id === f.position.mount) || rig.structures.find(inside));
   if (s && s.type === "bar") out += 0.025; // bolted to the T-bar tube
   else if (s) {
@@ -1158,7 +1164,11 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
   }
   for (const s of rig.structures) {
     const { x, y, z, width: w, depth: d } = s;
-    if (s.type === "floor") {
+    if (s.type === "stage" || s.type === "riser") {
+      const baseZ = s.type === "riser" ? platformBase(rig, s) : 0;
+      const colors = s.type === "riser" ? ["#2a241c", "#1c1814", "#4a4036"] : ["#1c2422", "#141a1c", "#2e3834"];
+      box(x, y, baseZ, w, d, Math.max(0.05, z - baseZ), colors);
+    } else if (s.type === "floor") {
       poly(
         [
           [-1, -1],
@@ -1242,6 +1252,29 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
       }
       box(x, y, z - 0.03, w, d, 0.03, black);
       edge(z, w, d);
+    } else if (showScenery && s.type === "truss") {
+      // Horizontal box truss: Ø 50 mm chords and Ø 20 mm lacing, same tubes as a tower.
+      const frameEnds = trussFrame(s);
+      const pipe = (a, b, radius) => {
+        const span = minus(b, a), length = Math.hypot(...span);
+        if (length < 1e-4) return;
+        cyl(plus(a, span, 0.5), frame(unit(span)), length / 2, radius, [34, 40, 43], radius > 0.02 ? 8 : 6);
+      };
+      for (let i = 0; i < 4; i++) pipe(frameEnds.x0[i], frameEnds.x1[i], 0.025);
+      for (const end of [frameEnds.x0, frameEnds.x1])
+        for (let i = 0; i < 4; i++) pipe(end[i], end[(i + 1) % 4], 0.02);
+      const atT = (corner, t) => [
+        frameEnds.x0[corner][0] + (frameEnds.x1[corner][0] - frameEnds.x0[corner][0]) * t,
+        frameEnds.x0[corner][1] + (frameEnds.x1[corner][1] - frameEnds.x0[corner][1]) * t,
+        frameEnds.x0[corner][2],
+      ];
+      for (let face = 0; face < 4; face++) {
+        const i = face, j = (face + 1) % 4;
+        for (let k = 0; k < frameEnds.bays; k++) {
+          const t0 = k / frameEnds.bays, t1 = (k + 1) / frameEnds.bays;
+          pipe(atT(k % 2 ? j : i, t0), atT(k % 2 ? i : j, t1), 0.01);
+        }
+      }
     }
   }
   let result = "";

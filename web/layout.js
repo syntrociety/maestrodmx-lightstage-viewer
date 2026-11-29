@@ -1,8 +1,14 @@
 // World coordinates in metres. Mounted fixture offsets are relative to the support top.
+import { hangOffset, trussBox, trussFrame } from "./truss.js";
+import { platformBase } from "./platform.js";
+
 export const types = {
   booth: "DJ booth",
   bar: "Stand with lighting bar",
   totem: "Truss tower",
+  truss: "Truss",
+  stage: "Stage",
+  riser: "Drum riser",
   floor: "Dance floor",
 };
 const bounded = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
@@ -274,7 +280,7 @@ export function boothGear(s) {
   }
   return items;
 }
-export function drawStructure(ctx, cam, s, active, top) {
+export function drawStructure(ctx, cam, s, active, top, rig) {
   const at = (dx, dy, z = 0) => cam.point(s.x + dx, s.y + dy, z);
   const w = s.width / 2,
     d = s.depth / 2;
@@ -342,6 +348,12 @@ export function drawStructure(ctx, cam, s, active, top) {
   ctx.lineWidth = 1.6;
   if (s.type === "floor") {
     path(ctx, rect(0), "rgba(106,147,143,.05)", ink);
+  } else if (s.type === "stage" || s.type === "riser") {
+    const baseZ = s.type === "riser" ? platformBase(rig, s) : 0;
+    const skirt = s.type === "riser" ? "#241e18" : "#161c1e";
+    const deck = s.type === "riser" ? "#4a4036" : "#2c3532";
+    path(ctx, [at(-w, d, baseZ), at(w, d, baseZ), at(w, d, s.z), at(-w, d, s.z)], skirt, ink);
+    path(ctx, rect(s.z), deck, ink);
   } else if (s.type === "booth") {
     path(
       ctx,
@@ -377,6 +389,38 @@ export function drawStructure(ctx, cam, s, active, top) {
     tube(at(-g.half, 0, g.top), at(g.half, 0, g.top), 3);
     tube(at(0, 0, g.top - 0.12), at(0, 0, g.top), 4.2); // T-bar sleeve
     ctx.lineCap = "butt";
+  } else if (s.type === "truss") {
+    const frame = trussFrame(s);
+    const chord = Math.max(2.4, 0.05 * cam.scale - 1.6);
+    const lace = Math.max(1.1, 0.02 * cam.scale - 1.6);
+    const span = (a, b, width) => tube(at(a[0] - s.x, a[1] - s.y, a[2]), at(b[0] - s.x, b[1] - s.y, b[2]), width);
+    if (top) {
+      // Plan: the two long chords and a zig-zag between them.
+      span(frame.x0[0], frame.x1[0], chord);
+      span(frame.x0[3], frame.x1[3], chord);
+      const yBack = frame.x0[0][1], yFront = frame.x0[3][1];
+      const xAt = (t) => frame.x0[0][0] + (frame.x1[0][0] - frame.x0[0][0]) * t;
+      for (let k = 0; k < frame.bays; k++) {
+        const t0 = k / frame.bays, t1 = (k + 1) / frame.bays;
+        span([xAt(t0), k % 2 ? yFront : yBack, 0], [xAt(t1), k % 2 ? yBack : yFront, 0], lace);
+      }
+    } else {
+      // Audience face: top and bottom chords with lacing.
+      span(frame.x0[3], frame.x1[3], chord);
+      span(frame.x0[2], frame.x1[2], chord);
+      span(frame.x0[3], frame.x0[2], chord);
+      span(frame.x1[3], frame.x1[2], chord);
+      for (let k = 0; k < frame.bays; k++) {
+        const t0 = k / frame.bays, t1 = (k + 1) / frame.bays;
+        const atT = (corner, t) => [
+          frame.x0[corner][0] + (frame.x1[corner][0] - frame.x0[corner][0]) * t,
+          frame.x0[corner][1],
+          frame.x0[corner][2],
+        ];
+        span(atT(k % 2 ? 2 : 3, t0), atT(k % 2 ? 3 : 2, t1), lace);
+      }
+    }
+    ctx.lineCap = "butt";
   } else {
     // Truss tower: a black 45 × 45 cm floor plate, a square truss with thick chords and
     // lacing on the front and back faces, and a top plate the size of the truss.
@@ -402,7 +446,7 @@ export function drawStructure(ctx, cam, s, active, top) {
   }
   const [x, base] = at(0, d);
   const y =
-    s.type === "bar"
+    s.type === "bar" || s.type === "truss" || s.type === "stage" || s.type === "riser"
       ? at(0, 0, s.z)[1] - 18
       : s.type === "floor"
         ? base - 9
@@ -412,14 +456,14 @@ export function drawStructure(ctx, cam, s, active, top) {
   ctx.textAlign = "center";
   ctx.lineWidth = 4;
   ctx.strokeStyle = "#172023";
-  const label = ["bar", "totem"].includes(s.type)
+  const label = ["bar", "totem", "truss", "stage", "riser"].includes(s.type)
     ? s.name + " · " + s.z.toLocaleString("nl-NL") + " m"
     : s.name;
   ctx.strokeText(label, x, y);
   ctx.fillStyle = active ? "#ddf6ac" : "#c1d0cc";
   ctx.fillText(label, x, y);
   ctx.textAlign = "start";
-  const center = at(0, 0, s.type === "floor" ? 0 : s.z);
+  const center = at(0, 0, s.type === "floor" ? 0 : s.type === "truss" ? s.z - trussBox(s).section / 2 : s.z);
   return {
     x: center[0],
     y: center[1],
@@ -434,11 +478,47 @@ export function drawStructure(ctx, cam, s, active, top) {
 // fixtures of the same kind, and the spacing the row already uses. Returns guides to draw.
 // Fixtures on a stand hang on its T-bar: on the bar's line and within its length. One that drifted
 // off is put back; a fixed fixture released close to a T-bar, at about its height, is hung on it.
+// The same for a horizontal truss: a PAR or flood along the span hangs under the bottom chord.
 // Returns whether the position changed.
+function trussNear(rig, f) {
+  const w = world(rig, f);
+  return rig.structures.find((s) => {
+    if (s.type !== "truss") return false;
+    const box = trussBox(s);
+    return Math.abs(w.y - s.y) <= 0.35 && Math.abs(w.x - s.x) <= box.length / 2 + 0.15
+      && w.z >= box.bottom - 0.45 && w.z <= box.top + 0.35;
+  });
+}
+function settleOnTruss(rig, f, s) {
+  const p = f.position;
+  const before = JSON.stringify(p);
+  const box = trussBox(s);
+  const half = box.length / 2;
+  const r = (n) => Math.round(n * 100) / 100;
+  if (p.mount !== s.id) {
+    const w = world(rig, f);
+    Object.assign(p, { mount: s.id, x: r(w.x - s.x), y: r(w.y - s.y), z: r(w.z - s.z) });
+  } else if (Math.abs(p.y) > 0.6 || Math.abs(p.x) > half + 0.4 || p.z < -(box.section + 0.55) || p.z > 0.45) {
+    const w = world(rig, f);
+    delete p.mount;
+    Object.assign(p, { x: r(w.x), y: r(w.y), z: r(Math.max(0, w.z)) });
+    return true;
+  }
+  p.x = r(Math.max(-half, Math.min(half, p.x)));
+  p.y = 0;
+  const hang = hangOffset(s);
+  p.z = f.kind === "moving" ? r(Math.max(hang, Math.min(0.05, p.z))) : r(hang);
+  return JSON.stringify(p) !== before;
+}
 export function settleOnStand(rig, f) {
   if (f.kind === "laser" || f.kind === "monitor" || f.position.placed === false) return false;
   const p = f.position;
   let s = p.mount ? rig.structures.find((x) => x.id === p.mount) : null;
+  if (s?.type === "truss") return settleOnTruss(rig, f, s);
+  if (!s && f.kind !== "moving") {
+    const truss = trussNear(rig, f);
+    if (truss) return settleOnTruss(rig, f, truss);
+  }
   const before = JSON.stringify(p);
   if (!s) {
     if (f.kind === "moving") return false;

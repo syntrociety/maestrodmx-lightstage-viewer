@@ -24,6 +24,8 @@ import {
   applyFileRevisions,
   LASER_HEIGHT,
 } from "./layout.js";
+import { ensureFrontTruss, ensureRearTruss } from "./truss.js";
+import { ensureRiser, ensureStage } from "./platform.js";
 import { createEditor } from "./editor.js";
 import { createRehearsal } from "./rehearsal-panel.js";
 import { openCoverage, sampleCoverage } from "./coverage.js";
@@ -476,8 +478,12 @@ function install(data, restore = false) {
   }
   // Settle stands after the draft key is set, so a corrected layout keeps finding its draft.
   const settled = rig.fixtures.map((f) => settleOnStand(rig, f)).some(Boolean);
+  let seeded = ensureRearTruss(rig);
+  seeded = ensureStage(rig) || seeded;
+  seeded = ensureRiser(rig) || seeded;
+  seeded = ensureFrontTruss(rig) || seeded;
   refreshRig();
-  if (!restore || settled || fromMaestro(rig)) saveLayout();
+  if (!restore || settled || seeded || fromMaestro(rig)) saveLayout();
 }
 function refreshRig(previous = null) {
   editor.reset();
@@ -1332,7 +1338,7 @@ function paint(ms) {
     cam = drag?.cam || camera(rig, overhead);
     drawGrid(ctx, cam);
     const items = rig.structures
-      .filter((s) => scenery || ["booth", "floor"].includes(s.type))
+      .filter((s) => scenery || ["booth", "floor", "stage", "riser"].includes(s.type))
       .map((s) => ({
         s,
         depth: s.type === "floor" ? -Infinity : s.y,
@@ -1362,6 +1368,7 @@ function paint(ms) {
             s,
             editing && editor.target() === "s:" + s.id,
             overhead,
+            rig,
           ),
           s,
         });

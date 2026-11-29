@@ -1,12 +1,17 @@
 import { optics } from "./fixture.js";
 import { fromMaestro } from "./stagelink.js";
 import { types, world, headingToFloor, inwardSign, laserPitch, wrapHeading } from "./layout.js";
+import { addTruss } from "./truss.js";
+import { drumRiser, stageDeck } from "./platform.js";
 
 const el = (id) => document.getElementById(id);
 const round = (n) => Math.round(n * 100) / 100;
 const defaults = {
   bar: [2, 1, 2.5],
   totem: [0.29, 0.29, 1.25],
+  truss: [6, 0.29, 3.2],
+  stage: [6, 3, 0.6],
+  riser: [2.4, 1.8, 1],
   booth: [2, 0.9, 1],
   floor: [8, 6, 0],
 };
@@ -427,6 +432,19 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
       return;
     }
     if (rig.structures.length >= 100) return;
+    if (type === "truss" || type === "stage" || type === "riser") {
+      const s = type === "stage" ? stageDeck(rig) : type === "riser" ? drumRiser(rig) : addTruss(rig);
+      rig.structures.push(s);
+      if (type === "truss") {
+        rig.showScenery = true;
+        const scenery = el("showScenery");
+        scenery.checked = true;
+        scenery.dispatchEvent(new Event("change"));
+      }
+      select("s:" + s.id);
+      save();
+      return;
+    }
     const [width, depth, z] = defaults[type];
     const s = {
       id: crypto.randomUUID(),
