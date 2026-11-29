@@ -1,0 +1,99 @@
+// A horizontal box truss. Width is the span along X, depth is the square section,
+// and z is the top. Positive Y points towards the audience, so the back of the
+// stage is the small-Y side. A hung fixture sits just under the bottom chord.
+
+export const TRUSS_SECTION = 0.29;
+export const TRUSS_TOP = 3.2;
+
+const round = (n) => Math.round(n * 100) / 100;
+
+export function trussBox(s) {
+  const section = Math.max(0.2, s.depth);
+  return { length: s.width, section, top: s.z, bottom: s.z - section };
+}
+
+// How far below the top a PAR or flood hangs, relative to the truss. Never through the floor.
+export function hangOffset(s) {
+  return Math.max(-s.z, -(trussBox(s).section + 0.02));
+}
+
+export function trussBays(s) {
+  const { length, section } = trussBox(s);
+  return Math.max(1, Math.min(24, Math.round(length / Math.max(0.5, section))));
+}
+
+// Chord corners at each end, inset from the section: back-top, back-bottom, front-bottom, front-top.
+// Front is +Y, towards the audience.
+export function trussFrame(s) {
+  const { length, section, top } = trussBox(s);
+  const inset = Math.min(0.025, section * 0.2);
+  const hy = Math.max(0.01, section / 2 - inset);
+  const zTop = top - inset;
+  const zBot = top - section + inset;
+  const end = (x) => [
+    [x, s.y - hy, zTop],
+    [x, s.y - hy, zBot],
+    [x, s.y + hy, zBot],
+    [x, s.y + hy, zTop],
+  ];
+  return { x0: end(s.x - length / 2), x1: end(s.x + length / 2), bays: trussBays(s) };
+}
+
+// A span across the back of whatever is already on the stage, clear of placed fixtures
+// so loading it does not pull them off their spots.
+export function rearTruss(rig, id = globalThis.crypto.randomUUID()) {
+  const booth = rig.structures?.find((s) => s.type === "booth");
+  const floor = rig.structures?.find((s) => s.type === "floor");
+  const placed = (rig.fixtures || []).filter((f) => f.position && f.position.placed !== false);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity;
+  const consider = (x, y) => {
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+  };
+  for (const f of placed) consider(f.position.x, f.position.y);
+  for (const s of rig.structures || []) {
+    if (s.type === "floor" || s.type === "truss") continue;
+    consider(s.x - s.width / 2, s.y - s.depth / 2);
+    consider(s.x + s.width / 2, s.y - s.depth / 2);
+  }
+  let x = 0, span = 6, y = -1.5;
+  if (Number.isFinite(minX)) {
+    x = (minX + maxX) / 2;
+    span = Math.max(4, maxX - minX + 0.8);
+    y = minY - 0.8;
+  }
+  if (floor) span = Math.max(span, floor.width);
+  if (booth) {
+    x = booth.x;
+    span = Math.max(span, booth.width + 2);
+    y = Math.min(y, booth.y - booth.depth / 2 - 0.3);
+  } else if (floor && !placed.length && !Number.isFinite(minX)) {
+    x = floor.x;
+    y = floor.y - floor.depth / 2 - 1;
+  }
+  const extras = (rig.structures || []).filter((s) => s.type === "truss").length;
+  return {
+    id,
+    type: "truss",
+    name: extras ? "Truss" : "Back truss",
+    x: round(x),
+    y: round(y + extras),
+    z: TRUSS_TOP,
+    width: round(Math.min(100, span)),
+    depth: TRUSS_SECTION,
+  };
+}
+
+// One back truss per layout. Removing it sticks: it is not put back on the next load.
+export function ensureRearTruss(rig) {
+  if (rig.structures.some((s) => s.type === "truss")) {
+    rig.backTruss = true;
+    return false;
+  }
+  if (rig.backTruss || rig.structures.length >= 100) return false;
+  rig.structures.push(rearTruss(rig));
+  rig.backTruss = true;
+  rig.showScenery = true;
+  return true;
+}

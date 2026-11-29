@@ -24,6 +24,7 @@ import {
   applyFileRevisions,
   LASER_HEIGHT,
 } from "./layout.js";
+import { ensureRearTruss } from "./truss.js";
 import { createEditor } from "./editor.js";
 import { createRehearsal } from "./rehearsal-panel.js";
 import { openCoverage, sampleCoverage } from "./coverage.js";
@@ -476,8 +477,9 @@ function install(data, restore = false) {
   }
   // Settle stands after the draft key is set, so a corrected layout keeps finding its draft.
   const settled = rig.fixtures.map((f) => settleOnStand(rig, f)).some(Boolean);
+  const seeded = ensureRearTruss(rig);
   refreshRig();
-  if (!restore || settled || fromMaestro(rig)) saveLayout();
+  if (!restore || settled || seeded || fromMaestro(rig)) saveLayout();
 }
 function refreshRig(previous = null) {
   editor.reset();
