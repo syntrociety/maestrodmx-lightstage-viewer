@@ -641,8 +641,14 @@ el("file").onchange = async (e) => {
   e.target.value = "";
 };
 let previousSignal = "demo", rehearsalFrame = null;
+let follow = null; // Listening through Lexicon (see startFollowing)
 function setMode(next) {
   const rehearsing = next === "rehearsal";
+  // Leaving Rehearse stops Lexicon's player too, as it stops the viewer's own.
+  if (!rehearsing && mode === "rehearsal" && follow) {
+    lexiconCommand("pause").catch(() => {});
+    stopFollowing();
+  }
   if (rehearsing && mode !== next) previousSignal = mode;
   if (!rehearsing && mode === "rehearsal") musicPlayer.pause();
   if (mode === "replay" && next !== mode) capture.pause();
@@ -727,6 +733,7 @@ el("musicToggle").onclick = () => {
   else musicPlayer.pause();
 };
 function playFile(file, design = null, focus = null) {
+  stopFollowing();
   musicError.hidden = true;
   if (musicUrl) URL.revokeObjectURL(musicUrl);
   musicUrl = URL.createObjectURL(file);
@@ -848,10 +855,117 @@ async function openLexiconTrack(track) {
     if (request !== fileRequest) return;
     playFile(new File([blob], track.filename || name, { type: blob.type }));
     rehearsal.useLexicon(track.id);
+    startFollowing(track.id);
   } catch (error) {
     if (request === fileRequest) rehearsal.message(error.message);
   }
 }
+// ---- Listening through Lexicon ----
+// A track from the Lexicon playlist plays in Lexicon's own player, so you hear it where you always
+// do (and Maestro can too). The viewer keeps the same file loaded but muted, as the clock for the
+// timeline and the lights, and keeps it on Lexicon's position. Play, pause and seeking here (the
+// Rehearse controls, the dock, hot cue pads, loops) are sent to Lexicon.
+const lexiconCommand = (command, extra = {}) => api("lexicon-player", { command, ...extra });
+function stopFollowing(text = "") {
+  if (!follow) return;
+  clearTimeout(follow.timer);
+  follow = null;
+  musicPlayer.muted = false;
+  el("lexiconListening").hidden = true;
+  if (text) rehearsal.message(text);
+}
+async function startFollowing(trackId) {
+  stopFollowing();
+  const mine = { trackId, started: performance.now(), quiet: {}, last: null, playing: false, still: 0, hold: 0, misses: 0, timer: 0 };
+  follow = mine;
+  try {
+    await lexiconCommand("load", { trackId });
+  } catch (error) {
+    if (follow === mine) stopFollowing("This track plays here: " + error.message);
+    return;
+  }
+  if (follow !== mine) return;
+  musicPlayer.muted = true;
+  el("lexiconListening").hidden = false;
+  rehearsal.message("Plays in Lexicon. Play, pause and seeking here control Lexicon's player.");
+  pollLexicon(mine);
+}
+// Change the muted player for Lexicon's sake without sending that change back to Lexicon. Events
+// are matched by what they did (the position or play state we set, within a second), not counted:
+// two quick seeks can end in a single seeked event.
+function quietly(kind, change) {
+  follow.quiet[kind] = { at: performance.now(), time: kind === "seeked" ? null : undefined };
+  change();
+  if (kind === "seeked") follow.quiet.seeked.time = musicPlayer.currentTime;
+}
+function isQuiet(mine, kind) {
+  const q = mine.quiet[kind];
+  if (!q || performance.now() - q.at > 1000) return false;
+  if (kind === "seeked") return Math.abs(musicPlayer.currentTime - q.time) < 0.05;
+  return true;
+}
+async function pollLexicon(mine) {
+  if (follow !== mine) return;
+  const sent = performance.now();
+  try {
+    const now = await api("lexicon-playing");
+    if (follow !== mine) return;
+    const at = performance.now(), latency = (at - sent) / 2000;
+    mine.misses = 0;
+    if (now.trackId !== mine.trackId || now.currentTime == null) {
+      // Lexicon holds another track (or none): stop rather than light the wrong music. Loading takes
+      // a moment, so not in the first seconds.
+      if (at - mine.started > 4000) {
+        if (!musicPlayer.paused) quietly("pause", () => musicPlayer.pause());
+        return stopFollowing("Lexicon now holds another track, so Rehearse no longer follows it. Choose the track again to follow Lexicon.");
+      }
+    } else if (at > mine.hold) {
+      // Lexicon reports a time but not whether it plays: it plays while its time moves.
+      const t = now.currentTime;
+      if (mine.last) {
+        const wall = (at - mine.last.at) / 1000, step = t - mine.last.t;
+        if (step > 0.01 && step < wall + 0.4) {
+          mine.playing = true;
+          mine.still = 0;
+        } else if (Math.abs(step) < 0.01 && ++mine.still >= 2) mine.playing = false;
+      }
+      const target = Math.max(0, t + (mine.playing ? latency : 0));
+      if (Math.abs(musicPlayer.currentTime - target) > (mine.playing ? 0.15 : 0.05))
+        quietly("seeked", () => (musicPlayer.currentTime = target));
+      if (mine.playing && musicPlayer.paused) quietly("play", () => musicPlayer.play().catch(() => {}));
+      if (!mine.playing && !musicPlayer.paused) quietly("pause", () => musicPlayer.pause());
+    }
+    if (now.trackId === mine.trackId && now.currentTime != null) mine.last = { t: now.currentTime, at };
+  } catch {
+    if (++mine.misses >= 6) return stopFollowing("Lost contact with Lexicon. The track plays here again.");
+  }
+  mine.timer = setTimeout(() => pollLexicon(mine), 150);
+}
+// What you do with the viewer's player goes to Lexicon; changes made for Lexicon's sake do not.
+function forward(kind, send) {
+  musicPlayer.addEventListener(kind, () => {
+    const mine = follow;
+    if (!mine) return;
+    if (isQuiet(mine, kind)) {
+      delete mine.quiet[kind];
+      return;
+    }
+    // Lexicon needs a moment to apply it; until then its old position must not pull the viewer back.
+    mine.hold = performance.now() + 700;
+    mine.last = null;
+    send(mine).catch((error) => rehearsal.message("Lexicon: " + error.message));
+  });
+}
+forward("play", async (mine) => {
+  mine.playing = true;
+  await lexiconCommand("seek", { seconds: musicPlayer.currentTime });
+  await lexiconCommand("play");
+});
+forward("pause", async (mine) => {
+  mine.playing = false;
+  await lexiconCommand("pause");
+});
+forward("seeked", () => lexiconCommand("seek", { seconds: musicPlayer.currentTime }));
 el("lexiconTracks").onchange = () => {
   const menu = el("lexiconTracks"), value = menu.value;
   menu.value = "";

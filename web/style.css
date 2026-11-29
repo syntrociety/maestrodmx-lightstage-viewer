@@ -1064,3 +1064,4 @@ details.placement[open] { padding-bottom: 14px; }
   transition: transform 0.12s linear, box-shadow 0.25s var(--ease);
 }
 #lexiconTracks { max-width: 18rem; }
+.lexiconListening { flex: none; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(215, 255, 60, 0.4); color: var(--accent); background: var(--accent-wash); font: 600 11px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; }

@@ -227,6 +227,27 @@ class StageAndValidationTests(TestCase):
                 with self.assertRaises(IntegrationError):
                     lexicon.playlist_audio(11, 8)  # in the playlist, but its drive is not connected
 
+    def test_lexicon_player_sends_only_known_commands_and_reads_a_slim_position(self):
+        with TemporaryDirectory() as temp:
+            lexicon = Lexicon(48624, Path(temp) / "token")
+            with patch.object(lexicon, "api", return_value={}) as api:
+                lexicon.player("load", track_id=7)
+                api.assert_called_with("/control", "POST", {"action": "MusicPlayer_Load", "parameters": {"id": 7}})
+                lexicon.player("seek", seconds=12)
+                api.assert_called_with("/control", "POST", {"action": "MusicPlayer_Seek", "parameters": {"seconds": 12.0}})
+                lexicon.player("play")
+                api.assert_called_with("/control", "POST", {"action": "MusicPlayer_Play"})
+                for command, kwargs in (("eject", {}), ("load", {"track_id": "7"}), ("load", {}), ("seek", {"seconds": -1}),
+                                        ("seek", {"seconds": True}), ("Application_SetRating", {})):
+                    with self.subTest(command=command, kwargs=kwargs), self.assertRaises(IntegrationError):
+                        lexicon.player(command, **kwargs)
+            playing = {"data": {"track": {"id": 7, "duration": 300, "location": "/private/x.mp3", "cuepoints": []},
+                                "currentTime": 12.5, "progress": 0.04}}
+            with patch.object(lexicon, "api", return_value=playing):
+                self.assertEqual(lexicon.playing(), {"trackId": 7, "currentTime": 12.5, "duration": 300.0})
+            with patch.object(lexicon, "api", return_value={"data": {"track": None, "currentTime": None, "progress": None}}):
+                self.assertEqual(lexicon.playing(), {"trackId": None, "currentTime": None, "duration": None})
+
     def test_lexicon_summary_ships_only_audio_filename(self):
         row = Lexicon.track_summary({"id": 1, "location": "/private/music/track.wav"})
         self.assertEqual(row["filename"], "track.wav")

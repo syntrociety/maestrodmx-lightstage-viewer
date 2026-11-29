@@ -636,6 +636,37 @@ class Lexicon:
             raise IntegrationError("Lexicon's audio file for this track is not on this computer.")
         return path
 
+    # Lexicon's own player, for Rehearse: the music plays in Lexicon and the viewer follows it.
+    PLAYER = {"load": "MusicPlayer_Load", "play": "MusicPlayer_Play", "pause": "MusicPlayer_Pause",
+              "seek": "MusicPlayer_Seek"}
+
+    def player(self, command, track_id=None, seconds=None):
+        """Load, play, pause or seek Lexicon's player. Lexicon answers at once and gives no completion
+        signal; the viewer reads the result back through playing()."""
+        action = self.PLAYER.get(command)
+        if action is None:
+            raise IntegrationError("Unknown player command.")
+        parameters = {}
+        if command == "load":
+            if type(track_id) is not int or track_id < 1:
+                raise IntegrationError("Choose a Lexicon track.")
+            parameters["id"] = track_id
+        if command == "seek":
+            if type(seconds) not in (int, float) or not 0 <= seconds <= 86400:
+                raise IntegrationError("Choose a position in the track.")
+            parameters["seconds"] = float(seconds)
+        self.api("/control", "POST", {"action": action, **({"parameters": parameters} if parameters else {})})
+        return {}
+
+    def playing(self):
+        """What Lexicon's player holds and where it is, without the full track record."""
+        data = self.api("/playing")["data"]
+        track = data.get("track") if isinstance(data.get("track"), dict) else None
+        number = lambda v: float(v) if type(v) in (int, float) else None
+        return {"trackId": track.get("id") if track else None,
+                "currentTime": number(data.get("currentTime")) if track else None,
+                "duration": number(track.get("duration")) if track else None}
+
     def search(self, title):
         tracks = self.api("/search/tracks", params={"filter[title]": title, "limit": 25})
         return [self.track_summary(t) for t in tracks["data"]["tracks"]]

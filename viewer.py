@@ -248,6 +248,8 @@ class Handler(BaseHTTPRequestHandler):
                 except (BrokenPipeError, ConnectionResetError):
                     pass
             return
+        if url.path == "/api/lexicon-playing":
+            return self.integration(self.server.lexicon.playing)
         if url.path == "/api/selected-track":
             return self.integration(self.server.lexicon.selected)
         if url.path == "/api/lexicon-status":
@@ -275,7 +277,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/fixture-manual":
             return self.fixture_manual()
         if self.path not in ("/api/pair", "/api/activate", "/api/assign", "/api/transport",
-                             "/api/preview", "/api/preview-end", "/api/cue", "/api/capture-start", "/api/capture-stop"):
+                             "/api/preview", "/api/preview-end", "/api/cue", "/api/capture-start", "/api/capture-stop",
+                             "/api/lexicon-player"):
             self.send_error(404)
             return
         if self.headers.get_content_type() != "application/json":
@@ -295,6 +298,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.integration(lambda: self.server.receiver.capture_action(self.path.split("-")[-1], body))
         if self.path == "/api/pair":
             return self.integration(self.server.lexicon.pair)
+        if self.path == "/api/lexicon-player":
+            return self.integration(lambda: self.server.lexicon.player(
+                body.get("command"), body.get("trackId"), body.get("seconds")))
         maestro = self.server.maestro
         if self.path == "/api/activate":
             return self.integration(lambda: maestro.activate(body.get("showId")))
