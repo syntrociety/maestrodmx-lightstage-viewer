@@ -62,6 +62,10 @@
           </div>
         </details>
         <a class="glass chip fixtureProfilesLink" href="/profiles" target="_blank" rel="noopener" title="Prepare fixture profiles for Maestro">Profiles</a>
+        <a class="iconButton glass donateLink" href="https://www.paypal.com/donate/?business=contact%40floris.pro&amp;currency_code=EUR" target="_blank" rel="noopener noreferrer" title="Buy me a coffee: support Lightstage Viewer via PayPal">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h10v4.5a4 4 0 0 1-4 4h-2a4 4 0 0 1-4-4Z"/><path d="M13.5 9.5h1a2 2 0 0 1 0 4h-1.2"/><path d="M7 2.8c-.6.8.6 1.5 0 2.4M10 2.8c-.6.8.6 1.5 0 2.4"/></svg>
+          <span class="srOnly">Buy me a coffee (PayPal, opens in a new tab)</span>
+        </a>
         <button id="edit" class="iconButton glass" aria-pressed="false" title="Edit layout">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 5h9M15 5h2M3 15h3M9 15h8"/><circle cx="13.5" cy="5" r="2"/><circle cx="7.5" cy="15" r="2"/></svg>
           <span class="srOnly" id="editLabel">Edit layout</span>
@@ -228,7 +232,9 @@
         <label>View from <select id="viewpoint"><option value="floor">Dance floor</option><option value="booth">DJ booth</option></select></label>
         <label class="eyeControl">Eye height (m)<input type="number" id="eyeHeight" value="1.65" step="0.05" min="0.25" max="12" /></label>
         <button id="recenter" title="Drag to look around. Use arrow keys to move.">Reset camera</button>
+        <button id="cinematic" aria-pressed="false" title="The camera moves on its own between shots of the room, and cuts on a cue change. Touch the camera to stop.">Cinematic</button>
         <button id="darkRoom" aria-pressed="true" title="Show mode: the room goes dark, so only the lights light it">Dark room</button>
+        <button id="walls" aria-pressed="true" title="Back and side walls that catch the light">Walls</button>
       </div>
       <span class="tag" id="landing" hidden></span>
     </div>

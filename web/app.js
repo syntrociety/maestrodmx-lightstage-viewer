@@ -1,4 +1,4 @@
-import { viewpoint, draw3D, moveCamera, beamRay, lensEffect, headPoint } from "./scene3d.js";
+import { viewpoint, draw3D, moveCamera, beamRay, lensEffect, headPoint, prismFacets, cinematicShots, cinematicPose } from "./scene3d.js";
 import { validateModes, currentMode, photometry, optics, lightOf } from "./fixture.js";
 import { modeControls } from "./modes.js";
 import "./ui.js";
@@ -169,6 +169,24 @@ el("darkRoom").onclick = () => {
   el("darkRoom").setAttribute("aria-pressed", String(darkRoom));
   try {
     localStorage.setItem(darkRoomKey, darkRoom ? "on" : "off");
+  } catch {
+    // The setting remains active in this tab.
+  }
+};
+// Walls around the 3D room that catch the light (see roomOf).
+const wallsKey = "lightstage/walls";
+let walls = true;
+try {
+  walls = localStorage.getItem(wallsKey) !== "off";
+} catch {
+  // Defaults to on when browser storage is unavailable.
+}
+el("walls").setAttribute("aria-pressed", String(walls));
+el("walls").onclick = () => {
+  walls = !walls;
+  el("walls").setAttribute("aria-pressed", String(walls));
+  try {
+    localStorage.setItem(wallsKey, walls ? "on" : "off");
   } catch {
     // The setting remains active in this tab.
   }
@@ -671,7 +689,10 @@ function demoValues(f, i, t) {
     const params = (source.params || []).find((p) => p?.zone === zone);
     const look = cueLook(params, source.palettes, t, i);
     if (f.kind === "moving") Object.assign(look, aimMover(f, i, t, params?.motion ?? 0, params?.motionSpeed ?? 0));
-    return lookToSlots(f, look, el("upmixWhite").checked);
+    const slots = lookToSlots(f, look, el("upmixWhite").checked);
+    // A laser's channels are pattern controls, not colour and dimmer; the renderer reads its look.
+    if (f.kind === "laser") slots.look = look;
+    return slots;
   }
   const look = el("look").value;
   const palette =
@@ -730,10 +751,7 @@ function drawFixture(f, i) {
   const fx = lensEffect(f, state);
   const fan = radius * (0.25 + 1.5 * Math.min(1, fx.split));
   const emitters = fx.split
-    ? [0, 1, 2].map((k) => {
-        const a = fx.spin + (k * 2 * Math.PI) / 3;
-        return { ex: endX + fan * Math.cos(a), ey: endY + fan * 0.4 * Math.sin(a), r: radius * 0.55, k: 0.5 };
-      })
+    ? prismFacets(fx.facets, fx.spin).map((a) => ({ ex: endX + fan * Math.cos(a), ey: endY + fan * 0.4 * Math.sin(a), r: radius * 0.55 * fx.width, k: fx.strength }))
     : [{ ex: endX, ey: endY, r: radius, k: 1 }];
   if (!monitor && brightness > 0) {
     const { strength, feather } = haze;
@@ -843,7 +861,8 @@ function paint(ms) {
   hitAreas = [];
   structureHits = [];
   if (rig && perspective) {
-    const view = draw3D(ctx, rig, pose, values, selected, scenery, haze, darkRoom);
+    cinematicFrame(ms);
+    const view = draw3D(ctx, rig, pose, values, selected, scenery, haze, darkRoom, walls);
     hitAreas = view.hits;
     if (ms - lastPanel > 125) {
       updatePanel();
@@ -961,6 +980,37 @@ function changeView(top, three = false) {
       : "Front view from the audience";
   canvas.classList.toggle("editing", editing && top);
 }
+// Cinematic camera: eased moves between shots (cinematicShots), holds between them, and a cut
+// to the next shot when Maestro's cue changes. Any touch of the camera hands it back.
+let cinematic = null;
+function setCinematic(on) {
+  // It starts from where the camera is now, so switching it on never jumps.
+  const here = pose && { eye: [...pose.eye], yaw: pose.yaw, pitch: pose.pitch };
+  cinematic = on && rig ? { shots: here ? [here, ...cinematicShots(rig)] : cinematicShots(rig), k: 0, start: null, cue: undefined } : null;
+  el("cinematic").setAttribute("aria-pressed", String(!!cinematic));
+}
+function cinematicFrame(ms) {
+  if (!cinematic) return;
+  const c = cinematic;
+  const cue = shared.playback?.cue ? (shared.playback.show?.id ?? "") + "/" + (shared.playback.cue.index ?? shared.playback.cue.name) : null;
+  if (c.start === null) c.start = ms;
+  else if (c.cue !== undefined && cue !== c.cue) {
+    c.k++;
+    c.start = ms;
+  }
+  c.cue = cue;
+  let step = cinematicPose(c.shots, c.k, (ms - c.start) / 1000);
+  while (step.over > 0) {
+    c.start += step.span * 1000;
+    c.k++;
+    step = cinematicPose(c.shots, c.k, (ms - c.start) / 1000);
+  }
+  pose = step.pose;
+}
+el("cinematic").onclick = () => {
+  if (!pose) resetCamera();
+  setCinematic(!cinematic);
+};
 function resetCamera() {
   pose = viewpoint(rig, el("viewpoint").value);
   pose.eye[2] = el("eyeHeight").valueAsNumber || 1.65;
@@ -971,8 +1021,12 @@ el("three").onclick = () => {
     changeView(false, true);
   }
 };
-el("viewpoint").onchange = el("recenter").onclick = resetCamera;
+el("viewpoint").onchange = el("recenter").onclick = () => {
+  setCinematic(false);
+  resetCamera();
+};
 el("eyeHeight").onchange = (e) => {
+  setCinematic(false);
   if (e.target.reportValidity() && Number.isFinite(e.target.valueAsNumber))
     pose.eye[2] = e.target.valueAsNumber;
   else e.target.value = pose.eye[2];
@@ -991,6 +1045,7 @@ canvas.onkeydown = (e) => {
   };
   if (offsets[e.key]) {
     e.preventDefault();
+    setCinematic(false);
     moveCamera(pose, ...offsets[e.key]);
   }
 };
@@ -1058,6 +1113,7 @@ canvas.onpointerdown = (e) => {
   const pt = pointer(e);
   if (perspective) {
     canvas.focus();
+    setCinematic(false);
     lookDrag = { id: e.pointerId, pt, yaw: pose.yaw, pitch: pose.pitch };
     canvas.setPointerCapture(e.pointerId);
     return;

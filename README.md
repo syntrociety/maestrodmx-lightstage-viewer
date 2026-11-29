@@ -11,7 +11,7 @@ A stage visualizer, cue editor and show companion for the **MaestroDMX** lightin
 - **Show and cue control.** The playing show and cue, Previous/Play/Pause/Next, and Load Show.
 - **Cue editor with Preview.** Change patterns, palettes and sliders, try them on the lights with Maestro's cue preview, and save one cue at a time after an automatic Download Show backup.
 - **Simulation from your real cues**, or **Art-Net in** for the DMX values Maestro actually sends.
-- **Recognisable fixtures and scenery** in 2D and 3D: moving heads (upright or bolted to the front of a truss), PARs, uplights, spots, laser and fog, on tripod stands and truss towers, with the DJ gear on the booth. Light reads like light: hue and output drawn separately, stronger fixtures brighter, narrow beams as bright shafts in haze, overlapping pools adding up, a dark room in 3D so the light carries the picture, and strobe on any fixture with a shutter channel.
+- **Recognisable fixtures and scenery** in 2D and 3D: moving heads (upright or bolted to the front of a truss), PARs, uplights, spots, laser and fog, on tripod stands and truss towers, with the DJ gear on the booth. Light reads like light: hue and output drawn separately, stronger fixtures brighter, narrow beams as bright shafts in haze, overlapping pools adding up, a dark room in 3D so the light carries the picture (with a glossy floor that mirrors the lenses and beams), walls that catch the light, smoke drifting through the beams, laser fans that land as dots on floor and walls, prisms that split a beam into 3–8 facets, gobo patterns in the pools and shafts in the haze, strobe on any fixture with a shutter channel, and a Cinematic camera that moves between shots of the room on its own.
 - **Lexicon and Engine DJ**: assign a show to a track as a `[licht:…]` marker for the EngineX Maestro mod.
 
 | Front | Cue editor |
@@ -75,6 +75,10 @@ node test_stagelink.mjs
 ```
 
 Plain HTML, CSS and JavaScript; no build step. See [Architecture](docs/architecture.md).
+
+## Support
+
+Lightstage Viewer is free. If it helps your shows, you can [buy me a coffee via PayPal](https://www.paypal.com/donate/?business=contact%40floris.pro&currency_code=EUR).
 
 ## Licence
 

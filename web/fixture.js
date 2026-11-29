@@ -1,4 +1,4 @@
-import { modelOf, sharkMacro, sharkShutter, strobeShutter } from "./models.js";
+import { goboPattern, modelOf, prismFacetCount, sharkMacro, sharkShutter, strobeShutter, wheelSpin } from "./models.js";
 // Mode channel order is the physical order of DMX slots, including unused slots.
 const aliases = {
   MASTER_DIMMER: "Dimmer",
@@ -128,7 +128,8 @@ export function optics(f) {
   const p = f.position,
     m = f.kind === "moving";
   return {
-    pitch: p.pitch ?? (f.kind === "flood" ? -12 : 32),
+    // A show laser fans out over the audience, a little below eye level at the far end.
+    pitch: p.pitch ?? (f.kind === "flood" ? -12 : f.kind === "laser" ? 6 : 32),
     spread: p.spread ?? (m ? 12 : f.kind === "flood" ? 50 : 26),
     panTravel: p.panTravel ?? 360,
     tiltTravel: p.tiltTravel ?? 180,
@@ -149,6 +150,7 @@ export function mountAxes(yaw, orientation) {
 export function basePitch(o) {
   return o.orientation === "side" ? o.pitch - 90 : o.pitch;
 }
+const LASER_COLOURS = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255], [255, 0, 255], [255, 255, 255]];
 export function photometry(f, values, now = performance.now()) {
   const get = (k, alt = 0) => {
     const i = f.channels.indexOf(k);
@@ -191,13 +193,54 @@ export function photometry(f, values, now = performance.now()) {
     const fixed = macro != null && sharkMacro(macro, shutter ?? 255, now);
     if (fixed) colour = fixed;
   }
+  // A channel's value by channel or label name, or null when the fixture has none.
+  const at = (re) => { const i = named(re); return i < 0 || !values.length ? null : (values[i] ?? 0); };
+  let pan = axis("Pan"), tilt = axis("Tilt"), laser = null;
+  if (f.kind === "laser") {
+    // A laser fans its beams out. In the simulation its zone's look rides along on the slots
+    // (values.look, see demoValues); on Art-Net it is read from common laser channels: on when
+    // Mode (or any channel) is above 0, colour from R/G/B or a Colour channel, the fan turned
+    // by Rotation Z, widened by Size X and moved by Offset X/Y. Without the manual this is a
+    // likeness, not the laser's exact pattern.
+    const look = values.look;
+    if (look) {
+      level = look.level;
+      colour = look.rgb;
+      pan = look.pan;
+      tilt = look.tilt;
+    } else if (values.length) {
+      const mode = at(/^(mode|control|laser on|on\s*\/\s*off)$/i);
+      level = (mode ?? Math.max(0, ...values)) > 0 ? level : 0;
+      if (!colour.some((c) => c > 0)) {
+        const c = at(/^colou?r$/i) ?? 0;
+        colour = c < 16 ? [255, 255, 255] : LASER_COLOURS[Math.floor((c - 16) / 34) % LASER_COLOURS.length];
+      }
+      const offset = (re) => { const v = at(re); return v == null ? 0.5 : v / 255; };
+      pan = offset(/^offset\s*x$/i);
+      tilt = offset(/^offset\s*y$/i);
+    }
+    const rotation = at(/^rotation\s*z$/i), size = at(/^size\s*x$/i);
+    laser = {
+      count: 9,
+      width: size == null ? 40 : 12 + (size / 255) * 48,
+      roll: rotation == null ? 0 : (rotation / 255) * 2 * Math.PI,
+    };
+  }
+  // A prism and a gobo wheel, by channel or label name, each with an optional rotation channel.
+  const facets = modelOf(f) === "shark" ? 0 : prismFacetCount(at(/^prism(\s*(1|insert|select|selection))?$/i));
+  const prism = facets ? { facets, spin: wheelSpin(at(/^prism\s*(1\s*)?rot(ation)?(\s*speed)?$/i), now) } : null;
+  const pattern = goboPattern(at(/^gobo(\s*wheel)?(\s*1)?$/i));
+  const gobo = pattern ? { pattern, angle: wheelSpin(at(/^gobo\s*(1\s*)?rot(ation)?(\s*speed)?$/i), now) } : null;
   return {
+    prism,
+    gobo,
+    laser,
     zoom: zoomAt >= 0 && values.length ? (values[zoomAt] ?? 0) / 255 : null,
     lensFx: lensAt >= 0 && values.length ? (values[lensAt] ?? 0) / 255 : 0,
     rgb: colour,
     level,
-    pan: axis("Pan"),
-    tilt: axis("Tilt"),
+    pan,
+    tilt,
   };
 }
 

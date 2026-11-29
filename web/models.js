@@ -51,6 +51,27 @@ export function strobeShutter(v, { open = null, combined = false } = {}, now) {
   const hz = lo + (Math.min(245, v - 10) / 245) * (hi - lo);
   return (now / 1000) * hz % 1 < 0.3 ? 1 : 0;
 }
+// A prism or gobo rotation channel, without the fixture's manual: 0–127 set an angle (indexing),
+// 128–191 turn clockwise and 192–255 counterclockwise, each from slow to fast. Radians.
+export function wheelSpin(v, now) {
+  if (v == null) return 0;
+  if (v <= 127) return (v / 127) * 2 * Math.PI;
+  const ccw = v >= 192;
+  const turns = 0.05 + ((ccw ? v - 192 : v - 128) / 63) * 1.45;
+  return (ccw ? -1 : 1) * turns * 2 * Math.PI * (now / 1000);
+}
+// A prism channel: 0–7 out of the beam, then 3, 4, 5, 6 and 8 facets in equal bands.
+export const PRISM_FACETS = [3, 4, 5, 6, 8];
+export function prismFacetCount(v) {
+  if (v == null || v < 8) return 0;
+  return PRISM_FACETS[Math.min(PRISM_FACETS.length - 1, Math.floor((v - 8) / 50))];
+}
+// A gobo wheel channel: 0–7 open, then one slot per 16 values through the procedural patterns.
+export const GOBOS = ["dots", "star", "ring", "breakup"];
+export function goboPattern(v) {
+  if (v == null || v < 8) return null;
+  return GOBOS[Math.floor((v - 8) / 16) % GOBOS.length];
+}
 // Color Macros, only when the shutter is set to 251–255: 0–10 off, then fixed colours per 10,
 // 151–200 colour switch and 201–255 colour flow, from slow to fast. Returns null when off.
 export function sharkMacro(v, shutter, now) {

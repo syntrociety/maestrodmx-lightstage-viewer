@@ -794,4 +794,6 @@ select[aria-expanded="true"] { border-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .cueLoading { animation: none; } }
 
 .fixtureProfilesLink { text-decoration: none; color: var(--ink); }
-:is(.panelsHidden, .stageFullscreenFallback) .fixtureProfilesLink { display: none; }
+:is(.panelsHidden, .stageFullscreenFallback) :is(.fixtureProfilesLink, .donateLink) { display: none; }
+.donateLink { text-decoration: none; }
+.donateLink:hover { color: var(--accent); }
