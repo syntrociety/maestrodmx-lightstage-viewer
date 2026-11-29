@@ -1,4 +1,4 @@
-import { modelOf, sharkMacro, sharkShutter } from "./models.js";
+import { modelOf, sharkMacro, sharkShutter, strobeShutter } from "./models.js";
 // Mode channel order is the physical order of DMX slots, including unused slots.
 const aliases = {
   MASTER_DIMMER: "Dimmer",
@@ -174,12 +174,20 @@ export function photometry(f, values, now = performance.now()) {
   const zoomAt = named(/^zoom$/i), lensAt = named(/^(beam|prism|lens fx|fx)$/i);
   let level = values.length === f.channels.length ? get("Dimmer", 255) / 255 : 0;
   let colour = rgb;
-  // The Shark's Strobe/Shutter and Color Macros channels, after its manual.
+  // A shutter or strobe channel, by channel or Maestro label name: the Shark's after its manual,
+  // any other fixture's by the common layout (see strobeShutter), so Maestro's strobe cues show.
+  const shutterAt = named(/^(shutter|strobe)(\s*[\/&+]\s*(shutter|strobe))?$/i);
+  const shutter = shutterAt >= 0 && values.length ? (values[shutterAt] ?? 0) : null;
+  if (shutter != null) {
+    const name = f.channels[shutterAt] + " " + (f.labels?.[shutterAt] || "");
+    level *= modelOf(f) === "shark"
+      ? sharkShutter(shutter, now)
+      : strobeShutter(shutter, { open: f.statics?.[shutterAt] ?? null, combined: /shutter/i.test(name) }, now);
+  }
+  // The Shark's Color Macros channel, after its manual.
   if (modelOf(f) === "shark" && values.length) {
-    const at = (re) => { const i = named(re); return i < 0 ? null : (values[i] ?? 0); };
-    const shutter = at(/^(shutter|strobe|shutter\s*\/\s*strobe|strobe\s*\/\s*shutter)$/i);
-    const macro = at(/^colou?r macros?$/i);
-    if (shutter != null) level *= sharkShutter(shutter, now);
+    const macroAt = named(/^colou?r macros?$/i);
+    const macro = macroAt < 0 ? null : (values[macroAt] ?? 0);
     const fixed = macro != null && sharkMacro(macro, shutter ?? 255, now);
     if (fixed) colour = fixed;
   }

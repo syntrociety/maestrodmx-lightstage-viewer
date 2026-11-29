@@ -140,6 +140,22 @@ import { photometry } from "./web/fixture.js";
 }
 console.log("lens ok");
 
+// Any fixture with a shutter or strobe channel strobes, not only the Shark.
+{
+  const par = { name: "Compar 50 · 1", kind: "par", position: { x: 0, y: 0, z: 2 }, channels: ["Dimmer", "Strobe", "R", "G", "B"] };
+  const levels = (f, v) => [...new Set([0, 25, 50, 75, 100, 125, 150, 175].map((t) => photometry(f, [255, v, 255, 0, 0], t).level))].sort();
+  assert.deepEqual(levels(par, 0), [1], "0 is open");
+  assert.deepEqual(levels(par, 9), [1], "0–9 is open");
+  assert.deepEqual(levels(par, 200), [0, 1], "a strobe value blinks the output");
+  assert.deepEqual(levels(par, 255), [0, 1], "a plain strobe channel strobes at 255");
+  assert.deepEqual(levels({ ...par, statics: [null, 200] }, 200), [1], "Maestro's held value is the open position");
+  // A combined shutter channel, found by its Maestro label, is open at 251–255.
+  const wash = { ...par, channels: ["Dimmer", "Slot", "R", "G", "B"], labels: ["Dimmer", "Shutter", "Red", "Green", "Blue"] };
+  assert.deepEqual(levels(wash, 255), [1]);
+  assert.deepEqual(levels(wash, 128), [0, 1]);
+}
+console.log("strobe ok");
+
 // The simulation keeps what Maestro holds fixed and stays inside Maestro's pan/tilt share.
 import { withinLimits } from "./web/simulate.js";
 {

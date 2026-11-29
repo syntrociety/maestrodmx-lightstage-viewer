@@ -49,7 +49,7 @@ Click a panel title to fold it away. The viewer remembers this per panel.
 | --- | --- |
 | **Front** | The stage as the audience sees it: heights at full scale, the dance floor as a shallow strip. |
 | **Floor plan** | Straight down. Drag fixtures here in Edit layout. |
-| **3D** | A walkable perspective from the dance floor or the DJ booth. Drag to look around, use the arrow keys to walk, set the eye height. |
+| **3D** | A walkable perspective from the dance floor or the DJ booth. Drag to look around, use the arrow keys to walk, set the eye height. **Dark room** (on by default) turns the room down to near black, as in a club at night, so the beams and the light they throw are what you see. |
 | **Show** | The cue editor (see below). |
 
 ![Front view](screenshots/front-view.png)
@@ -135,7 +135,7 @@ Open the signal menu in the top bar.
 
 ### How light is drawn
 
-Each light is drawn by its colour and its output separately, on a perceptual scale, so a PAR at 10% reads as a faint coloured light rather than a dark one. Fixture models differ in strength (a Shark Beam outshines a compact PAR), a narrow beam makes a smaller, brighter pool and a brighter shaft in haze, and overlapping pools add up. Lit lenses glow. **Preview haze** sets how much of the beams you see in the air.
+Each light is drawn by its colour and its output separately, on a perceptual scale, so a PAR at 10% reads as a faint coloured light rather than a dark one. Fixture models differ in strength (a Shark Beam outshines a compact PAR), a narrow beam makes a smaller, brighter pool and a brighter shaft in haze, and overlapping pools add up. Lit lenses glow, and bright light blooms softly into its surroundings. A shutter or strobe channel on any fixture flashes the light, so Maestro's strobe cues show; without the fixture's manual the viewer assumes 0–9 (and the value Maestro holds when the shutter is open) is open and higher values strobe faster. **Preview haze** sets how much of the beams you see in the air.
 
 ### Showtec Shark Beam FX One
 

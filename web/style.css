@@ -277,6 +277,7 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
 .cameraTools { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 5px 0 12px; border-radius: 12px; font-size: 12.5px; }
 .cameraTools label { display: flex; align-items: center; gap: 8px; }
 .cameraTools select, .cameraTools input, .cameraTools button { height: 34px; min-height: 34px; padding: 0 10px; font-size: 13px; }
+.cameraTools button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-wash); }
 #eyeHeight { width: 5.5em; }
 
 /* Dock: every group is a label row above a 44px control row, so controls share one line. */

@@ -155,6 +155,24 @@ hazeControl.onchange = () => {
     // The current setting remains active in this tab.
   }
 };
+// Show mode for the 3D view: a dark room, so only beams and the light they throw are seen.
+const darkRoomKey = "lightstage/dark-room";
+let darkRoom = true;
+try {
+  darkRoom = localStorage.getItem(darkRoomKey) !== "off";
+} catch {
+  // Defaults to on when browser storage is unavailable.
+}
+el("darkRoom").setAttribute("aria-pressed", String(darkRoom));
+el("darkRoom").onclick = () => {
+  darkRoom = !darkRoom;
+  el("darkRoom").setAttribute("aria-pressed", String(darkRoom));
+  try {
+    localStorage.setItem(darkRoomKey, darkRoom ? "on" : "off");
+  } catch {
+    // The setting remains active in this tab.
+  }
+};
 const supported = ["moving", "par", "flood", "monitor", "laser"];
 let rig,
   mode = "demo",
@@ -816,15 +834,16 @@ function paint(ms) {
   const { scale, x, y } = stageViewport(width, height, dpr);
   ctx.resetTransform();
   const bg = ctx.createLinearGradient(0, 0, 0, height);
-  bg.addColorStop(0, "#05080c");
-  bg.addColorStop(1, "#111b21");
+  const dark = perspective && darkRoom;
+  bg.addColorStop(0, dark ? "#010203" : "#05080c");
+  bg.addColorStop(1, dark ? "#030506" : "#111b21");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
   ctx.setTransform(scale, 0, 0, scale, x, y);
   hitAreas = [];
   structureHits = [];
   if (rig && perspective) {
-    const view = draw3D(ctx, rig, pose, values, selected, scenery, haze);
+    const view = draw3D(ctx, rig, pose, values, selected, scenery, haze, darkRoom);
     hitAreas = view.hits;
     if (ms - lastPanel > 125) {
       updatePanel();

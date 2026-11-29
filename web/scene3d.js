@@ -134,7 +134,169 @@ export function moveCamera(pose, side, forward) {
   pose.eye[0] += -side * c + forward * s;
   pose.eye[1] += side * s + forward * c;
 }
-export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
+// ---- Light buffer and bloom ----
+// Beams, floor pools and lens glows are drawn sharp into the picture, and once more into a
+// half-resolution light buffer where solid geometry is painted black, so it hides the light
+// behind it. That buffer is blurred once and added on top. Without canvas filters (older
+// WebKit), the blur is a chain of downscaled copies added back at full size.
+export const bloomSettings = { mode: "auto" }; // "auto", "filter" or "downscale"
+let filterSupport;
+function canFilter() {
+  if (bloomSettings.mode !== "auto") return bloomSettings.mode === "filter";
+  if (filterSupport !== undefined) return filterSupport;
+  filterSupport = false;
+  try {
+    const c = surface("probe", 16, 3), x = c.getContext("2d");
+    x.filter = "blur(2px)";
+    if (x.filter === "blur(2px)") {
+      x.fillStyle = "#fff";
+      x.fillRect(8, 0, 1, 3);
+      filterSupport = x.getImageData(5, 1, 1, 1).data[3] > 0;
+    }
+  } catch {
+    filterSupport = false;
+  }
+  return filterSupport;
+}
+const surfaces = new Map();
+function surface(name, width, height) {
+  let c = surfaces.get(name);
+  if (!c) {
+    c = typeof document !== "undefined" ? document.createElement("canvas") : new OffscreenCanvas(1, 1);
+    surfaces.set(name, c);
+  }
+  if (c.width !== width || c.height !== height) {
+    c.width = width;
+    c.height = height;
+  }
+  return c;
+}
+const isLight = (q) => q.glow || q.radial || q.light;
+function tracePath(c, verts) {
+  c.beginPath();
+  c.moveTo(verts[0][0], verts[0][1]);
+  for (let k = 1; k < verts.length; k++) c.lineTo(verts[k][0], verts[k][1]);
+  if (verts.length > 2) c.closePath();
+}
+// One queued item, into the picture (bloom false) or into the light buffer (bloom true).
+function paintItem(c, q, bloom) {
+  if (q.glow) {
+    const { x, y, r, rgb, level } = q.glow;
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    const tone = "rgba(" + rgb.map(Math.round).join(",") + ",";
+    g.addColorStop(0, "rgba(255,255,255," + Math.min(0.9, 0.35 + level * 0.55) + ")");
+    g.addColorStop(0.18, tone + Math.min(0.85, 0.25 + level * 0.6) + ")");
+    g.addColorStop(1, tone + "0)");
+    c.globalCompositeOperation = "lighter";
+    c.fillStyle = g;
+    c.fillRect(x - r, y - r, r * 2, r * 2);
+    c.globalCompositeOperation = "source-over";
+    return;
+  }
+  const weight = q.light || q.radial ? (bloom ? q.bloom : q.sharp) ?? 1 : 1;
+  if (!(weight > 0)) return;
+  if (bloom && !isLight(q)) {
+    // Solid geometry in front of a light hides it in the bloom too.
+    if (!q.fill || q.verts.length < 3) return;
+    tracePath(c, q.verts);
+    c.fillStyle = "#000";
+    c.fill();
+    return;
+  }
+  tracePath(c, q.verts);
+  if (q.radial) {
+    // The path is fixed; the gradient is laid out in the ellipse's own frame.
+    const { centre, focus = [0, 0], angle, rx, ry, stops } = q.radial;
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    c.globalAlpha = weight;
+    c.translate(centre[0], centre[1]);
+    c.rotate(angle);
+    c.scale(1, ry / rx);
+    const g = c.createRadialGradient(focus[0], focus[1], 0, 0, 0, rx);
+    for (const [at, colour] of stops) g.addColorStop(at, colour);
+    c.fillStyle = g;
+    c.fill();
+    c.restore();
+  } else if (q.fill) {
+    c.fillStyle = q.fill;
+    if (q.light) {
+      c.globalCompositeOperation = bloom || q.light === "lighter" ? "lighter" : "screen";
+      c.globalAlpha = weight;
+    }
+    c.fill();
+    if (q.light) {
+      c.globalCompositeOperation = "source-over";
+      c.globalAlpha = 1;
+    }
+  }
+  if (!bloom && q.stroke) {
+    c.strokeStyle = q.stroke;
+    c.lineWidth = q.width;
+    c.stroke();
+  }
+}
+function bloomPass(ctx, queue) {
+  const first = queue.findIndex(isLight);
+  if (first < 0) return;
+  const W = ctx.canvas.width, H = ctx.canvas.height;
+  const w = Math.max(1, Math.ceil(W / 2)), h = Math.max(1, Math.ceil(H / 2));
+  const buffer = surface("light", w, h), b = buffer.getContext("2d");
+  b.resetTransform();
+  b.globalCompositeOperation = "source-over";
+  b.globalAlpha = 1;
+  b.clearRect(0, 0, w, h);
+  const m = ctx.getTransform(), k = w / W;
+  b.setTransform(m.a * k, m.b * k, m.c * k, m.d * k, m.e * k, m.f * k);
+  // Solids drawn before the first light have nothing to hide.
+  for (let i = first; i < queue.length; i++) paintItem(b, queue[i], true);
+  b.resetTransform();
+  ctx.save();
+  ctx.resetTransform();
+  ctx.globalCompositeOperation = "lighter";
+  if (canFilter()) {
+    const soft = surface("bloom", w, h), s = soft.getContext("2d");
+    s.clearRect(0, 0, w, h);
+    s.filter = "blur(" + Math.max(2, w * 0.01).toFixed(1) + "px)";
+    s.drawImage(buffer, 0, 0);
+    s.filter = "none";
+    ctx.drawImage(soft, 0, 0, W, H);
+  } else {
+    // Each halving averages 2 × 2 pixels; scaled back up, the small copies are a wide, soft glow.
+    let source = buffer;
+    for (const [step, alpha] of [[2, 0.45], [4, 0.4], [8, 0.35]]) {
+      const c = surface("down" + step, Math.max(1, Math.ceil(w / step)), Math.max(1, Math.ceil(h / step)));
+      const x = c.getContext("2d");
+      x.imageSmoothingEnabled = true;
+      x.clearRect(0, 0, c.width, c.height);
+      x.drawImage(source, 0, 0, c.width, c.height);
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(c, 0, 0, W, H);
+      source = c;
+    }
+  }
+  ctx.restore();
+}
+
+export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show = false) {
+  // Show mode: a dark room, so beams and the light they throw are what you see. Scenery
+  // colours drop towards black; lit lenses and light are not affected.
+  const DIM = 0.4;
+  const tones = new Map();
+  const tone = (c) => {
+    if (!show || typeof c !== "string") return c;
+    let out = tones.get(c);
+    if (out) return out;
+    if (c[0] === "#") {
+      const n = parseInt(c.slice(1), 16);
+      out = "rgb(" + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * DIM)).join(",") + ")";
+    } else {
+      const m = /^rgba\((.+),\s*([\d.]+)\)$/.exec(c);
+      out = m ? "rgba(" + m[1] + "," + (+m[2] * DIM).toFixed(3) + ")" : c;
+    }
+    tones.set(c, out);
+    return out;
+  };
   const forward = [
     Math.sin(pose.yaw) * Math.cos(pose.pitch),
     Math.cos(pose.yaw) * Math.cos(pose.pitch),
@@ -149,30 +311,33 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
   const screen = (p) => [500 + (415 * p[0]) / p[2], 280 - (415 * p[1]) / p[2]];
   const queue = [],
     pick = [];
+  // Beam layers: width (share of the cone), light in the air, light on the floor, weight in the
+  // sharp picture and in the bloom. The widest layer is only seen through the bloom, as a soft
+  // halo; the last is a narrow, whiter core that is added on top.
   const layers =
     haze.strength > 0
       ? [
-          [1.12, 0.022, 0.035, 6],
-          [0.86, 0.055, 0.095, 4],
-          [0.55, 0.038, 0.115, 4],
+          { width: 1.12, air: 0.022, ground: 0.035, sharp: 0, bloom: 2 },
+          { width: 0.86, air: 0.055, ground: 0.095, sharp: 0.55, bloom: 1.3 },
+          { width: 0.55, air: 0.038, ground: 0.115, sharp: 0.9, bloom: 0.9 },
+          { width: 0.2, air: 0.05, ground: 0, sharp: 1, bloom: 0.6, core: true },
         ]
-      : [[1, 0, 0.226, 4]];
-  function poly(points, fill, stroke, layer = 1, blur = 0) {
+      : [{ width: 1, air: 0, ground: 0.226, sharp: 1, bloom: 1 }];
+  function poly(points, fill, stroke, layer = 1, lit = false) {
     const verts = clip(points.map(camera), (v) => v[2] - near);
     if (verts.length < 3) return;
     queue.push({
       verts: verts.map(screen),
-      fill,
-      stroke,
+      fill: lit ? fill : tone(fill),
+      stroke: tone(stroke),
       layer,
       width: 1,
-      blur,
       depth: verts.reduce((s, p) => s + p[2], 0) / verts.length,
     });
   }
   // A pool of light on the floor: hot where the beam axis lands, fading to its edge. The
   // footprint is an ellipse on screen, so the falloff follows its long and short axes.
-  function pool(patch, d, alpha, blur, tint) {
+  function pool(patch, d, alpha, tint) {
     const verts = clip(patch.map(camera), (v) => v[2] - near).map(screen);
     if (verts.length < 3) return;
     let centre = null;
@@ -191,18 +356,25 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
     }
     const angle = 0.5 * Math.atan2(2 * sxy, sxx - syy);
     const ax = [Math.cos(angle), Math.sin(angle)], ay = [-ax[1], ax[0]];
-    let rx = 1, ry = 1;
+    // The ellipse that just holds the footprint, so the light is gone at its edge, with the hot
+    // spot (the gradient's focus) where the axis lands, off centre for a raking beam.
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const [x, y] of verts) {
-      const dx = x - centre[0], dy = y - centre[1];
-      rx = Math.max(rx, Math.abs(dx * ax[0] + dy * ax[1]));
-      ry = Math.max(ry, Math.abs(dx * ay[0] + dy * ay[1]));
+      const u = (x - mean[0]) * ax[0] + (y - mean[1]) * ax[1], v = (x - mean[0]) * ay[0] + (y - mean[1]) * ay[1];
+      x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v);
     }
+    const rx = Math.max(1, (x1 - x0) / 2), ry = Math.max(1, (y1 - y0) / 2);
+    const mid = [mean[0] + ax[0] * (x0 + x1) / 2 + ay[0] * (y0 + y1) / 2, mean[1] + ax[1] * (x0 + x1) / 2 + ay[1] * (y0 + y1) / 2];
+    const dx = centre[0] - mid[0], dy = centre[1] - mid[1];
+    let focus = [dx * ax[0] + dy * ax[1], (dx * ay[0] + dy * ay[1]) * (rx / ry)];
+    const off = Math.hypot(...focus);
+    if (off > rx * 0.8) focus = focus.map((n) => (n * rx * 0.8) / off);
     queue.push({
       verts,
-      radial: { centre, angle, rx, ry, stops: [[0, tint(alpha * 1.35)], [0.3, tint(alpha * 0.95)], [0.7, tint(alpha * 0.4)], [1, tint(0)]] },
+      radial: { centre: mid, focus, angle, rx, ry, stops: [[0, tint(alpha * 1.35)], [0.3, tint(alpha * 0.95)], [0.7, tint(alpha * 0.4)], [1, tint(0)]] },
       layer: 0,
-      blur,
-      add: true,
+      sharp: 1,
+      bloom: 0.8,
       depth: 0,
     });
   }
@@ -221,7 +393,7 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
     if (q[2] < near) q = plus(q, minus(p, q), (near - q[2]) / (p[2] - q[2]));
     queue.push({
       verts: [screen(p), screen(q)],
-      stroke: color,
+      stroke: tone(color),
       width,
       layer,
       depth: (p[2] + q[2]) / 2,
@@ -246,7 +418,7 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
   const SUN = unit([0.35, -0.55, 0.75]);
   const BODY = [52, 64, 70], METAL = [96, 110, 115];
   const shade = (n, base = BODY) => {
-    const k = 0.45 + 0.75 * Math.max(0, dot(n, SUN));
+    const k = (0.45 + 0.75 * Math.max(0, dot(n, SUN))) * (show ? DIM : 1);
     return "rgb(" + base.map((c) => Math.round(Math.min(255, c * k))).join(",") + ")";
   };
   function obox(c, ax, half, base = BODY, stroke = "rgba(140,160,165,.35)") {
@@ -283,12 +455,12 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
     const a1 = unit(cross(d, Math.abs(d[2]) > 0.95 ? [1, 0, 0] : UP));
     return [d, a1, cross(d, a1)];
   };
-  function disc(center, ax, r, fill, stroke = "rgba(160,175,180,.6)") {
-    poly(ring.map(([a, b]) => plus(plus(center, ax[1], a * r), ax[2], b * r)), fill, stroke);
+  function disc(center, ax, r, fill, stroke = "rgba(160,175,180,.6)", lit = false) {
+    poly(ring.map(([a, b]) => plus(plus(center, ax[1], a * r), ax[2], b * r)), fill, stroke, 1, lit);
   }
   function lenses(front, ax, spots, r, tint) {
     for (const [a, b] of spots)
-      disc(plus(plus(front, ax[1], a), ax[2], b), ax, r, tint ? tint(1) : "#3f4a4e", tint ? null : "rgba(120,135,140,.6)");
+      disc(plus(plus(front, ax[1], a), ax[2], b), ax, r, tint ? tint(1) : "#3f4a4e", tint ? null : "rgba(120,135,140,.6)", !!tint);
   }
   function housing(f, p, d, tint, spin = 0) {
     const model = modelOf(f);
@@ -500,6 +672,9 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
     const light = lightOf(state);
     light.power *= outputOf(f);
     const tint = (a) => "rgba(" + light.hue.join(",") + "," + Math.min(1, a * light.power) + ")";
+    // The hot core of a beam reads whiter than its colour.
+    const hot = light.hue.map((c) => Math.round(c + (255 - c) * 0.55)).join(",");
+    const coreTint = (a) => "rgba(" + hot + "," + Math.min(1, a * light.power) + ")";
     if (i === selected && beam)
       result = !active
         ? "No visible light output"
@@ -521,12 +696,14 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
       // Light in haze: a narrow beam packs its output into a thin, bright shaft.
       const scatter = Math.min(4, (15 / spread) ** 0.85) * 1.8;
       const depth = camera(plus(p, d, Math.min(length, 3)))[2];
+      // The visible throw: to the floor, or the full length for a beam that never lands.
+      const throw_ = d[2] < -1e-6 ? Math.min(length, (-p[2] / d[2]) * 1.15) : length;
 
-      // The floor cuts each cone at a different angle. Overlapping, feathered
-      // silhouettes give both the scattered light and the footprint a soft falloff.
-      for (const [baseWidth, air, ground, baseBlur] of layers) {
-        const width = 1 + (baseWidth - 1) * haze.feather;
-        const blur = baseBlur * (0.15 + 0.85 * haze.feather);
+      // The floor cuts each cone at a different angle. Overlapping silhouettes, softened by
+      // the bloom, give both the scattered light and the footprint a soft falloff.
+      for (const { width: baseWidth, air, ground, sharp, bloom, core } of layers) {
+        const width = core ? baseWidth : 1 + (baseWidth - 1) * haze.feather;
+        const colour = core ? coreTint : tint;
         const ends = ring.map(([a, b]) =>
           plus(
             p,
@@ -549,29 +726,31 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
         if (air) throughAir.push(...project(ends));
         if (throughAir.length >= 3) {
           const verts = convexHull(throughAir.map(screen));
-          const first = camera(p), last = camera(plus(p, d, length));
+          const first = camera(p), last = camera(plus(p, d, throw_));
           const glow = air * scatter * haze.strength * strength;
-          let fill = tint(glow);
+          let fill = colour(glow * 0.6);
           if (first[2] >= near && last[2] >= near) {
             const [x, y] = screen(first), [tx, ty] = screen(last);
             if (Math.hypot(x - tx, y - ty) > 1) {
-              // Brightest at the lens, fading along the throw.
+              // Brightest at the lens and falling off quickly, with a tail that still reaches
+              // the floor: a shaft of light rather than an even fog. The core fades sooner.
               fill = ctx.createLinearGradient(x, y, tx, ty);
-              fill.addColorStop(0, tint(glow * 2.2));
-              fill.addColorStop(0.12, tint(glow * 1.5));
-              fill.addColorStop(0.55, tint(glow * 0.8));
-              fill.addColorStop(1, tint(0));
+              const stops = core
+                ? [[0, 2.4], [0.04, 1.4], [0.18, 0.55], [0.5, 0.15], [1, 0]]
+                : [[0, 2.6], [0.05, 1.7], [0.22, 0.85], [0.6, 0.35], [1, 0.08]];
+              for (const [at, k] of stops) fill.addColorStop(at, colour(glow * k));
             }
           }
-          if (verts.length >= 3) queue.push({ verts, fill, depth, layer: 1, blur });
+          if (verts.length >= 3) queue.push({ verts, fill, depth: core ? depth - 0.01 : depth, layer: 1, light: core ? "lighter" : "screen", sharp, bloom });
         }
+        if (!(ground > 0)) continue;
         let patch = floor;
         for (const axis of [0, 1])
           for (const sign of [-1, 1])
             patch = clip(patch, (q) => extent - sign * q[axis]);
         // The same light in a narrower beam makes a smaller, brighter pool.
         const focus = Math.max(0.6, Math.min(2.4, (22 / spread) ** 0.6));
-        if (patch.length >= 3) pool(patch, d, ground * strength * focus, blur, tint);
+        if (patch.length >= 3) pool(patch, d, ground * strength * focus, tint);
       }
           };
       if (fx.split) {
@@ -597,55 +776,7 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze) {
     }
   });
   queue.sort((a, b) => a.layer - b.layer || b.depth - a.depth);
-  for (const q of queue) {
-    if (q.glow) {
-      const { x, y, r, rgb, level } = q.glow;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      const c = "rgba(" + rgb.map(Math.round).join(",") + ",";
-      g.addColorStop(0, "rgba(255,255,255," + Math.min(0.9, 0.35 + level * 0.55) + ")");
-      g.addColorStop(0.18, c + Math.min(0.85, 0.25 + level * 0.6) + ")");
-      g.addColorStop(1, c + "0)");
-      ctx.globalCompositeOperation = "lighter";
-      ctx.fillStyle = g;
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
-      ctx.globalCompositeOperation = "source-over";
-      continue;
-    }
-    ctx.beginPath();
-    ctx.moveTo(...q.verts[0]);
-    for (const p of q.verts.slice(1)) ctx.lineTo(...p);
-    if (q.verts.length > 2) ctx.closePath();
-    if (q.radial) {
-      // The path is fixed; the gradient is laid out in the ellipse's own frame.
-      const { centre, angle, rx, ry, stops } = q.radial;
-      ctx.save();
-      if (q.blur) ctx.filter = "blur(" + (q.blur * ctx.canvas.width) / 1000 + "px)";
-      ctx.globalCompositeOperation = "lighter";
-      ctx.translate(centre[0], centre[1]);
-      ctx.rotate(angle);
-      ctx.scale(1, ry / rx);
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
-      for (const [at, colour] of stops) g.addColorStop(at, colour);
-      ctx.fillStyle = g;
-      ctx.fill();
-      ctx.restore();
-    } else if (q.fill) {
-      ctx.fillStyle = q.fill;
-      if (q.blur) {
-        ctx.filter = "blur(" + (q.blur * ctx.canvas.width) / 1000 + "px)";
-        ctx.globalCompositeOperation = "screen";
-      }
-      ctx.fill();
-      if (q.blur) {
-        ctx.filter = "none";
-        ctx.globalCompositeOperation = "source-over";
-      }
-    }
-    if (q.stroke) {
-      ctx.strokeStyle = q.stroke;
-      ctx.lineWidth = q.width;
-      ctx.stroke();
-    }
-  }
+  for (const q of queue) paintItem(ctx, q, false);
+  bloomPass(ctx, queue);
   return { hits: pick.sort((a, b) => b.depth - a.depth), result };
 }

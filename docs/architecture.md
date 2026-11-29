@@ -53,7 +53,7 @@ The HTTP server accepts only the loopback host names `127.0.0.1:<port>` and `loc
 | `stagelink.js` | Refreshes the patch from Maestro and carries over layout details by fixture ID, then name, then unambiguous address. |
 | `profiles.js`, `profile-export.js` | Review PDF-derived channel tables and download a Maestro fixture profile after confirming each included mode. |
 | `layout.js` | Metric layout, 2D cameras (Front, Floor plan), structures, snapping and guides. |
-| `scene3d.js` | 3D projection, beams with haze and floor pools, model housings. |
+| `scene3d.js` | 3D projection, beams with haze and floor pools, model housings, Show mode (dark room) and one bloom pass: light is drawn sharp, then into a half-resolution buffer that is blurred once (`ctx.filter`, or downscaled copies where the browser does not blur, as in Safari). |
 | `models.js` | Model recognition and drawings (2D canvas and SVG illustrations), and the Showtec Shark Beam FX One DMX table (zoom, Beam lens effects, strobe, colour macros). |
 | `simulate.js` | Cue simulation from patterns and palettes, and mover aiming at the dance floor. |
 | `maestro.js` | Playback polling, zones panel, transport, Maestro lamp. |

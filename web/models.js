@@ -41,6 +41,16 @@ export function sharkShutter(v, now) {
   const hz = lo + ((v - 10) / 240) * (hi - lo);
   return (now / 1000) * hz % 1 < 0.3 ? 1 : 0;
 }
+// Any other fixture's shutter or strobe channel, without its manual: the value Maestro holds
+// when the shutter is open (its static value) and 0–9 are open; on a combined shutter channel
+// 251–255 is open too. Everything else strobes, from about 1 Hz up to 20 Hz.
+export const STROBE_HZ = [1, 20];
+export function strobeShutter(v, { open = null, combined = false } = {}, now) {
+  if (v === open || v <= 9 || (combined && v >= 251)) return 1;
+  const [lo, hi] = STROBE_HZ;
+  const hz = lo + (Math.min(245, v - 10) / 245) * (hi - lo);
+  return (now / 1000) * hz % 1 < 0.3 ? 1 : 0;
+}
 // Color Macros, only when the shutter is set to 251–255: 0–10 off, then fixed colours per 10,
 // 151–200 colour switch and 201–255 colour flow, from slow to fast. Returns null when off.
 export function sharkMacro(v, shutter, now) {
