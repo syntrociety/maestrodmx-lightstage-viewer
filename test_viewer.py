@@ -81,6 +81,15 @@ class BrowserBoundaryTests(unittest.TestCase):
                     handler.send_error.assert_called_once_with(403)
                     handler.send_response.assert_not_called()
 
+    def test_lexicon_audio_route_takes_only_numeric_ids(self):
+        for path in ("/lexicon-audio/1/..%2Fetc", "/lexicon-audio/1", "/lexicon-audio/a/2", "/lexicon-audio/1/2/3"):
+            with self.subTest(path=path):
+                handler = self.handler(path)
+                handler.server.lexicon = Mock()
+                handler.do_GET()
+                handler.send_error.assert_called_once_with(404)
+                handler.server.lexicon.playlist_audio.assert_not_called()
+
     def test_viewer_returns_anti_framing_headers(self):
         handler = self.handler("/")
         handler.do_GET()

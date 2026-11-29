@@ -188,6 +188,45 @@ class StageAndValidationTests(TestCase):
                 maestro.transport(action, identifier="11111111-1111-4111-8111-111111111111")
         self.assertEqual(calls, ["get_playback_state"] * 5)
 
+    def test_lexicon_playlists_tracks_and_audio_stay_inside_the_playlist(self):
+        with TemporaryDirectory() as temp:
+            audio = Path(temp) / "Kick.mp3"
+            audio.write_bytes(b"ID3")
+            library = {
+                7: {"id": 7, "title": "Kick", "artist": "A", "bpm": 124, "duration": 300.0, "location": str(audio)},
+                8: {"id": 8, "title": "Gone", "artist": "B", "bpm": 122, "duration": 280.0,
+                    "location": "/Volumes/NoSuchDrive-Lightstage/Gone.mp3"},
+                9: {"id": 9, "title": "Elsewhere", "location": str(audio)},
+            }
+            tree = {"playlists": {"id": 5, "name": "ROOT", "type": 1, "playlists": [
+                {"id": 10, "name": "Sets", "type": 1, "playlists": [
+                    {"id": 11, "name": "lightstage", "type": 2, "playlists": []},
+                    {"id": 12, "name": "Smart", "type": 3}]}]}}
+
+            def api(path, method="GET", data=None, params=None, timeout=5):
+                if path == "/playlists":
+                    return {"data": tree}
+                if path == "/playlist":
+                    return {"data": {"playlist": {"id": params["id"], "name": "lightstage", "trackIds": [7, 8]}}}
+                if path == "/track":
+                    return {"data": {"track": library[params["id"]]}}
+                raise AssertionError(path)
+
+            lexicon = Lexicon(48624, Path(temp) / "token")
+            with patch.object(lexicon, "api", side_effect=api):
+                listed = lexicon.playlists("Lightstage")
+                self.assertEqual([p["path"] for p in listed["playlists"]], ["Sets / lightstage", "Sets / Smart"])
+                self.assertEqual(listed["default"], 11)
+                tracks = lexicon.playlist_tracks(11)
+                self.assertEqual([t["available"] for t in tracks["tracks"]], [True, False])
+                self.assertEqual(tracks["missingDrives"], ["NoSuchDrive-Lightstage"])
+                self.assertNotIn("location", tracks["tracks"][0])
+                self.assertEqual(lexicon.playlist_audio(11, 7), audio)
+                with self.assertRaises(IntegrationError):
+                    lexicon.playlist_audio(11, 9)  # a file on disk, but not in this playlist
+                with self.assertRaises(IntegrationError):
+                    lexicon.playlist_audio(11, 8)  # in the playlist, but its drive is not connected
+
     def test_lexicon_summary_ships_only_audio_filename(self):
         row = Lexicon.track_summary({"id": 1, "location": "/private/music/track.wav"})
         self.assertEqual(row["filename"], "track.wav")

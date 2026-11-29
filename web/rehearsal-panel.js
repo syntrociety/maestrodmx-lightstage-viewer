@@ -46,12 +46,20 @@ export function createRehearsal(player) {
     }
   }
   let readingFor = null;
-  el("readLexicon").onclick = async () => {
+  el("readLexicon").onclick = () => readLexicon(plan.lexicon?.id);
+  // A track opened from a Lexicon playlist reads its grid and hot cues by ID as soon as the audio is ready.
+  function useLexicon(id, tries = 0) {
+    if (!ready()) {
+      if (tries < 100) setTimeout(() => useLexicon(id, tries + 1), 100);
+      return;
+    }
+    readLexicon(id);
+  }
+  async function readLexicon(id) {
     if (!ready() || readingFor === file) return;
     const currentFile = file;
     readingFor = currentFile; controls();
     try {
-      const id = plan.lexicon?.id;
       const raw = await api("lexicon-preparation" + (id ? "?id=" + id : ""));
       if (file !== currentFile) return;
       const prep = readPreparation(raw,duration());
@@ -60,7 +68,7 @@ export function createRehearsal(player) {
         message("Loaded the beatgrid and " + prep.hotCues.length + " hot cues from Lexicon.");
     } catch (error) { if (file === currentFile) message(error.message); }
     finally { if (readingFor === currentFile) readingFor=null; controls(); }
-  };
+  }
 
   const message = (text) => { el("rehearsalMessage").textContent = text; };
   const duration = () => Number.isFinite(player.duration) ? player.duration : 0;
@@ -554,5 +562,5 @@ export function createRehearsal(player) {
     if (active && panel.offsetHeight)
       document.body.style.setProperty("--rehearsal-height", panel.offsetHeight + "px");
   }).observe(panel);
-  return { setFile, setActive, frame, message, at: (seconds) => rehearsalMoment(plan, analysis, seconds, duration()) };
+  return { setFile, setActive, frame, message, useLexicon, at: (seconds) => rehearsalMoment(plan, analysis, seconds, duration()) };
 }

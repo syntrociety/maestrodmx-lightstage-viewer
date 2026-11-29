@@ -220,6 +220,34 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(400)
                 return
             return self.integration(lambda: self.server.lexicon.preparation(int(identifier) if identifier else None))
+        if url.path == "/api/lexicon-playlists":
+            return self.integration(lambda: self.server.lexicon.playlists(getattr(self.server, "lexicon_playlist", "")))
+        if url.path == "/api/lexicon-playlist":
+            identifier = parse_qs(url.query).get("id", [""])[0]
+            if not identifier.isascii() or not identifier.isdigit() or len(identifier) > 12:
+                self.send_error(400)
+                return
+            return self.integration(lambda: self.server.lexicon.playlist_tracks(int(identifier)))
+        if url.path.startswith("/lexicon-audio/"):
+            parts = url.path.split("/")
+            if len(parts) != 4 or not all(p.isascii() and p.isdigit() and len(p) <= 12 for p in parts[2:]):
+                self.send_error(404)
+                return
+            try:
+                path = self.server.lexicon.playlist_audio(int(parts[2]), int(parts[3]))
+                handle = path.open("rb")
+            except IntegrationError as exc:
+                return self.respond(json.dumps({"error": str(exc)}).encode(), "application/json", 422)
+            except OSError:
+                self.send_error(404)
+                return
+            with handle:
+                self.response_headers(mimetypes.guess_type(path.name)[0] or "application/octet-stream", os.fstat(handle.fileno()).st_size)
+                try:
+                    shutil.copyfileobj(handle, self.wfile)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+            return
         if url.path == "/api/selected-track":
             return self.integration(self.server.lexicon.selected)
         if url.path == "/api/lexicon-status":
@@ -356,6 +384,8 @@ def main():
     parser.add_argument("--lexicon-port", type=int, default=48624)
     parser.add_argument("--rehearsal-track", nargs=2, action="append", type=Path, default=[],
                         metavar=("AUDIO", "DESIGN"), help="Offer a prepared local recording and its Lightstage design in Rehearse")
+    parser.add_argument("--lexicon-playlist", default="Lightstage", metavar="NAME",
+                        help="Lexicon playlist offered in Rehearse (another can be chosen there)")
     parser.add_argument("--lexicon-token-file", type=Path,
                         default=Path.home() / ".config/lightstage-viewer/lexicon-token")
     parser.add_argument("--backup-dir", type=Path,
@@ -373,6 +403,7 @@ def main():
         server.receiver = Receiver(str(args.artnet_source) if args.artnet_source else None)
         server.maestro = Maestro(args.maestro, str(args.backup_dir))
         server.lexicon = Lexicon(args.lexicon_port, args.lexicon_token_file)
+        server.lexicon_playlist = args.lexicon_playlist
         threading.Thread(target=server.receiver.listen, daemon=True).start()
         address = f"http://127.0.0.1:{server.server_port}"
         print(f"Lightstage Viewer  {address}  |  ArtDmx UDP 6454", flush=True)

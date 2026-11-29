@@ -4,6 +4,7 @@ import os
 import re
 import time
 from contextlib import contextmanager
+from pathlib import Path
 from threading import Lock
 from time import monotonic, sleep
 from urllib.error import HTTPError, URLError
@@ -568,6 +569,72 @@ class Lexicon:
         if isinstance(location, str):
             summary["filename"] = re.split(r"[/\\]", location)[-1]
         return summary
+
+    # Audio a browser can play, by file extension.
+    AUDIO = {".mp3", ".wav", ".wave", ".flac", ".aif", ".aiff", ".m4a", ".aac", ".ogg", ".opus"}
+    PLAYLIST_LIMIT = 500
+
+    def playlists(self, preferred=""):
+        """Lexicon's playlists and smartlists (not folders) with their folder path, for the Rehearse
+        picker. `default` is the one named `preferred` (the --lexicon-playlist option), if any."""
+        found = []
+
+        def walk(nodes, trail):
+            for node in nodes if isinstance(nodes, list) else [nodes]:
+                if not isinstance(node, dict):
+                    continue
+                name = str(node.get("name") or "")
+                kind = str(node.get("type"))
+                if kind in ("2", "3") and isinstance(node.get("id"), int):
+                    found.append({"id": node["id"], "name": name, "path": " / ".join(trail + [name]),
+                                  "smart": kind == "3"})
+                # The top folder is Lexicon's ROOT; it is left out of the paths.
+                walk(node.get("playlists") or [], trail if not trail and name == "ROOT" else trail + [name])
+
+        walk(self.api("/playlists")["data"]["playlists"], [])
+        wanted = preferred.strip().casefold()
+        default = next((p["id"] for p in found if wanted and p["name"].casefold() == wanted), None)
+        return {"playlists": found, "preferred": preferred, "default": default}
+
+    def _playlist(self, playlist_id):
+        data = self.api("/playlist", params={"id": playlist_id})["data"]
+        playlist = data.get("playlist", data) if isinstance(data, dict) else {}
+        ids = [i for i in playlist.get("trackIds") or [] if isinstance(i, int) and not isinstance(i, bool)]
+        return playlist, ids
+
+    def _audio_path(self, track):
+        location = track.get("location")
+        if not isinstance(location, str) or not location:
+            return None
+        path = Path(location)
+        return path if path.suffix.lower() in self.AUDIO and path.is_file() else None
+
+    def playlist_tracks(self, playlist_id):
+        """The tracks of one playlist, in its order, and whether each audio file is on this computer."""
+        playlist, ids = self._playlist(playlist_id)
+        tracks, missing = [], set()
+        for track_id in ids[: self.PLAYLIST_LIMIT]:
+            t = self.track(track_id)
+            available = self._audio_path(t) is not None
+            # Files on a drive that is not connected: name the drive, so the picker can say so.
+            parts = Path(t["location"]).parts if isinstance(t.get("location"), str) else ()
+            if not available and len(parts) > 2 and parts[1] == "Volumes" and not Path("/Volumes", parts[2]).exists():
+                missing.add(parts[2])
+            tracks.append({**self.track_summary(t), "bpm": t.get("bpm"), "duration": t.get("duration"),
+                           "available": available})
+        return {"id": playlist.get("id", playlist_id), "name": playlist.get("name", ""), "tracks": tracks,
+                "total": len(ids), "missingDrives": sorted(missing)}
+
+    def playlist_audio(self, playlist_id, track_id):
+        """The audio file of a track, only when the track is in that playlist: the viewer never serves
+        another file from disk."""
+        _, ids = self._playlist(playlist_id)
+        if track_id not in ids[: self.PLAYLIST_LIMIT]:
+            raise IntegrationError("This track is not in the chosen Lexicon playlist.")
+        path = self._audio_path(self.track(track_id))
+        if path is None:
+            raise IntegrationError("Lexicon's audio file for this track is not on this computer.")
+        return path
 
     def search(self, title):
         tracks = self.api("/search/tracks", params={"filter[title]": title, "limit": 25})

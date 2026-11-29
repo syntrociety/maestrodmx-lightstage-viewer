@@ -1063,3 +1063,4 @@ details.placement[open] { padding-bottom: 14px; }
   transform: translate(calc(var(--pan, 0.5) * 100cqw - 50%), calc(var(--tilt, 0.5) * 100cqh - 50%));
   transition: transform 0.12s linear, box-shadow 0.25s var(--ease);
 }
+#lexiconTracks { max-width: 18rem; }

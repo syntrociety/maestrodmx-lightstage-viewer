@@ -60,7 +60,7 @@ See the [MaestroDMX Art-Net guide](https://maestrodmx.freshdesk.com/support/solu
 
 ## Lexicon and Engine DJ
 
-With Lexicon 1.12+ and its Local API enabled, use the link button next to **Load Show**, click **Connect Lexicon** and approve the viewer in Lexicon (custom port: `--lexicon-port PORT`). Search for a track or use the one selected in Lexicon, then **Assign show to track**. The viewer adds a tag in the **MaestroDMX** category and a `[licht:…]` marker in the comment. Sync the comment to Engine DJ and export the library; the EngineX Maestro mod requests the show at its phrase boundary. [Lexicon Local API](https://www.lexicondj.com/docs/developers/api)
+With Lexicon 1.12+ and its Local API enabled, use the link button next to **Load Show**, click **Connect Lexicon** and approve the viewer in Lexicon (custom port: `--lexicon-port PORT`). Search for a track or use the one selected in Lexicon, then **Assign show to track**. In Rehearse, a menu lists the tracks of your Lexicon playlist *Lightstage* (or another, `--lexicon-playlist NAME` or chosen in the menu) and opens one with its beatgrid and hot cues. The viewer adds a tag in the **MaestroDMX** category and a `[licht:…]` marker in the comment. Sync the comment to Engine DJ and export the library; the EngineX Maestro mod requests the show at its phrase boundary. [Lexicon Local API](https://www.lexicondj.com/docs/developers/api)
 
 ## Layouts without Maestro
 

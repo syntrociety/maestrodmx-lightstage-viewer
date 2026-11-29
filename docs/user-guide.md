@@ -32,6 +32,7 @@ python3 viewer.py --maestro http://maestro.local:8888/mcp --open
 | `--port N` | Web port, default 8317. The page is only reachable from this computer. |
 | `--backup-dir DIR` | Where the Download Show copy goes before the first Save Cue. Default `~/.config/lightstage-viewer/show-backups`. |
 | `--lexicon-port N` | Lexicon Local API port, default 48624. |
+| `--lexicon-playlist NAME` | The Lexicon playlist offered in Rehearse, default `Lightstage`. You can pick another one there. |
 | `--open` | Opens the browser. |
 
 Enable MCP on Maestro first. No Maestro at hand? Run the demo controller from [Try it without a Maestro](#try-it-without-a-maestro).
@@ -212,7 +213,9 @@ During rehearsal, fixtures with **Audio Reactivity** enabled respond to measured
 
 ### Rehearse with Lexicon hot cues
 
-Open the audio in Rehearse, select that recording in Lexicon, and choose **Use Lexicon grid & hot cues**. The viewer checks filename, file size when supplied and duration. The source label shows **Incoming** for a record still in Lexicon’s preparation queue. **Refresh from Lexicon** reads the same record after pad or grid edits. Imported pads jump straight to their position while retaining play or pause. Their letters appear on the waveform alongside your lighting markers. Imported tempo changes drive the grid, beat snapping and the two-bar transition loop. Editing BPM or choosing **Set beat 1 here** switches to a manual grid. Refresh to use Lexicon again. Exporting a track design includes its library preparation for offline rehearsal.
+**From a Lexicon playlist.** With Lexicon connected, Rehearse shows a **Lexicon · Lightstage…** menu next to **Open track…**. It lists the tracks of the playlist named by `--lexicon-playlist` (default *Lightstage*); make that playlist in Lexicon and drag the tracks you want to light into it. Choose a track: the viewer reads its audio file from disk and loads Lexicon's beatgrid and hot cues straight away. The menu searches as you type. Under **Switch playlist** at the bottom you can choose any other playlist or smartlist; this browser remembers it. A track whose file is not on this computer is greyed out, and the menu names the drive that is not connected. The viewer only serves audio files of tracks in the chosen playlist.
+
+**A file you open yourself.** Open the audio in Rehearse, select that recording in Lexicon, and choose **Use Lexicon grid & hot cues**. The viewer checks filename, file size when supplied and duration. The source label shows **Incoming** for a record still in Lexicon’s preparation queue. **Refresh from Lexicon** reads the same record after pad or grid edits. Imported pads jump straight to their position while retaining play or pause. Their letters appear on the waveform alongside your lighting markers. Imported tempo changes drive the grid, beat snapping and the two-bar transition loop. Editing BPM or choosing **Set beat 1 here** switches to a manual grid. Refresh to use Lexicon again. Exporting a track design includes its library preparation for offline rehearsal.
 
 ### Record and replay a Maestro passage
 

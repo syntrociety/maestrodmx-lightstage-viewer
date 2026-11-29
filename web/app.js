@@ -8,7 +8,7 @@ import "./cues.js";
 import { mergeStage, fromMaestro, liveOutput, simulationEnabled, stageLayoutKey } from "./stagelink.js";
 import { cueLook, lookToSlots, stageArea, moverTarget, aimAt, withinLimits } from "./simulate.js";
 import { isCs1000Mk3, modelOf, draw2D, artSVG, MODELS, sharkMeaning, outputOf } from "./models.js";
-import { shared, emit, paintRange, cueStep, CUE_KEYS, previewLabel } from "./state.js";
+import { shared, emit, paintRange, cueStep, CUE_KEYS, previewLabel, api } from "./state.js";
 import {
   prepareLayout,
   world,
@@ -694,6 +694,7 @@ el("rehearse").onclick = () => {
   if (editing) el("edit").click();
   if (rig) changeView(false, true);
   setMode("rehearsal");
+  refreshLexiconPlaylist();
 };
 const musicError = el("musicError");
 const musicSeek = el("musicSeek");
@@ -786,6 +787,87 @@ fetch("/api/rehearsal-files").then((r) => r.json()).then((tracks) => {
     if (track) openPrepared(track, { at: Number(deepLink.get("at")), bars: Number(deepLink.get("bars")) });
   }
 }).catch(() => {});
+// ---- Tracks from a Lexicon playlist ----
+// The playlist named by --lexicon-playlist (default "Lightstage"), or one chosen at the bottom of
+// the menu, remembered in this browser. A track opens with Lexicon's beatgrid and hot cues.
+const lexiconChoiceKey = "lightstage/lexicon-playlist";
+let lexiconList = null, lexiconLoading = null;
+function savedLexiconPlaylist() {
+  try {
+    return Number(localStorage.getItem(lexiconChoiceKey)) || null;
+  } catch {
+    return null;
+  }
+}
+async function loadLexiconPlaylist() {
+  const menu = el("lexiconTracks");
+  try {
+    const { playlists, default: preferred, preferred: preferredName } = await api("lexicon-playlists");
+    const saved = savedLexiconPlaylist();
+    const id = playlists.some((p) => p.id === saved) ? saved : preferred;
+    lexiconList = id ? await api("lexicon-playlist?id=" + id) : null;
+    const head = new Option(lexiconList ? "Lexicon · " + lexiconList.name + "…" : "Lexicon: no playlist “" + preferredName + "”…", "");
+    const groups = [];
+    if (lexiconList) {
+      const tracks = document.createElement("optgroup");
+      const drives = lexiconList.missingDrives;
+      tracks.label = drives.length ? lexiconList.name + " · drive " + drives.join(", ") + " not connected" : lexiconList.name;
+      for (const t of lexiconList.tracks) {
+        const name = [t.artist, t.title].filter(Boolean).join(" – ") || t.filename || "Track " + t.id;
+        const option = new Option(name + (t.bpm ? " · " + Math.round(t.bpm) + " BPM" : "") + (t.available ? "" : " · file missing"), "t:" + t.id);
+        option.disabled = !t.available;
+        tracks.append(option);
+      }
+      if (!lexiconList.tracks.length) tracks.append(Object.assign(new Option("This playlist is empty", ""), { disabled: true }));
+      groups.push(tracks);
+    }
+    const other = document.createElement("optgroup");
+    other.label = "Switch playlist";
+    for (const p of playlists) other.append(new Option(p.path + (p.id === lexiconList?.id ? " ✓" : ""), "p:" + p.id));
+    groups.push(other);
+    menu.replaceChildren(head, ...groups);
+    menu.value = "";
+    menu.hidden = false;
+  } catch {
+    // Lexicon is not running or not connected: Rehearse works with local files.
+    menu.hidden = true;
+  }
+}
+function refreshLexiconPlaylist() {
+  lexiconLoading ??= loadLexiconPlaylist().finally(() => (lexiconLoading = null));
+  return lexiconLoading;
+}
+async function openLexiconTrack(track) {
+  const request = ++fileRequest;
+  const name = [track.artist, track.title].filter(Boolean).join(" – ") || track.filename;
+  rehearsal.message("Opening " + name + " from Lexicon…");
+  try {
+    const response = await fetch("/lexicon-audio/" + lexiconList.id + "/" + track.id);
+    if (!response.ok) throw Error((await response.json().catch(() => null))?.error || "Lexicon's audio file could not be opened.");
+    const blob = await response.blob();
+    if (request !== fileRequest) return;
+    playFile(new File([blob], track.filename || name, { type: blob.type }));
+    rehearsal.useLexicon(track.id);
+  } catch (error) {
+    if (request === fileRequest) rehearsal.message(error.message);
+  }
+}
+el("lexiconTracks").onchange = () => {
+  const menu = el("lexiconTracks"), value = menu.value;
+  menu.value = "";
+  if (value.startsWith("p:")) {
+    try {
+      localStorage.setItem(lexiconChoiceKey, value.slice(2));
+    } catch {
+      // Without storage the playlist still switches for this visit.
+    }
+    lexiconList = null;
+    refreshLexiconPlaylist();
+  } else if (value.startsWith("t:")) {
+    const track = lexiconList?.tracks.find((t) => "t:" + t.id === value);
+    if (track?.available) openLexiconTrack(track);
+  }
+};
 musicSeek.oninput = () => {
   paintRange(musicSeek);
   if (Number.isFinite(musicPlayer.duration))
@@ -1841,7 +1923,10 @@ try {
   el("notice").textContent = "Could not load the layout. " + err.message;
 }
 setMode("demo");
-if (new URLSearchParams(location.hash.slice(1)).get("panel") === "rehearsal") setMode("rehearsal");
+if (new URLSearchParams(location.hash.slice(1)).get("panel") === "rehearsal") {
+  setMode("rehearsal");
+  refreshLexiconPlaylist();
+}
 poll();
 requestAnimationFrame(paint);
 await adoptMaestroStage();
