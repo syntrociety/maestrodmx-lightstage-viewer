@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyFileRevisions, laserPitch, prepareLayout } from "./web/layout.js";
+import { laserOffset, laserRoll } from "./web/fixture.js";
 import { aimAngles, aimTargets, applyAims, mirrorAim, mirrorPartner, restoreAim, setAim, laserAim, beamRay, blendPose, CINEMATIC_HOLD, cinematicMove, cinematicPose, cinematicShots, goboShafts, headPoint, laserFan, lensEffect, prismFacets, rayExit, roomOf, section } from "./web/scene3d.js";
 import { goboPattern, GOBOS, prismFacetCount, wheelSpin } from "./web/models.js";
 import { applyMode, currentMode, photometry } from "./web/fixture.js";
@@ -112,7 +113,7 @@ test("a laser takes its look from the simulation or from its own channels", () =
   const live = photometry(laser, [100, 10, 64, 255, 20]);
   assert.equal(live.level, 1);
   assert.deepEqual(live.rgb, [255, 0, 0], "Colour 16–49 is red");
-  assert.ok(near(live.laser.roll, (64 / 255) * 2 * Math.PI));
+  assert.equal(live.laser.roll, 0, "Rotation Z 0–127 turns the pattern, not the fan");
   assert.equal(live.laser.width, 60);
   assert.deepEqual(photometry(laser, [100, 0, 0, 0, 0]).rgb, [255, 255, 255], "Colour 0 is all colours");
 });
@@ -321,4 +322,35 @@ test("mirroring copies an aim across the centre line, and undo puts it back", ()
   const before = rig.fixtures.map((f) => [f.position.yaw, f.position.pitch]);
   restoreAim(setAim(rig, left, "booth", { wholeGroup: true, mode: "point" }));
   assert.deepEqual(rig.fixtures.map((f) => [f.position.yaw, f.position.pitch]), before);
+});
+
+test("a laser fans out to both sides of its aim, and moves left and right of centre", () => {
+  // Channels as a Maestro Stage gives them: Offset X/Y as pan and tilt, Size X driven as the
+  // laser's dimmer, Rotation Z held at a pattern angle.
+  const laser = { kind: "laser", name: "CS-1000RGB MK3", channels: ["Modes", "Rotation Z-Axis", "Pan", "Tilt", "Dimmer", "Color"],
+    labels: ["Modes", "Rotation Z-Axis", "Offset X-Axis", "Offset Y-Axis", "Size X", "Color"], position: { x: 0, y: -0.8, z: 2.2, yaw: 0, pitch: -4.3 } };
+  const rig = { structures: [], fixtures: [laser] };
+  const slots = [200, 48, 128, 128, 0, 30];
+  const side = (look) => {
+    const v = Object.assign([...slots], { look });
+    const state = photometry(laser, v, 0);
+    assert.equal(state.laser.roll, 0, "a flat fan");
+    assert.equal(state.laser.width, 40, "Size X as a dimmer does not narrow the fan");
+    const aim = laserAim(rig, laser, state);
+    const xs = laserFan(aim, state.laser.count, state.laser.width, state.laser.roll).map((d) => Math.atan2(d[0], d[1]) * 180 / Math.PI);
+    return { aim: Math.atan2(aim[0], aim[1]) * 180 / Math.PI, left: Math.min(...xs), right: Math.max(...xs) };
+  };
+  const centre = side({ level: 0.6, rgb: [255, 0, 255], pan: 0.5, tilt: 0.5 });
+  assert.ok(near(centre.aim, 0, 1e-6) && near(centre.left, -20, 0.2) && near(centre.right, 20, 0.2) && near(centre.left, -centre.right, 1e-6), "centred: 20° to either side");
+  const left = side({ level: 0.6, rgb: [255, 0, 255], pan: 0.3, tilt: 0.5 });
+  const right = side({ level: 0.6, rgb: [255, 0, 255], pan: 0.7, tilt: 0.5 });
+  assert.ok(left.aim < 0 && right.aim > 0 && near(left.aim, -right.aim, 1e-6), "the zone's motion swings it both ways");
+  assert.ok(left.left < 0 && left.right > 0, "still spreading to both sides of its own aim");
+  // On Art-Net: Offset 0–127 is a position (64 centred), 128–255 a sweep around the centre.
+  assert.ok(near(laserOffset(64, 0), 64 / 127) && laserOffset(0, 0) === 0 && laserOffset(127, 0) === 1);
+  const sweep = [0, 0.4, 0.8, 1.2, 1.6, 2, 2.4, 2.8].map((t) => laserOffset(200, t));
+  assert.ok(Math.min(...sweep) < 0.4 && Math.max(...sweep) > 0.6, "automatic movement goes both ways");
+  // Rotation Z: 0–127 keeps the fan flat; 128–191 turns it counterclockwise, 192–255 clockwise.
+  assert.equal(laserRoll(48, 5), 0);
+  assert.ok(laserRoll(150, 1) < 0 && laserRoll(220, 1) > 0);
 });

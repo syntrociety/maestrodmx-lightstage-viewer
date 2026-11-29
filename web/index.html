@@ -14,6 +14,16 @@
     <div class="stageViewport" id="stageScene">
       <canvas id="stage" tabindex="0" aria-label="Stage with moving heads, PARs and floodlights"></canvas>
     </div>
+    <div id="cueOverlay" class="cueOverlay glass" role="group" aria-label="Show cues" hidden>
+      <button type="button" id="cueOverlayPrev" class="cueOverlayStep" aria-label="Previous cue" title="Previous cue (← or Page Up)">‹</button>
+      <div class="cueOverlayText">
+        <strong id="cueOverlayShow"></strong>
+        <span id="cueOverlayCue" role="status"></span>
+        <small class="cueOverlayKeys">← → or Page Up/Down: cue · Home / End: first / last</small>
+        <small id="cueOverlayMessage" class="cueOverlayMessage" role="alert"></small>
+      </div>
+      <button type="button" id="cueOverlayNext" class="cueOverlayStep" aria-label="Next cue" title="Next cue (→ or Page Down)">›</button>
+    </div>
 
     <header class="hudTop">
       <div class="brand glass">

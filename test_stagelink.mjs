@@ -341,3 +341,25 @@ import { nearestWheelStop, wheelColourAt, wheelStops } from "./web/fixture.js";
   assert.deepEqual(state.wheel, { name: "Red", cycle: false });
 }
 console.log("colour wheel ok");
+
+// Browsing cues in fullscreen: the keys map to the dock's Previous / Next and to first / last.
+import { cueStep } from "./web/state.js";
+{
+  const pb = (index, count = 6, mode = "Show") => ({ mode, show: { id: "s", cueCount: count }, cue: { index } });
+  assert.deepEqual(cueStep("ArrowRight", pb(2)), { action: "next" });
+  assert.deepEqual(cueStep("PageDown", pb(2)), { action: "next" }, "a presentation clicker's Page Down");
+  assert.deepEqual(cueStep("ArrowLeft", pb(2)), { action: "previous" });
+  assert.deepEqual(cueStep("PageUp", pb(2)), { action: "previous" });
+  assert.deepEqual(cueStep("Home", pb(2)), { start: 0 });
+  assert.deepEqual(cueStep("End", pb(2)), { start: 5 });
+  assert.equal(cueStep("ArrowRight", pb(5)), null, "never past the last cue");
+  assert.equal(cueStep("End", pb(5)), null);
+  assert.equal(cueStep("ArrowLeft", pb(0)), null, "never before the first cue");
+  assert.equal(cueStep("Home", pb(0)), null);
+  assert.deepEqual(cueStep("ArrowRight", pb(-1)), { action: "next" }, "no cue playing yet: Next starts");
+  assert.equal(cueStep("ArrowRight", pb(2, 6, "Live")), null, "only for a show");
+  assert.equal(cueStep("ArrowRight", pb(0, 0)), null, "an empty show");
+  assert.equal(cueStep("ArrowUp", pb(2)), null, "↑ ↓ still walk in 3D");
+  assert.equal(cueStep("ArrowRight", null), null);
+}
+console.log("cue keys ok");

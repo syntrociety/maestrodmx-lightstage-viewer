@@ -800,4 +800,15 @@ select[aria-expanded="true"] { border-color: var(--accent); }
 #aimPanel .aimActions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 #aimPick[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-wash); }
 canvas.aiming { cursor: crosshair; }
+/* Browsing cues in fullscreen or with hidden panels: shown on mouse movement or touch, fades after 3 s. */
+.cueOverlay { position: fixed; left: 50%; bottom: 24px; z-index: 40; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 10px 12px; border-radius: 20px; max-width: calc(100vw - 32px); opacity: 0; pointer-events: none; transition: opacity 0.45s ease; }
+.cueOverlay.awake { opacity: 1; pointer-events: auto; }
+.cueOverlayStep { width: 64px; height: 64px; min-height: 64px; border-radius: 16px; font-size: 34px; line-height: 1; padding: 0 0 4px; flex: none; }
+.cueOverlayText { display: grid; gap: 2px; min-width: 0; text-align: center; }
+.cueOverlayText strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cueOverlayText span { font-size: 18px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cueOverlayKeys, .cueOverlayMessage { font-size: 11.5px; color: var(--muted); }
+.cueOverlayMessage { color: var(--warn); }
+.cueOverlayMessage:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .cueOverlay { transition: none; } }
 .donateLink:hover { color: var(--accent); }

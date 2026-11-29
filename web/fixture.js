@@ -212,6 +212,21 @@ export function mountAxes(yaw, orientation) {
 export function basePitch(o) {
   return o.orientation === "side" ? o.pitch - 90 : o.pitch;
 }
+// A laser's Offset X/Y channel as a pan or tilt (0–1, 0.5 centred): 0–127 a position, 128–255
+// automatic movement, drawn as a sweep around the centre that is faster towards 255.
+export function laserOffset(v, t) {
+  if (v == null) return 0.5;
+  if (v <= 127) return v / 127;
+  return 0.5 + 0.3 * Math.sin(2 * Math.PI * t * (0.1 + ((v - 128) / 127) * 0.6));
+}
+// The fan's turn around the beam (radians): Rotation Z 128–191 counterclockwise and 192–255
+// clockwise, slow to fast. 0–127 selects the pattern's own angle and leaves the fan flat.
+export function laserRoll(v, t) {
+  if (v == null || v <= 127) return 0;
+  const ccw = v <= 191;
+  const turns = 0.05 + ((ccw ? v - 128 : v - 192) / 63) * 0.75;
+  return (ccw ? -1 : 1) * turns * 2 * Math.PI * t;
+}
 const LASER_COLOURS = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255], [255, 0, 255], [255, 255, 255]];
 export function photometry(f, values, now = performance.now()) {
   const get = (k, alt = 0) => {
@@ -257,12 +272,16 @@ export function photometry(f, values, now = performance.now()) {
   const at = (re) => { const i = named(re); return i < 0 || !values.length ? null : (values[i] ?? 0); };
   let pan = axis("Pan"), tilt = axis("Tilt"), laser = null;
   if (f.kind === "laser") {
-    // A laser fans its beams out. In the simulation its zone's look rides along on the slots
-    // (values.look, see demoValues); on Art-Net it is read from common laser channels: on when
-    // Mode (or any channel) is above 0, colour from R/G/B or a Colour channel, the fan turned
-    // by Rotation Z, widened by Size X and moved by Offset X/Y. Without the manual this is a
-    // likeness, not the laser's exact pattern.
+    // A laser fans its beams out, centred on its aim (see laserAim) and to both sides. In the
+    // simulation its zone's look rides along on the slots (values.look, see demoValues); on
+    // Art-Net it is read from common laser channels, after the CS-1000 manual: on when Mode (or
+    // any channel) is above 0, colour from R/G/B or a Colour channel, Offset X/Y 0–127 a position
+    // (64 centred) and 128–255 automatic movement, Rotation Z 128–191 turning counterclockwise and
+    // 192–255 clockwise. Rotation Z 0–127 only turns the pattern itself, so the fan stays flat.
+    // Size X widens the fan, unless Maestro drives it as the laser's dimmer. Without the manual
+    // this is a likeness, not the laser's exact pattern.
     const look = values.look;
+    const t = now / 1000;
     if (look) {
       level = look.level;
       // A laser with a colour wheel shows the wheel colour the simulation chose, never a mix.
@@ -276,16 +295,12 @@ export function photometry(f, values, now = performance.now()) {
         const c = at(/^colou?rs?$/i) ?? 0;
         colour = c < 16 ? [255, 255, 255] : LASER_COLOURS[Math.floor((c - 16) / 34) % LASER_COLOURS.length];
       }
-      const offset = (re) => { const v = at(re); return v == null ? 0.5 : v / 255; };
-      pan = offset(/^offset\s*x(\s*-?\s*axis)?$/i);
-      tilt = offset(/^offset\s*y(\s*-?\s*axis)?$/i);
+      pan = laserOffset(at(/^offset\s*x(\s*-?\s*axis)?$/i), t);
+      tilt = laserOffset(at(/^offset\s*y(\s*-?\s*axis)?$/i), t * 0.8);
     }
-    const rotation = at(/^rotation\s*z(\s*-?\s*axis)?$/i), size = at(/^size\s*x(\s*-?\s*axis)?$/i);
-    laser = {
-      count: 9,
-      width: size == null ? 40 : 12 + (size / 255) * 48,
-      roll: rotation == null ? 0 : (rotation / 255) * 2 * Math.PI,
-    };
+    const sizeAt = named(/^size\s*x(\s*-?\s*axis)?$/i);
+    const size = sizeAt < 0 || f.channels[sizeAt] === "Dimmer" || !values.length ? null : (values[sizeAt] ?? 0);
+    laser = { count: 9, width: size == null ? 40 : 12 + (size / 255) * 48, roll: laserRoll(at(/^rotation\s*z(\s*-?\s*axis)?$/i), t) };
   }
   // A prism and a gobo wheel, by channel or label name, each with an optional rotation channel.
   const facets = modelOf(f) === "shark" ? 0 : prismFacetCount(at(/^prism(\s*(1|insert|select|selection))?$/i));

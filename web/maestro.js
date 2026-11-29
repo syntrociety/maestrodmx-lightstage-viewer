@@ -213,13 +213,13 @@ async function poll() {
   setTimeout(poll, 2500);
 }
 
-async function transport(action) {
+async function transport(action, extra = {}) {
   if (busy) return;
   busy = true;
   generation++;
   renderShow(shared.playback);
   try {
-    apply(await api("transport", { action }));
+    apply(await api("transport", { action, ...extra }));
     el("showMessage").textContent = "";
   } catch (err) {
     el("showMessage").dataset.state = "error";
@@ -228,6 +228,20 @@ async function transport(action) {
     busy = false;
     if (shared.playback) renderShow(shared.playback);
   }
+}
+// A cue step from the fullscreen overlay or its keys (see cueStep): sent to Maestro exactly like
+// the dock's buttons. First and last start that cue by its ID in the show that is loaded, so the
+// show never changes. Returns the error text, or "" when it went through.
+export async function stepCue(step) {
+  if (!step || busy) return "";
+  if (step.action) await transport(step.action);
+  else {
+    const pb = shared.playback;
+    const cue = shared.playingShow?.show?.id === pb?.show?.id ? shared.playingShow.show.cues?.[step.start] : null;
+    if (!cue?.id) return "The cue list is still loading. Try again in a moment.";
+    await transport("start", { showId: pb.show.id, cueId: cue.id });
+  }
+  return (el("showMessage").dataset.state === "error" && el("showMessage").textContent) || "";
 }
 el("prevCue").onclick = () => transport("previous");
 el("nextCue").onclick = () => transport("next");

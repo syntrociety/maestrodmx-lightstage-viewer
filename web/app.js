@@ -3,12 +3,12 @@ import { validateModes, currentMode, photometry, optics, lightOf, wheelColourAt 
 import { modeControls } from "./modes.js";
 import "./ui.js";
 import "./showlink.js";
-import "./maestro.js";
+import { stepCue } from "./maestro.js";
 import "./cues.js";
 import { mergeStage, fromMaestro, liveOutput, simulationEnabled, stageLayoutKey } from "./stagelink.js";
 import { cueLook, lookToSlots, stageArea, moverTarget, aimAt, withinLimits } from "./simulate.js";
 import { modelOf, draw2D, artSVG, MODELS, sharkMeaning, outputOf } from "./models.js";
-import { shared, emit, paintRange } from "./state.js";
+import { shared, emit, paintRange, cueStep, CUE_KEYS } from "./state.js";
 import {
   prepareLayout,
   world,
@@ -37,6 +37,7 @@ function updateFullscreen() {
   fullScreenButton.setAttribute("aria-pressed", String(active));
   fullScreenButton.title = active ? "Exit fullscreen" : "Fullscreen";
   fullScreenButton.querySelector(".srOnly").textContent = fullScreenButton.title;
+  renderCueOverlay();
 }
 fullScreenButton.onclick = async () => {
   if (document.body.classList.contains("stageFullscreenFallback")) {
@@ -57,8 +58,62 @@ function setPanels(hidden) {
   panelsButton.setAttribute("aria-pressed", String(hidden));
   panelsButton.title = hidden ? "Show panels" : "Hide panels";
   panelsButton.querySelector(".srOnly").textContent = panelsButton.title;
+  // With every panel hidden the cue overlay takes over browsing through the show.
+  renderCueOverlay();
 }
 panelsButton.onclick = () => setPanels(!document.body.classList.contains("panelsHidden"));
+
+// ---- Browsing cues in fullscreen or with hidden panels ----
+// A small overlay with the show, the cue and big ‹ › buttons; ← → (and Page Up/Down, which
+// presentation clickers send), Home and End step through the cues, as the dock's buttons do:
+// the step goes to Maestro. The overlay shows on mouse movement or touch and fades after 3 s.
+const cueOverlay = el("cueOverlay");
+const browsingCues = () =>
+  !!document.fullscreenElement || document.body.classList.contains("panelsHidden") || document.body.classList.contains("stageFullscreenFallback");
+function renderCueOverlay() {
+  const pb = shared.playback;
+  const show = browsingCues() && pb?.mode === "Show" && pb.show?.cueCount > 0;
+  cueOverlay.hidden = !show;
+  if (!show) return;
+  const index = pb.cue?.index ?? -1;
+  el("cueOverlayShow").textContent = pb.show.name || "Show";
+  el("cueOverlayCue").textContent = index >= 0 ? "Cue " + (index + 1) + " / " + pb.show.cueCount + " · " + (pb.cue.name || "") : "No cue playing";
+  el("cueOverlayPrev").disabled = !cueStep("ArrowLeft", pb);
+  el("cueOverlayNext").disabled = !cueStep("ArrowRight", pb);
+  // Above the dock when the panels show (fullscreen with panels), else near the bottom edge.
+  const dock = document.querySelector(".hudDock");
+  const top = dock?.getClientRects().length ? dock.getBoundingClientRect().top : innerHeight;
+  cueOverlay.style.bottom = Math.max(24, innerHeight - top + 16) + "px";
+}
+let cueOverlayTimer = 0;
+function wakeCueOverlay() {
+  renderCueOverlay();
+  if (cueOverlay.hidden) return;
+  cueOverlay.classList.add("awake");
+  clearTimeout(cueOverlayTimer);
+  cueOverlayTimer = setTimeout(() => cueOverlay.classList.remove("awake"), 3000);
+}
+async function browseCue(step) {
+  wakeCueOverlay();
+  el("cueOverlayMessage").textContent = step ? await stepCue(step) : "";
+  wakeCueOverlay();
+}
+for (const type of ["pointermove", "pointerdown", "touchstart"])
+  document.addEventListener(type, () => browsingCues() && wakeCueOverlay(), { passive: true });
+el("cueOverlayPrev").onclick = () => browseCue(cueStep("ArrowLeft", shared.playback));
+el("cueOverlayNext").onclick = () => browseCue(cueStep("ArrowRight", shared.playback));
+shared.events.addEventListener("playback", renderCueOverlay);
+// Captured before the stage sees it: in fullscreen ← → step cues instead of walking (↑ ↓ still walk).
+document.addEventListener("keydown", (event) => {
+  if (!browsingCues() || !(event.key in CUE_KEYS) || event.metaKey || event.ctrlKey || event.altKey) return;
+  const target = event.target;
+  if (target?.closest?.("input, select, textarea, [contenteditable], dialog[open]")) return;
+  const pb = shared.playback;
+  if (!(pb?.mode === "Show" && pb.show?.cueCount > 0)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat) browseCue(cueStep(event.key, pb));
+}, true);
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   if (document.body.classList.contains("stageFullscreenFallback")) {
