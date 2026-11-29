@@ -1,5 +1,6 @@
 import { boothGear, laserPitch, standGeometry, TOTEM_PLATE, world } from "./layout.js";
 import { trussBox, trussFrame } from "./truss.js";
+import { platformBase } from "./platform.js";
 import { basePitch, lightOf, mountAxes, optics, photometry } from "./fixture.js";
 import { modelOf, outputOf, sharkBeam, sharkZoom } from "./models.js";
 
@@ -1163,7 +1164,11 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
   }
   for (const s of rig.structures) {
     const { x, y, z, width: w, depth: d } = s;
-    if (s.type === "floor") {
+    if (s.type === "stage" || s.type === "riser") {
+      const baseZ = s.type === "riser" ? platformBase(rig, s) : 0;
+      const colors = s.type === "riser" ? ["#2a241c", "#1c1814", "#4a4036"] : ["#1c2422", "#141a1c", "#2e3834"];
+      box(x, y, baseZ, w, d, Math.max(0.05, z - baseZ), colors);
+    } else if (s.type === "floor") {
       poly(
         [
           [-1, -1],

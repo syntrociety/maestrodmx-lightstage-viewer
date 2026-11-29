@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applyFileRevisions, laserPitch, prepareLayout, settleOnStand, world } from "./web/layout.js";
-import { ensureRearTruss, rearTruss, trussBox } from "./web/truss.js";
+import { ensureFrontTruss, ensureRearTruss, frontTruss, rearTruss, trussBox } from "./web/truss.js";
+import { drumRiser, ensureRiser, ensureStage, platformBase, stageDeck } from "./web/platform.js";
 import { laserOffset, laserRoll } from "./web/fixture.js";
 import { aimAngles, aimTargets, applyAims, mirrorAim, mirrorPartner, rebindAimSession, restoreAim, setAim, laserAim, beamRay, blendPose, CINEMATIC_HOLD, cinematicMove, cinematicPose, cinematicShots, goboShafts, headPoint, laserFan, lensEffect, prismFacets, rayExit, roomOf, section } from "./web/scene3d.js";
 import { goboPattern, GOBOS, prismFacetCount, wheelSpin } from "./web/models.js";
@@ -427,4 +428,31 @@ test("a PAR hangs under the truss and comes off when dragged clear", () => {
   assert.equal(settleOnStand(rig, par), true);
   assert.equal(par.position.mount, undefined);
   assert.equal(settleOnStand(rig, par), false, "a light in front of the span stays where it is");
+});
+
+test("stage, drum riser and front truss are separate pieces", () => {
+  const rig = { structures: [], fixtures: [] };
+  assert.equal(ensureRearTruss(rig), true);
+  assert.equal(ensureStage(rig), true);
+  assert.equal(ensureRiser(rig), true);
+  assert.equal(ensureFrontTruss(rig), true);
+  const back = rig.structures.find((s) => s.name === "Back truss");
+  const stage = rig.structures.find((s) => s.type === "stage");
+  const riser = rig.structures.find((s) => s.type === "riser");
+  const front = rig.structures.find((s) => s.name === "Front truss");
+  assert.ok(stage.y > back.y, "the deck sits in front of the back truss");
+  assert.equal(stage.z, 0.6);
+  assert.ok(riser.y < stage.y, "the riser is upstage on the deck");
+  assert.equal(riser.z, 1);
+  assert.equal(platformBase(rig, riser), stage.z);
+  assert.ok(front.y > stage.y, "the front truss hangs over the downstage edge");
+  assert.ok(front.z > back.z, "the front truss hangs higher than the back one");
+  assert.equal(front.z, back.z + 0.4);
+  const again = stageDeck(rig, "extra");
+  assert.notEqual(again.id, stage.id);
+  assert.ok(again.y > stage.y, "another stage is its own deck, further downstage");
+  rig.structures = rig.structures.filter((s) => s.type !== "riser");
+  assert.equal(ensureRiser(rig), false, "removing the riser sticks");
+  assert.equal(frontTruss(rig, "front").name, "Front truss");
+  assert.equal(drumRiser({ structures: [] }, "solo").name, "Drum riser");
 });

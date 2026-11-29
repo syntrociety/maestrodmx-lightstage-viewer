@@ -1,11 +1,14 @@
 // World coordinates in metres. Mounted fixture offsets are relative to the support top.
 import { hangOffset, trussBox, trussFrame } from "./truss.js";
+import { platformBase } from "./platform.js";
 
 export const types = {
   booth: "DJ booth",
   bar: "Stand with lighting bar",
   totem: "Truss tower",
   truss: "Truss",
+  stage: "Stage",
+  riser: "Drum riser",
   floor: "Dance floor",
 };
 const bounded = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
@@ -277,7 +280,7 @@ export function boothGear(s) {
   }
   return items;
 }
-export function drawStructure(ctx, cam, s, active, top) {
+export function drawStructure(ctx, cam, s, active, top, rig) {
   const at = (dx, dy, z = 0) => cam.point(s.x + dx, s.y + dy, z);
   const w = s.width / 2,
     d = s.depth / 2;
@@ -345,6 +348,12 @@ export function drawStructure(ctx, cam, s, active, top) {
   ctx.lineWidth = 1.6;
   if (s.type === "floor") {
     path(ctx, rect(0), "rgba(106,147,143,.05)", ink);
+  } else if (s.type === "stage" || s.type === "riser") {
+    const baseZ = s.type === "riser" ? platformBase(rig, s) : 0;
+    const skirt = s.type === "riser" ? "#241e18" : "#161c1e";
+    const deck = s.type === "riser" ? "#4a4036" : "#2c3532";
+    path(ctx, [at(-w, d, baseZ), at(w, d, baseZ), at(w, d, s.z), at(-w, d, s.z)], skirt, ink);
+    path(ctx, rect(s.z), deck, ink);
   } else if (s.type === "booth") {
     path(
       ctx,
@@ -437,7 +446,7 @@ export function drawStructure(ctx, cam, s, active, top) {
   }
   const [x, base] = at(0, d);
   const y =
-    s.type === "bar" || s.type === "truss"
+    s.type === "bar" || s.type === "truss" || s.type === "stage" || s.type === "riser"
       ? at(0, 0, s.z)[1] - 18
       : s.type === "floor"
         ? base - 9
@@ -447,7 +456,7 @@ export function drawStructure(ctx, cam, s, active, top) {
   ctx.textAlign = "center";
   ctx.lineWidth = 4;
   ctx.strokeStyle = "#172023";
-  const label = ["bar", "totem", "truss"].includes(s.type)
+  const label = ["bar", "totem", "truss", "stage", "riser"].includes(s.type)
     ? s.name + " · " + s.z.toLocaleString("nl-NL") + " m"
     : s.name;
   ctx.strokeText(label, x, y);

@@ -4,6 +4,8 @@
 
 export const TRUSS_SECTION = 0.29;
 export const TRUSS_TOP = 3.2;
+// A front span hangs a little higher than the one at the back.
+export const FRONT_LIFT = 0.4;
 
 const round = (n) => Math.round(n * 100) / 100;
 
@@ -85,6 +87,35 @@ export function rearTruss(rig, id = globalThis.crypto.randomUUID()) {
   };
 }
 
+// The downstage span: same width as the back truss or the stage, 0.4 m higher.
+export function frontTruss(rig, id = globalThis.crypto.randomUUID()) {
+  const spans = (rig.structures || []).filter((s) => s.type === "truss");
+  const back = spans.reduce((a, b) => (!a || b.y < a.y ? b : a), null);
+  const stage = (rig.structures || []).find((s) => s.type === "stage");
+  const span = Math.max(back?.width || 0, stage?.width || 0, 4);
+  const x = stage?.x ?? back?.x ?? 0;
+  const y = stage ? stage.y + stage.depth / 2 - 0.35 : back ? back.y + 2.6 : 1.5;
+  return {
+    id,
+    type: "truss",
+    name: "Front truss",
+    x: round(x),
+    y: round(y),
+    z: round((back?.z ?? TRUSS_TOP) + FRONT_LIFT),
+    width: round(Math.min(100, span)),
+    depth: TRUSS_SECTION,
+  };
+}
+
+// Another span people can drag. The first is the back truss, the next is the higher front one.
+export function addTruss(rig) {
+  const spans = (rig.structures || []).filter((s) => s.type === "truss");
+  if (!spans.length) return rearTruss(rig);
+  const back = spans.reduce((a, b) => (a.y <= b.y ? a : b));
+  if (!spans.some((s) => s.y > back.y + 0.8)) return frontTruss(rig);
+  return rearTruss(rig);
+}
+
 // One back truss per layout. Removing it sticks: it is not put back on the next load.
 export function ensureRearTruss(rig) {
   if (rig.structures.some((s) => s.type === "truss")) {
@@ -94,6 +125,21 @@ export function ensureRearTruss(rig) {
   if (rig.backTruss || rig.structures.length >= 100) return false;
   rig.structures.push(rearTruss(rig));
   rig.backTruss = true;
+  rig.showScenery = true;
+  return true;
+}
+
+// One front truss per layout, higher than the back span. Removing it sticks.
+export function ensureFrontTruss(rig) {
+  const spans = rig.structures.filter((s) => s.type === "truss");
+  const back = spans.reduce((a, b) => (!a || b.y < a.y ? b : a), null);
+  if (back && spans.some((s) => s !== back && s.y > back.y + 0.8)) {
+    rig.frontTruss = true;
+    return false;
+  }
+  if (rig.frontTruss || rig.structures.length >= 100) return false;
+  rig.structures.push(frontTruss(rig));
+  rig.frontTruss = true;
   rig.showScenery = true;
   return true;
 }
