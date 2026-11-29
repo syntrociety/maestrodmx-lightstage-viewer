@@ -187,7 +187,7 @@ The manual gives no spread while the lenses rotate, so the viewer draws the turn
 2. Click the waveform or play to the start of a section. Choose **Section**, **Show**, and **Cue**, then click **Add at playhead**. Use **Studio cues** for a first rehearsal offline. When connected, the show menu also lists the shows saved on Maestro.
 3. Add markers for the build-up, break and drop. Play through them or scrub backwards. Each marker selects its cue from that point until the next marker. Before the first marker, the stage is dark. Place a marker at 0:00 for an opening look.
 4. Click a marker below the waveform to jump to it. **Update marker** saves its section and cue. **Move here** moves the selected marker to the playhead. **Delete** removes it.
-5. For rhythmic patterns, check the estimated **BPM** and use **Set beat 1 here** on a downbeat to align the pulse. You can enter the tempo yourself. When the recording has no clear tempo, the preview uses changes in the audio level.
+5. Check the estimated **BPM** and use **Set beat 1 here** on a downbeat to line up the grid and marker snapping. The lights respond to the recording itself.
 
 The track clock drives the simulated cues, movement and beam effects in 3D. Playback, seeking and marker edits act locally. The browser saves the timeline and a snapshot of each linked cue and its palettes on this computer. Reopen the same recording at the same viewer address to recover it, including offline. After editing a cue in Maestro, select its current version and use **Update marker** to refresh its saved look. The existing Lexicon assignment links a whole show to a track for live use.
 
@@ -207,6 +207,8 @@ Use **Prev** and **Next** to step between markers. Click the current cue name to
 The melodic design reserves broad moving heads for the releases. Breaks retain an environmental wash, builds open the PARs, and the strongest proposed return gets a colour accent. The progressive design uses a beat-driven PAR chase. **Cues from selected show** ranks the actual cues by their zone brightness, intensity and motion. These are starting points for your review. A shared track design opens locally and can also carry entirely new cue snapshots.
 
 Open the signal menu and expand **Signal diagnostics** to check the Stage, controller, input, selected fixture and placement. In **Art-Net in**, the frame age measures time since the receiver accepted a packet for the chosen stream. Fullscreen keeps the active Stage, signal and controller Preview visible. The fixture placement list includes the reported mode and DMX address range.
+
+During rehearsal, fixtures with **Audio Reactivity** enabled respond to measured bass transients and sustained energy from the recording. **Beam**, **Dance** and other rhythmic patterns emphasize the kick. Softer washes follow the slower energy envelope. Scrubbing or looping the same passage replays the same accents. This is a preview of the lighting response. Use **Art-Net in** to see the frames Maestro actually sends.
 
 ### Rehearse with Lexicon hot cues
 

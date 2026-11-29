@@ -159,3 +159,33 @@ test("capture playback validates the patch, honours signal gaps and seeks backwa
   assert.throws(() => decodeCapture(data, other), /patch/);
   assert.throws(() => decodeCapture({ ...data, frames: [[2, 0, "YQ=="]] }, hash), /channel/);
 });
+
+test("rehearsal uses measured kicks and energy even on a fixed beatgrid", () => {
+  const rate = 12000, seconds = 7;
+  const samples = Float32Array.from({ length: seconds * rate }, (_, i) => {
+    const t = i / rate;
+    const hit = [2.15, 2.65, 3.15, 3.65, 4.15, 4.65].find((at) => t >= at && t < at + 0.18);
+    const tone = Math.sin(t * 2 * Math.PI * 900);
+    if (hit != null)
+      return tone * 0.14 + Math.sin((t - hit) * 2 * Math.PI * 62) * 0.7 * Math.exp(-(t - hit) / 0.055);
+    return t < 2 ? 0.015 * tone : 0.14 * tone;
+  });
+  const analysis = analyseAudio({sampleRate:rate,length:samples.length,numberOfChannels:1,getChannelData:()=>samples});
+  const cue = { ...studioCues[0], params:[{patternId:"Dance", brightness:0.9, background:0.35}] };
+  const plan = withMarker({...emptyPlan(), bpm:120, downbeat:0}, "drop", 0, "Drop", cue);
+  const at = t => rehearsalMoment(plan,analysis,t,seconds);
+  const quiet = at(1.17), kick = at(3.17), gap = at(3.4), tail = at(5.6);
+  assert.equal(kick.marker, quiet.marker);
+  assert.ok(kick.audio.kick > 0.6 && quiet.audio.kick < 0.05);
+  assert.ok(kick.audio.kick > gap.audio.kick * 2);
+  assert.ok(tail.audio.energy > quiet.audio.energy * 2);
+  assert.deepEqual(at(3.17), kick);
+  for (const patternId of ["Beam", "Dance", "Party"]) {
+    const p = {patternId, brightness:0.9, background:0.35};
+    const level = m => cueLook(p,{},m.elapsed,0,m).level;
+    assert.ok(level(kick) - level(gap) > 0.12, patternId);
+    assert.ok(level(tail) > level(quiet), patternId);
+    p.audioReactivity = false;
+    assert.equal(level(kick), level(quiet), patternId);
+  }
+});

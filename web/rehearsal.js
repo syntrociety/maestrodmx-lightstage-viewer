@@ -83,9 +83,12 @@ export function rehearsalMoment(plan, analysis, seconds, duration) {
   const sourceGrid = !plan.manualGrid && plan.lexicon?.grid;
   const beat = sourceGrid?.length ? beatAt(sourceGrid,seconds) : tempo ? (seconds - (plan.downbeat ?? analysis?.grid?.offset ?? 0)) * tempo / 60 : null;
   const pulse = analysis?.onsets[Math.floor(seconds * analysis.hz)] ?? 0;
+  const response = analysis?.response;
+  const frame = Math.min((response?.kick.length ?? 1) - 1, Math.max(0, seconds * (analysis?.hz ?? 0)));
   const progress = marker ? Math.min(1, elapsed / Math.max(0.001, end - start)) : 0;
   return { marker, start, end, seconds, elapsed, progress, sectionBeat: tempo ? elapsed * tempo / 60 : null,
-    cue: marker ? plan.cues[marker.cue] : null, beat, pulse };
+    cue: marker ? plan.cues[marker.cue] : null, beat, pulse,
+    audio: response && frame >= 0 ? { kick: interpolate(response.kick, frame), energy: interpolate(response.energy, frame) } : null };
 }
 
 export async function audioKey(bytes) {
@@ -141,6 +144,34 @@ function estimateGrid(onsets, hz) {
   return { bpm: Math.round(600 * hz / period) / 10, offset: phase * period / hz };
 }
 
+function interpolate(series, frame) {
+  const i = Math.floor(frame);
+  return series[i] + ((series[i + 1] ?? series[i]) - series[i]) * (frame - i);
+}
+
+function percentile(series, fraction) {
+  const sorted = series.slice().sort();
+  return sorted[Math.floor((sorted.length - 1) * fraction)] ?? 0;
+}
+
+function audioResponse(level, lowBand, kick, envelope, bass, hz) {
+  const energyRef = Math.max(0.015, percentile(envelope, 0.9));
+  const bassRef = Math.max(0.008, percentile(bass, 0.9));
+  const kickRef = Math.max(0.003, percentile(kick, 0.96));
+  const kickDecay = Math.exp(-1 / (hz * 0.095));
+  const energyAttack = 1 - Math.exp(-1 / (hz * 0.1));
+  const energyRelease = 1 - Math.exp(-1 / (hz * 0.28));
+  let sustained = 0, transient = 0;
+  for (let i = 0; i < level.length; i++) {
+    const power = 0.58 * level[i] / energyRef + 0.42 * lowBand[i] / bassRef;
+    sustained += (power - sustained) * (power > sustained ? energyAttack : energyRelease);
+    transient = Math.max(Math.min(1, kick[i] / kickRef * 0.85), transient * kickDecay);
+    kick[i] = transient;
+    level[i] = Math.min(1, sustained * 0.85);
+  }
+  return { kick, energy: level };
+}
+
 export function analyseAudio(buffer) {
   const step = Math.max(1, Math.round(buffer.sampleRate / 100));
   const hz = buffer.sampleRate / step;
@@ -150,24 +181,31 @@ export function analyseAudio(buffer) {
   const bucket = Math.max(1, Math.round(hz / 4));
   const count = Math.ceil(blocks / bucket);
   const envelope = new Float64Array(count), bass = new Float64Array(count), treble = new Float64Array(count);
+  const level = new Float32Array(blocks), lowBand = new Float32Array(blocks), kick = new Float32Array(blocks);
+  const rumble = new Float64Array(channels.length);
+  const rumbleCutoff = 1 - Math.exp(-2 * Math.PI * 38 / buffer.sampleRate);
   const low = new Float64Array(channels.length), mid = new Float64Array(channels.length);
   const cutoff = 1 - Math.exp(-2 * Math.PI * 130 / buffer.sampleRate);
   const highCutoff = 1 - Math.exp(-2 * Math.PI * 1800 / buffer.sampleRate);
-  let previous = 0, maxPeak = 0, maxOnset = 0;
+  const followBass = 1 - Math.exp(-1 / (hz * 0.085));
+  let previous = 0, maxPeak = 0, maxOnset = 0, bassBaseline = 0;
   for (let block = 0; block < blocks; block++) {
     const from = block * step, to = Math.min(from + step, buffer.length);
-    let power = 0, bassPower = 0, treblePower = 0, peak = 0;
+    let power = 0, bassPower = 0, kickPower = 0, treblePower = 0, peak = 0;
     for (let ch = 0; ch < channels.length; ch++) {
       const samples = channels[ch];
-      let filtered = low[ch], body = mid[ch];
+      let filtered = low[ch], body = mid[ch], sub = rumble[ch];
       for (let i = from; i < to; i++) {
         power += samples[i] * samples[i];
         filtered += cutoff * (samples[i] - filtered);
         bassPower += filtered * filtered;
+        sub += rumbleCutoff * (filtered - sub);
+        kickPower += (filtered - sub) ** 2;
         body += highCutoff * (samples[i] - body);
         treblePower += (samples[i] - body) ** 2;
         peak = Math.max(peak, Math.abs(samples[i]));
       }
+      rumble[ch] = sub;
       low[ch] = filtered;
       mid[ch] = body;
     }
@@ -178,7 +216,13 @@ export function analyseAudio(buffer) {
     const bin = Math.floor(block * peaks.length / blocks);
     peaks[bin] = Math.max(peaks[bin], peak);
     maxPeak = Math.max(maxPeak, peak);
-    const energy = Math.sqrt(power / ((to - from) * channels.length));
+    const samples = (to - from) * channels.length;
+    const energy = Math.sqrt(power / samples);
+    const kickLevel = Math.sqrt(kickPower / samples);
+    level[block] = energy;
+    lowBand[block] = Math.sqrt(bassPower / samples);
+    kick[block] = Math.max(0, kickLevel - 1.35 * bassBaseline - 0.002);
+    bassBaseline += (kickLevel - bassBaseline) * followBass;
     onsets[block] = Math.max(0, energy - previous);
     maxOnset = Math.max(maxOnset, onsets[block]);
     previous = energy;
@@ -194,5 +238,5 @@ export function analyseAudio(buffer) {
     bass[i] = Math.sqrt(bass[i] / samples);
     treble[i] = Math.sqrt(treble[i] / samples);
   }
-  return { peaks, onsets, hz, grid, dynamics: { energy: envelope, bass, treble, interval: bucket / hz } };
+  return { peaks, onsets, hz, grid, response: audioResponse(level, lowBand, kick, envelope, bass, hz), dynamics: { energy: envelope, bass, treble, interval: bucket / hz } };
 }

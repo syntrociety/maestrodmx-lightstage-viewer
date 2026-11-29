@@ -1,6 +1,6 @@
 import { basePitch, currentMode, mountAxes, nearestWheelStop } from "./fixture.js";
 // Offline approximation of a Maestro cue: each zone's Pattern, Colour Palette and sliders.
-// Free-running simulation has a steady pulse. Rehearsal supplies the recording's beat or onsets.
+// Rehearsal can supply measured kick and energy envelopes instead of a free-running pulse.
 const BPM = 124;
 const hexRgb = (hex) => {
   const n = parseInt(String(hex || "#000000").slice(1, 7), 16);
@@ -20,6 +20,7 @@ function colourAt(colours, position) {
 const calm = new Set(["Still", "Beam", "Ambient", "Chill"]);
 const chase = new Set(["Party"]);
 const beats = new Set(["Energetic", "Dance", "Party"]);
+const measuredPatterns = new Set(["Beam", "Energetic", "Dance", "Party", "Still", "Ambient", "Chill"]);
 
 // Returns { level 0–1, rgb 0–255, pan 0–1, tilt 0–1 } for one fixture.
 export function cueLook(params, palettes, t, i, rhythm = null) {
@@ -36,11 +37,20 @@ export function cueLook(params, palettes, t, i, rhythm = null) {
     brightness += (1 - brightness) * (1 - rhythm.sectionBeat);
   const reactive = params.audioReactivity !== false;
   const excitement = params.intensity ?? 0.5;
-  const background = params.background ?? (calm.has(pattern) ? 1 : 0.4);
+  const measured = reactive && rhythm?.audio && measuredPatterns.has(pattern);
+  const defaultBackground = measured && pattern === "Beam" ? 0.35 : calm.has(pattern) ? (measured ? 0.7 : 1) : 0.4;
+  const background = params.background ?? defaultBackground;
   const beat = rhythm ? rhythm.beat : (t * BPM) / 60;
 
   let pulse = 1;
-  if (reactive && beats.has(pattern)) {
+  if (measured) {
+    const { kick, energy } = rhythm.audio;
+    // Beam and the dance patterns give the kick more weight. Washes use the slower envelope.
+    const kickWeight = pattern === "Beam" || beats.has(pattern) ? 0.5 + 0.35 * excitement : 0.15 * excitement;
+    const response = energy * (1 - kickWeight) + kick * kickWeight;
+    // The background stays visible between kicks and in quieter passages.
+    pulse = background + (1 - background) * response;
+  } else if (reactive && beats.has(pattern)) {
     const phase = beat + (chase.has(pattern) ? i * 0.25 : 0);
     const hit = beat == null ? rhythm.pulse : Math.exp(-(phase - Math.floor(phase)) * (pattern === "Dance" ? 6 : 4));
     pulse = background + (1 - background) * (excitement * hit + (1 - excitement) * 0.55);
