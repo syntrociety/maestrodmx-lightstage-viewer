@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { prepareLayout } from "./web/layout.js";
-import { beamRay, blendPose, CINEMATIC_HOLD, cinematicMove, cinematicPose, cinematicShots, goboShafts, headPoint, laserFan, lensEffect, prismFacets, rayExit, roomOf, section } from "./web/scene3d.js";
+import { applyFileRevisions, laserPitch, prepareLayout } from "./web/layout.js";
+import { aimAngles, aimTargets, applyAims, mirrorAim, mirrorPartner, restoreAim, setAim, laserAim, beamRay, blendPose, CINEMATIC_HOLD, cinematicMove, cinematicPose, cinematicShots, goboShafts, headPoint, laserFan, lensEffect, prismFacets, rayExit, roomOf, section } from "./web/scene3d.js";
 import { goboPattern, GOBOS, prismFacetCount, wheelSpin } from "./web/models.js";
 import { applyMode, currentMode, photometry } from "./web/fixture.js";
 
@@ -42,7 +42,8 @@ const room = () =>
 
 test("the room is sized from the stage: a back wall behind the booth and two side walls", () => {
   const r = room();
-  assert.deepEqual(r.walls.map((w) => w.name), ["back", "left", "right"]);
+  assert.deepEqual(r.walls.map((w) => w.name), ["back", "left", "right", "front"]);
+  assert.equal(r.front, 4 + 4, "the front wall stands beyond the stage");
   assert.equal(r.back, -0.5 - 1.5);
   assert.equal(r.left, -1 - 2);
   assert.equal(r.right, 3 + 2);
@@ -176,4 +177,148 @@ test("the cinematic camera holds, eases to the next shot and turns the short way
   const done = cinematicPose(shots, 0, CINEMATIC_HOLD + cinematicMove(0));
   assert.ok(done.pose.eye.every((n, i) => near(n, shots[1].eye[i])), "arrives at the next shot");
   assert.ok(near(done.over, 0));
+});
+
+test("a laser on a tripod just behind the booth shines over the booth and the dancers onto the front wall", () => {
+  const rig = {
+    structures: [{ type: "booth", x: 0, y: 0, z: 1, width: 2.2, depth: 0.9 }, { type: "floor", x: 0, y: 4.5, z: 0, width: 11, depth: 7 }],
+    fixtures: [{ kind: "laser", name: "Laser", channels: [], position: { x: 0, y: -0.8, z: 2.2 } }],
+  };
+  const laser = rig.fixtures[0];
+  const pitch = laserPitch(rig, laser);
+  assert.ok(pitch < 0, "aimed slightly upwards by default");
+  const up = -Math.tan((pitch * Math.PI) / 180);
+  // 2.6 m over the middle of the dance floor, 5.3 m ahead.
+  assert.ok(near(2.2 + up * 5.3, 2.6, 0.02));
+  const r = roomOf(rig);
+  const lens = [0, -0.8 + 0.17, 2.2];
+  for (const tilt of [0.5, 0.6, 0.4]) {
+    for (const ray of laserFan(laserAim(rig, laser, { pan: 0.5, tilt }), 9, 40)) {
+      const exit = rayExit(lens, ray, r);
+      if (tilt >= 0.5) {
+        assert.equal(exit?.plane.name, "front", "every beam ends on the front wall");
+        assert.ok(exit.point[2] > 2 && exit.point[2] < r.height, "above the heads of the audience");
+      } else assert.ok(!exit || exit.plane.name === "front", "tilted up, a beam may leave over the walls");
+      // Over the booth (its front at y 0.45, top 1 m plus gear) and over the whole dance floor.
+      for (const y of [0.45, 1, 4.5, 8]) {
+        const t = (y - lens[1]) / ray[1];
+        if (tilt >= 0.5) assert.ok(lens[2] + ray[2] * t > (y < 1 ? 1.6 : 2.1), "clears the booth and the dancers at y " + y);
+      }
+      const ground = rayExit(lens, ray, r, false);
+      assert.ok(!ground || ground.point[1] > r.front, "never reaches the floor in the room");
+    }
+  }
+  // A tilt set in the layout wins over the default.
+  assert.equal(laserPitch(rig, { ...laser, position: { ...laser.position, pitch: 10 } }), 10);
+});
+
+test("a rig file position with a higher revision wins over the saved layout, once and only for that fixture", () => {
+  const saved = { fixtures: [
+    { name: "CS-1000RGB MK3", kind: "laser", address: 495, position: { x: 0, y: -1.5, z: 0.9, yaw: 12 } },
+    { name: "Compar 50 · 1", kind: "par", address: 33, position: { x: -3, y: 0, z: 2.4, yaw: 30 } },
+  ] };
+  const file = { fixtures: [
+    { name: "CS-1000RGB MK3", kind: "laser", address: 495, position: { x: 0, y: -0.8, z: 2.2, revision: 1 } },
+    { name: "Compar 50 · 1", kind: "par", address: 33, position: { x: 9, y: 9, z: 9 } },
+  ] };
+  assert.equal(applyFileRevisions(saved, file).length, 1);
+  assert.deepEqual(saved.fixtures[0].position, { x: 0, y: -0.8, z: 2.2, revision: 1 });
+  assert.deepEqual(saved.fixtures[1].position, { x: -3, y: 0, z: 2.4, yaw: 30 }, "other fixtures keep the browser layout");
+  saved.fixtures[0].position.z = 2.3; // moved again in the browser afterwards
+  assert.equal(applyFileRevisions(saved, file).length, 0, "the same revision is applied only once");
+  assert.equal(saved.fixtures[0].position.z, 2.3);
+  // Matched by address when the name differs.
+  const renamed = { fixtures: [{ name: "Laser", kind: "laser", address: 495, position: { x: 1, y: 1, z: 1 } }] };
+  assert.equal(applyFileRevisions(renamed, file).length, 1);
+});
+
+// A small symmetric rig: two totems with a PAR each (group Wash), a booth and a dance floor.
+const aimRig = () => prepareLayout({
+  groups: [{ id: "wash", name: "Wash" }],
+  structures: [
+    { id: "tl", name: "Totem L", type: "totem", x: -3, y: 0, z: 2, width: 0.4, depth: 0.4 },
+    { id: "tr", name: "Totem R", type: "totem", x: 3, y: 0, z: 2, width: 0.4, depth: 0.4 },
+    { id: "booth", name: "Booth", type: "booth", x: 0, y: 0, z: 1, width: 2, depth: 1 },
+    { id: "floor", name: "Floor", type: "floor", x: 0, y: 4, z: 0, width: 8, depth: 4 },
+  ],
+  fixtures: [
+    { name: "PAR Links", kind: "par", group: "wash", channels: ["R"], position: { x: -3, y: 0, z: 2.2 } },
+    { name: "PAR Rechts", kind: "par", group: "wash", channels: ["R"], position: { x: 3, y: 0, z: 2.2 } },
+  ],
+});
+const lensOfPar = (rig, f) => [f.position.x, f.position.y, f.position.z];
+
+test("an aim target gives the heading and tilt from the lens to the target", () => {
+  assert.deepEqual(aimAngles([0, 4, -3]), { yaw: 0, pitch: 36.9 });
+  assert.deepEqual(aimAngles([-1, 0, 0]), { yaw: -90, pitch: 0 });
+  assert.equal(aimAngles([0, 0, 0]), null);
+  const rig = aimRig();
+  const [left] = rig.fixtures;
+  setAim(rig, left, "danceFloor");
+  const lens = lensOfPar(rig, left), target = aimTargets(rig).danceFloor;
+  assert.deepEqual(target, [0, 4, 0]);
+  const expect = aimAngles(target.map((n, k) => n - lens[k]));
+  assert.equal(left.position.yaw, expect.yaw);
+  assert.equal(left.position.pitch, expect.pitch);
+  assert.deepEqual(left.position.aim, { target: "danceFloor", scope: "own", group: "wash" });
+});
+
+test("moving the totem keeps the light on its target", () => {
+  const rig = aimRig();
+  const [left] = rig.fixtures;
+  setAim(rig, left, "danceFloor");
+  const before = left.position.yaw;
+  // The totem moves further out, and the PAR on it with it (as the layout editor does).
+  rig.structures[0].x = -5;
+  left.position.x = -5;
+  assert.ok(applyAims(rig), "the aim is recomputed");
+  const lens = lensOfPar(rig, left);
+  assert.ok(left.position.yaw > before, "turned further in");
+  assert.equal(left.position.yaw, aimAngles([0 - lens[0], 4 - lens[1], 0 - lens[2]]).yaw);
+  // A target moved in the layout JSON moves the light too.
+  rig.targets = { danceFloor: [0, 6, 0] };
+  applyAims(rig);
+  assert.equal(left.position.yaw, aimAngles([0 - lens[0], 6 - lens[1], 0 - lens[2]]).yaw);
+});
+
+test("a group aims in parallel from its middle, or every fixture at one point", () => {
+  const rig = aimRig();
+  const [left, right] = rig.fixtures;
+  setAim(rig, left, "audienceLeft", { wholeGroup: true, mode: "parallel" });
+  assert.equal(left.position.yaw, right.position.yaw, "parallel: one direction");
+  assert.equal(left.position.pitch, right.position.pitch);
+  // From the middle of the two lenses (0, 0, 2.2) to audience left (-2, 4, 0).
+  assert.deepEqual({ yaw: left.position.yaw, pitch: left.position.pitch }, aimAngles([-2, 4, -2.2]));
+  setAim(rig, left, "danceFloor", { wholeGroup: true, mode: "point" });
+  assert.ok(left.position.yaw > 0 && right.position.yaw < 0, "to one point: both turn inwards");
+  assert.equal(left.position.yaw, -right.position.yaw);
+  assert.equal(right.position.aim.scope, "own");
+});
+
+test("mirroring copies an aim across the centre line, and undo puts it back", () => {
+  const rig = aimRig();
+  const [left, right] = rig.fixtures;
+  assert.equal(mirrorPartner(rig, left), right, "matched by position");
+  right.position.x = 1; // no longer mirrored in place: matched by its name instead
+  assert.equal(mirrorPartner(rig, left), right, "matched by Links/Rechts");
+  right.position.x = 3;
+  setAim(rig, left, "audienceLeft");
+  const { undo, count } = mirrorAim(rig, left);
+  assert.equal(count, 1);
+  assert.equal(right.position.aim.target, "audienceRight");
+  assert.equal(right.position.yaw, -left.position.yaw);
+  assert.equal(right.position.pitch, left.position.pitch);
+  restoreAim(undo);
+  assert.equal(right.position.aim, undefined, "undo restores the partner");
+  // Without a target the heading is mirrored as it is.
+  delete left.position.aim;
+  left.position.yaw = 25;
+  left.position.pitch = 40;
+  mirrorAim(rig, left);
+  assert.equal(right.position.yaw, -25);
+  assert.equal(right.position.pitch, 40);
+  // Undo of a group aim restores every member.
+  const before = rig.fixtures.map((f) => [f.position.yaw, f.position.pitch]);
+  restoreAim(setAim(rig, left, "booth", { wholeGroup: true, mode: "point" }));
+  assert.deepEqual(rig.fixtures.map((f) => [f.position.yaw, f.position.pitch]), before);
 });

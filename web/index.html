@@ -132,11 +132,38 @@
         </div>
         <label id="mountingField">Mounting<select id="mounting"><option value="upright">Upright · on top of the truss or floor</option><option value="side">Vertical · bracket on the front of the truss</option></select></label>
         <details id="opticsPanel"><summary>Beam and movement range</summary><div class="measurements">
-          <label>Downward tilt (°)<input id="pitch" type="number" min="-180" max="180" step="0.1" required /></label>
-          <label>Beam angle (°)<input id="spread" type="number" min="1" max="120" step="0.1" required /></label>
+          <label id="pitchField" title="Degrees below level; negative aims upwards">Downward tilt (°)<input id="pitch" type="number" min="-180" max="180" step="0.1" required /></label>
+          <label id="spreadField">Beam angle (°)<input id="spread" type="number" min="1" max="120" step="0.1" required /></label>
           <label id="panField">Pan range (°)<input id="panTravel" type="number" min="-720" max="720" step="1" required /></label>
           <label id="tiltField">Tilt range (°)<input id="tiltTravel" type="number" min="-540" max="540" step="1" required /></label></div>
           <p>A tilt of 0° is horizontal. For moving heads, heading and downward tilt apply at the pan and tilt midpoint, for both mountings. Mounted vertically, the head pans around the axis that points out of the truss. Enter a negative range to reverse an axis.</p></details>
+        <details id="aimPanel" open><summary>Aim</summary>
+          <p id="aimMeaning" class="hint"></p>
+          <div class="switch aimSwitch" role="group" aria-label="Aim applies to">
+            <button type="button" id="aimOne" aria-pressed="false">This fixture</button>
+            <button type="button" id="aimGroup" aria-pressed="true">Whole group</button>
+          </div>
+          <div id="aimGroupMode" class="switch aimSwitch" role="group" aria-label="Group aim">
+            <button type="button" id="aimParallel" aria-pressed="true" title="Every fixture in the group gets the same direction">Parallel</button>
+            <button type="button" id="aimPoint" aria-pressed="false" title="Every fixture in the group aims at the target">To one point</button>
+          </div>
+          <label class="field">Aim at<select id="aimTarget">
+            <option value="">Manual (heading and tilt)</option>
+            <option value="danceFloor">Middle of the dance floor</option>
+            <option value="booth">DJ booth</option>
+            <option value="backWall">Back wall</option>
+            <option value="audienceLeft">Audience left</option>
+            <option value="audienceRight">Audience right</option>
+            <option value="overAudience">Over the audience</option>
+            <option value="custom">Own point (click on the stage)</option>
+          </select></label>
+          <div class="aimActions">
+            <button type="button" id="aimPick" aria-pressed="false" title="Click where the light should land, in Floor plan or 3D. Esc cancels.">Aim by clicking</button>
+            <button type="button" id="aimMirror" title="Copy this aim to the fixture on the other side of the room">Mirror to other side</button>
+            <button type="button" id="aimUndo" disabled>Undo aim</button>
+          </div>
+          <p id="aimStatus" class="hint" role="status"></p>
+        </details>
         <p id="location" class="hint"></p>
         </div>
         <div class="addObject">

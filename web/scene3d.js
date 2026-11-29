@@ -1,4 +1,4 @@
-import { boothGear, standGeometry, TOTEM_PLATE, world } from "./layout.js";
+import { boothGear, laserPitch, standGeometry, TOTEM_PLATE, world } from "./layout.js";
 import { basePitch, lightOf, mountAxes, optics, photometry } from "./fixture.js";
 import { modelOf, outputOf, sharkBeam, sharkZoom } from "./models.js";
 
@@ -117,8 +117,9 @@ export function prismFacets(count, spin = 0) {
 }
 // ---- The room: floor and walls that catch light ----
 // Each plane is { name, o: a point on it, n: its normal pointing into the room }. Walls come
-// from rig.room ({ walls: ["back", "left", "right"], back, left, right, front, height }, all
-// optional) or are sized from the stage: a back wall behind the booth and two side walls.
+// from rig.room ({ walls: ["back", "left", "right", "front"], back, left, right, front, height },
+// all optional) or are sized from the stage: a back wall behind the booth, two side walls and a
+// front wall at the far end of the room, beyond the dance floor.
 export function roomOf(rig) {
   const r = rig.room || {};
   const xs = [0], ys = [0], zs = [0];
@@ -137,11 +138,12 @@ export function roomOf(rig) {
   const left = r.left ?? Math.min(...xs) - 2, right = r.right ?? Math.max(...xs) + 2;
   const back = r.back ?? Math.min(...ys) - 1.5, front = r.front ?? Math.max(...ys, back + 6) + 4;
   const height = r.height ?? Math.max(4, Math.max(...zs) + 1.5);
-  const names = Array.isArray(r.walls) ? r.walls : ["back", "left", "right"];
+  const names = Array.isArray(r.walls) ? r.walls : ["back", "left", "right", "front"];
   const all = {
     back: { name: "back", o: [0, back, 0], n: [0, 1, 0] },
     left: { name: "left", o: [left, 0, 0], n: [1, 0, 0] },
     right: { name: "right", o: [right, 0, 0], n: [-1, 0, 0] },
+    front: { name: "front", o: [0, front, 0], n: [0, -1, 0] },
   };
   return {
     left, right, back, front, height,
@@ -196,10 +198,9 @@ export function laserFan(d, count, width, roll = 0) {
   });
 }
 // Where a laser points: its heading and pitch, moved by the look's pan and tilt.
-export function laserAim(f, state) {
-  const o = optics(f);
+export function laserAim(rig, f, state) {
   const yaw = ((f.position.yaw ?? 0) + (state.pan - 0.5) * 90) * rad;
-  const down = (o.pitch + (state.tilt - 0.5) * 40) * rad;
+  const down = (laserPitch(rig, f) + (state.tilt - 0.5) * 40) * rad;
   return [Math.sin(yaw) * Math.cos(down), Math.cos(yaw) * Math.cos(down), -Math.sin(down)];
 }
 
@@ -366,6 +367,181 @@ export function viewpoint(rig, where) {
   const to = atBooth ? floor : booth;
   return { eye, yaw: Math.atan2(to.x - eye[0], to.y - eye[1]), pitch: -0.15 };
 }
+// ---- Aiming: named targets, groups and mirroring ----
+// A fixture can keep an aim target in its layout position: position.aim = { target, point?,
+// scope, group? }. The heading (yaw) and downward tilt (pitch) are recomputed from it, so a light
+// keeps pointing at the same spot when its stand or totem moves. For a fixed light this is its
+// direction; for a moving head its home orientation (DMX pan and tilt move it from there); for a
+// laser the aim of its fan.
+export const AIM_TARGETS = {
+  danceFloor: "Middle of the dance floor",
+  booth: "DJ booth",
+  backWall: "Back wall",
+  audienceLeft: "Audience left",
+  audienceRight: "Audience right",
+  overAudience: "Over the audience",
+  custom: "Own point",
+};
+// Where the named targets are, from the room and stage bounds. A layout can move any of them
+// with "targets": { "danceFloor": [x, y, z], ... } in metres. Left is −X, as on the floor plan.
+export function aimTargets(rig) {
+  const room = roomOf(rig);
+  const midX = (room.left + room.right) / 2;
+  const booth = rig.structures.find((s) => s.type === "booth") || { x: midX, y: room.back + 1.5, z: 1, width: 2, depth: 1 };
+  const floor = rig.structures.find((s) => s.type === "floor") || { x: booth.x, y: booth.y + 4, width: 6, depth: 4 };
+  const points = {
+    danceFloor: [floor.x, floor.y, 0],
+    booth: [booth.x, booth.y, booth.z || 1],
+    backWall: [booth.x, room.back, 2],
+    audienceLeft: [floor.x - floor.width / 4, floor.y, 0],
+    audienceRight: [floor.x + floor.width / 4, floor.y, 0],
+    overAudience: [floor.x, room.front, 3],
+  };
+  for (const [name, p] of Object.entries(rig.targets || {}))
+    if (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) points[name] = [...p];
+  return points;
+}
+// Where a fixture's light leaves it: the lens of a moving head, else its position.
+export function lensOf(rig, f) {
+  const w = f.kind === "moving" ? headPoint(rig, f) : world(rig, f);
+  return [w.x, w.y, w.z];
+}
+const round1 = (n) => Math.round(n * 10) / 10 || 0;
+// Heading and downward tilt in degrees for a beam along d (null for no direction).
+export function aimAngles(d) {
+  const flat = Math.hypot(d[0], d[1]);
+  if (flat + Math.abs(d[2]) < 1e-9) return null;
+  return { yaw: round1((Math.atan2(d[0], d[1]) * 180) / Math.PI), pitch: round1((Math.atan2(-d[2], flat) * 180) / Math.PI) };
+}
+export function aimPoint(rig, aim) {
+  if (aim.target === "custom") return Array.isArray(aim.point) && aim.point.length === 3 ? aim.point : null;
+  return aimTargets(rig)[aim.target] || null;
+}
+const placedIn = (rig, group) => rig.fixtures.filter((g) => g.group === group && g.position.placed !== false);
+// Where a fixture with this aim measures from: its own lens, or for a parallel group the middle
+// of the group's lenses, so every member gets the same direction.
+function aimFrom(rig, f, aim) {
+  const members = aim.scope === "parallel" && aim.group ? placedIn(rig, aim.group) : [];
+  if (!members.length) return lensOf(rig, f);
+  const lenses = members.map((g) => lensOf(rig, g));
+  return [0, 1, 2].map((k) => lenses.reduce((sum, l) => sum + l[k], 0) / lenses.length);
+}
+// Sets yaw and pitch from the fixture's aim. A moving head's lens moves as it turns on a side
+// mounting, so it settles in two passes. Returns whether anything changed.
+export function applyAim(rig, f) {
+  const aim = f.position.aim;
+  if (!aim || f.position.placed === false) return false;
+  const target = aimPoint(rig, aim);
+  if (!target) return false;
+  const before = [f.position.yaw, f.position.pitch];
+  for (let pass = 0; pass < (f.kind === "moving" ? 2 : 1); pass++) {
+    const a = aimAngles(minus(target, aimFrom(rig, f, aim)));
+    if (!a) return false;
+    f.position.yaw = a.yaw;
+    f.position.pitch = a.pitch;
+  }
+  return before[0] !== f.position.yaw || before[1] !== f.position.pitch;
+}
+export function applyAims(rig) {
+  let changed = false;
+  for (const f of rig.fixtures) if (applyAim(rig, f)) changed = true;
+  return changed;
+}
+// The fixtures an aim applies to: this one, or its whole Maestro fixture group.
+export function aimMembers(rig, f, wholeGroup) {
+  return wholeGroup && f.group ? placedIn(rig, f.group) : [f];
+}
+const snapshot = (f) => ({ f, yaw: f.position.yaw, pitch: f.position.pitch, aim: f.position.aim && structuredClone(f.position.aim) });
+// Undo for the last aim change: puts heading, tilt and target back as they were.
+export function restoreAim(undo) {
+  for (const { f, yaw, pitch, aim } of undo || []) {
+    for (const [k, v] of [["yaw", yaw], ["pitch", pitch], ["aim", aim]]) {
+      if (v === undefined) delete f.position[k];
+      else f.position[k] = v;
+    }
+  }
+}
+// Aims a fixture, or its group, at a named target or a point. `mode` is "parallel" (one shared
+// direction) or "point" (each fixture at the target). A null target clears the aim and keeps
+// the current heading and tilt. Returns the undo record.
+export function setAim(rig, f, target, { wholeGroup = false, mode = "parallel", point = null } = {}) {
+  const members = aimMembers(rig, f, wholeGroup);
+  const undo = members.map(snapshot);
+  for (const g of members) {
+    if (!target) {
+      delete g.position.aim;
+      continue;
+    }
+    g.position.aim = { target, ...(target === "custom" ? { point: point.map(round1) } : {}), scope: wholeGroup && f.group && mode === "parallel" ? "parallel" : "own", ...(g.group ? { group: g.group } : {}) };
+  }
+  for (const g of members) applyAim(rig, g);
+  return undo;
+}
+// The mirror partner of a fixture across the room's centre line: the same kind of fixture at the
+// mirrored position (within 0.75 m), or else the one whose name swaps Left/Right (Links/Rechts).
+export function mirrorPartner(rig, f) {
+  const room = roomOf(rig), cx = (room.left + room.right) / 2;
+  const w = world(rig, f), want = [2 * cx - w.x, w.y, w.z];
+  let best = null, bestDist = 0.75;
+  for (const g of rig.fixtures) {
+    if (g === f || g.kind !== f.kind || g.position.placed === false) continue;
+    const p = world(rig, g), dist = Math.hypot(p.x - want[0], p.y - want[1], p.z - want[2]);
+    if (dist < bestDist) [best, bestDist] = [g, dist];
+  }
+  if (best) return best;
+  const swap = { left: "right", right: "left", links: "rechts", rechts: "links" };
+  const name = (f.name || "").replace(/\b(left|right|links|rechts)\b/gi, (m) => {
+    const t = swap[m.toLowerCase()];
+    return m[0] === m[0].toUpperCase() ? t[0].toUpperCase() + t.slice(1) : t;
+  });
+  return name !== f.name ? rig.fixtures.find((g) => g !== f && g.name === name) || null : null;
+}
+const wrap180 = (a) => round1(((((a + 180) % 360) + 360) % 360) - 180);
+// Copies the aim of a fixture (or of its group's members on the same side) to their mirror
+// partners: targets swap left and right, own points and headings are mirrored. Returns
+// { undo, count }.
+export function mirrorAim(rig, f, { wholeGroup = false } = {}) {
+  const room = roomOf(rig), cx = (room.left + room.right) / 2;
+  const sideOf = (g) => Math.sign(world(rig, g).x - cx);
+  const sources = aimMembers(rig, f, wholeGroup).filter((g) => g === f || sideOf(g) === sideOf(f));
+  const pairs = sources.map((g) => [g, mirrorPartner(rig, g)]).filter(([, p]) => p && !sources.includes(p));
+  const undo = pairs.map(([, p]) => snapshot(p));
+  const swap = { audienceLeft: "audienceRight", audienceRight: "audienceLeft" };
+  for (const [g, p] of pairs) {
+    const aim = g.position.aim;
+    if (aim) {
+      p.position.aim = {
+        ...aim,
+        target: swap[aim.target] || aim.target,
+        ...(aim.point ? { point: [round1(2 * cx - aim.point[0]), aim.point[1], aim.point[2]] } : {}),
+        ...(p.group ? { group: p.group } : {}),
+      };
+      // A parallel group aim measures from the group's middle; a partner outside the group aims on its own.
+      if (p.position.aim.scope === "parallel" && p.group !== aim.group) p.position.aim.scope = "own";
+      applyAim(rig, p);
+    } else {
+      delete p.position.aim;
+      p.position.yaw = wrap180(-(g.position.yaw ?? 0));
+      p.position.pitch = g.position.pitch;
+    }
+  }
+  return { undo, count: pairs.length };
+}
+// For picking: the world ray through a point of the 3D view (virtual screen coordinates).
+export function pickRay(pose, x, y) {
+  const forward = [Math.sin(pose.yaw) * Math.cos(pose.pitch), Math.cos(pose.yaw) * Math.cos(pose.pitch), Math.sin(pose.pitch)];
+  const right = [-Math.cos(pose.yaw), Math.sin(pose.yaw), 0], up = cross(forward, right);
+  const d = unit(plus(plus(forward, right, (x - 500) / 415), up, (280 - y) / 415));
+  return { p: [...pose.eye], d };
+}
+// And the other way: where a world point appears in the 3D view, or null behind the viewer.
+export function projectPoint(pose, q) {
+  const forward = [Math.sin(pose.yaw) * Math.cos(pose.pitch), Math.cos(pose.yaw) * Math.cos(pose.pitch), Math.sin(pose.pitch)];
+  const right = [-Math.cos(pose.yaw), Math.sin(pose.yaw), 0], up = cross(forward, right);
+  const v = minus(q, pose.eye), z = dot(v, forward);
+  return z > near ? [500 + (415 * dot(v, right)) / z, 280 - (415 * dot(v, up)) / z] : null;
+}
+
 // ---- Cinematic camera ----
 // The shots it moves between: the dance floor and booth views plus wide, high, low and side shots
 // of the same room, each aimed at the booth or the dance floor.
@@ -905,6 +1081,7 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
       back: [[x0, y0, 0], [x1, y0, 0], [x1, y0, h], [x0, y0, h]],
       left: [[x0, y0, 0], [x0, y1, 0], [x0, y1, h], [x0, y0, h]],
       right: [[x1, y0, 0], [x1, y1, 0], [x1, y1, h], [x1, y0, h]],
+      front: [[x0, y1, 0], [x1, y1, 0], [x1, y1, h], [x0, y1, h]],
     }[plane.name];
     poly(corners, "#151c20", "#26323a", -0.5);
   }
@@ -1178,19 +1355,29 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
     }
     // A laser: a fan of thin beams through the haze, each ending in a sharp dot where it lands.
     if (active && f.kind === "laser" && state.laser) {
-      const aim = laserAim(f, state);
+      const aim = laserAim(rig, f, state);
       const flat = Math.hypot(aim[0], aim[1]) > 1e-6 ? unit([aim[0], aim[1], 0]) : [0, 1, 0];
       const lens = plus(p, flat, 0.17);
       const reach = Math.min(25, extent * 1.25);
       const air = Math.min(1, light.power * (0.15 + 0.55 * Math.min(1.6, haze.strength)));
-      const beamColour = "rgba(" + light.hue.join(",") + "," + air.toFixed(3) + ")";
+      const fade = (a) => "rgba(" + light.hue.join(",") + "," + a.toFixed(3) + ")";
+      const beamColour = fade(air);
       const spot = "rgba(" + light.hue.join(",") + "," + Math.min(1, light.power * 0.8).toFixed(3) + ")";
       const white = "rgba(" + hot + "," + Math.min(1, 0.4 + light.power).toFixed(3) + ")";
       const { count, width, roll } = state.laser;
       for (const ray of laserFan(aim, count, width, roll)) {
         const exit = rayExit(lens, ray, room, planes.length > 0);
         const seg = segment(lens, exit ? exit.point : plus(lens, ray, reach));
-        if (seg && air > 0.01) queue.push({ ray: { a: seg.a, b: seg.b, colour: beamColour, width: 0.55 }, layer: 1, depth: seg.depth });
+        if (seg && air > 0.01) {
+          // Bright at the lens; a beam that lands nowhere fades out in the haze.
+          let colour = beamColour;
+          if (camera(lens)[2] >= near) {
+            colour = ctx.createLinearGradient(seg.a[0], seg.a[1], seg.b[0], seg.b[1]);
+            colour.addColorStop(0, beamColour);
+            colour.addColorStop(1, exit ? fade(air * 0.45) : fade(0));
+          }
+          queue.push({ ray: { a: seg.a, b: seg.b, colour, width: 0.55 }, layer: 1, depth: seg.depth });
+        }
         if (!exit) continue;
         const c = camera(exit.point);
         if (c[2] <= near) continue;

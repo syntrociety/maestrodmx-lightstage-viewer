@@ -796,4 +796,8 @@ select[aria-expanded="true"] { border-color: var(--accent); }
 .fixtureProfilesLink { text-decoration: none; color: var(--ink); }
 :is(.panelsHidden, .stageFullscreenFallback) :is(.fixtureProfilesLink, .donateLink) { display: none; }
 .donateLink { text-decoration: none; }
+#aimPanel .aimSwitch { margin: 0 0 8px; }
+#aimPanel .aimActions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+#aimPick[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-wash); }
+canvas.aiming { cursor: crosshair; }
 .donateLink:hover { color: var(--accent); }

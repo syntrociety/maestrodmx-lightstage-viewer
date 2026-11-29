@@ -1,3 +1,4 @@
+import { wheelStops } from "./fixture.js";
 // Maestro owns the Stage: fixture names, patch, channel order and fixture groups.
 // The viewer keeps only what Maestro does not know: 3D position, beam optics and drawing style.
 const roles = {
@@ -22,23 +23,7 @@ function wheelFrom(attributes) {
     (a) => a.type === "COLOR_WHEEL" && a.colorWheelSetting?.colors?.length,
   );
   if (index < 0) return undefined;
-  const stops = attributes[index].colorWheelSetting.colors.flatMap((c) => {
-    const rgb = c.color?.[0];
-    const valid = [c.lowValue, c.highValue].every(
-      (v) => Number.isInteger(v) && v >= 0 && v <= 255,
-    );
-    return rgb && valid && c.highValue >= c.lowValue
-      ? [
-          {
-            min: c.lowValue,
-            max: c.highValue,
-            rgb: [rgb.r, rgb.g, rgb.b].map((v) =>
-              Math.max(0, Math.min(255, Math.round((v || 0) * 255))),
-            ),
-          },
-        ]
-      : [];
-  });
+  const stops = wheelStops(attributes[index].colorWheelSetting.colors);
   return stops.length ? { index, stops } : undefined;
 }
 

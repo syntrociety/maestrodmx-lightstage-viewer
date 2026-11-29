@@ -1,4 +1,4 @@
-import { goboPattern, modelOf, prismFacetCount, sharkMacro, sharkShutter, strobeShutter, wheelSpin } from "./models.js";
+import { goboPattern, MODELS, modelOf, prismFacetCount, sharkMacro, sharkShutter, strobeShutter, wheelSpin } from "./models.js";
 // Mode channel order is the physical order of DMX slots, including unused slots.
 const aliases = {
   MASTER_DIMMER: "Dimmer",
@@ -34,26 +34,88 @@ export function readProfile(data) {
       (a) => a.type === "COLOR_WHEEL" && a.colorWheelSetting?.colors?.length,
     );
     if (i >= 0) {
-      result.wheel = {
-        index: i,
-        stops: m.attribute[i].colorWheelSetting.colors.flatMap((c) => {
-          const rgb = c.color?.[0];
-          return rgb
-            ? [
-                {
-                  min: c.lowValue,
-                  max: c.highValue,
-                  rgb: [rgb.r, rgb.g, rgb.b].map((v) => Math.round(v * 255)),
-                },
-              ]
-            : [];
-        }),
-      };
+      const stops = wheelStops(m.attribute[i].colorWheelSetting.colors);
+      if (stops.length) result.wheel = { index: i, stops };
     }
     return result;
   });
   validateModes(modes);
   return modes;
+}
+// ---- Colour wheels ----
+// Stops from a Maestro COLOR_WHEEL setting: { min, max, value, name, rgb }. A colour with
+// lowValue/highValue covers that range; one with a single value (or low = high) covers the values
+// nearest to it, up to halfway to its neighbours. White in a colour is folded into its RGB.
+export function wheelStops(colors) {
+  const ok = (v) => Number.isInteger(v) && v >= 0 && v <= 255;
+  const entries = (colors || []).flatMap((c) => {
+    const rgb = c?.color?.[0];
+    if (!rgb) return [];
+    const span = ok(c.lowValue) && ok(c.highValue) && c.highValue >= c.lowValue ? [c.lowValue, c.highValue] : ok(c.value) ? [c.value, c.value] : null;
+    if (!span) return [];
+    const w = rgb.w || 0;
+    return [{
+      min: span[0], max: span[1], value: ok(c.value) ? c.value : Math.round((span[0] + span[1]) / 2),
+      ...(typeof c.name === "string" && c.name.trim() ? { name: c.name.trim() } : {}),
+      rgb: [rgb.r, rgb.g, rgb.b].map((v) => Math.max(0, Math.min(255, Math.round(((v || 0) + w) * 255)))),
+    }];
+  }).sort((a, b) => a.min - b.min);
+  const edges = entries.map((s) => [s.min, s.max]);
+  entries.forEach((s, i) => {
+    if (s.min !== s.max) return;
+    s.min = i ? Math.max(edges[i - 1][1] + 1, Math.floor((edges[i - 1][1] + s.value) / 2) + 1) : 0;
+    s.max = i < entries.length - 1 ? Math.min(edges[i + 1][0] - 1, Math.floor((s.value + edges[i + 1][0]) / 2)) : 255;
+    s.min = Math.min(s.min, s.value);
+    s.max = Math.max(s.max, s.value);
+  });
+  return entries;
+}
+// "Original colour", automatic effects and black are no single colour of the wheel.
+const NOT_A_COLOUR = /original|auto|effect|random|rainbow|see manual|scroll/i;
+const notAColour = (name, rgb) => NOT_A_COLOUR.test(name || "") || !rgb || rgb.every((c) => c === 0);
+const BASIC = { purple: [128, 0, 255], red: [255, 0, 0], yellow: [255, 255, 0], green: [0, 255, 0], cyan: [0, 255, 255], blue: [0, 0, 255], white: [255, 255, 255], magenta: [255, 0, 255], orange: [255, 128, 0], pink: [255, 105, 180] };
+// The colour a fixture's wheel shows at DMX value v: { name, rgb, cycle }. The ranges come from
+// the fixture's manual when the viewer knows it (MODELS[...].wheel), else from the Stage. A value
+// that is no single colour (original colour, an automatic effect) cycles slowly through the
+// wheel's colours. Returns null when no stop covers v.
+export function wheelColourAt(f, wheel, v, now = performance.now()) {
+  const manual = MODELS[modelOf(f)]?.wheel;
+  let name, rgb;
+  const range = manual?.find(([lo, hi]) => v >= lo && v <= hi);
+  if (range) {
+    name = range[2];
+    rgb = wheel.stops.find((s) => s.name?.toLowerCase() === name.toLowerCase())?.rgb || BASIC[name.toLowerCase()] || null;
+  } else {
+    const stop = wheel.stops.find((s) => v >= s.min && v <= s.max);
+    if (!stop) return null;
+    name = stop.name || "Wheel slot " + v;
+    rgb = stop.rgb;
+  }
+  const cycle = notAColour(name, rgb);
+  if (cycle) {
+    const colours = wheel.stops.filter((s) => !notAColour(s.name, s.rgb)).map((s) => s.rgb);
+    rgb = colours.length ? colours[Math.floor(now / 1500) % colours.length] : [255, 255, 255];
+  }
+  return { name, rgb, cycle };
+}
+// The wheel colour a palette colour most likely becomes: the nearest stop by RGB distance, with
+// white folded into RGB and both scaled to full brightness, skipping stops that are no single
+// colour. This is a guess at how Maestro picks a wheel colour; it is kept in this one function.
+export function nearestWheelStop(wheel, rgb, white = 0) {
+  const full = (c) => {
+    const peak = Math.max(...c);
+    return peak > 0 ? c.map((v) => (v * 255) / peak) : c;
+  };
+  const want = full(rgb.map((v) => Math.min(255, v + white)));
+  if (want.every((v) => v === 0)) return null;
+  let best = null, bestDistance = Infinity;
+  for (const s of wheel.stops) {
+    if (notAColour(s.name, s.rgb)) continue;
+    const c = full(s.rgb);
+    const distance = c.reduce((sum, v, k) => sum + (v - want[k]) ** 2, 0);
+    if (distance < bestDistance) [best, bestDistance] = [s, distance];
+  }
+  return best;
 }
 export function validateModes(modes) {
   if (!Array.isArray(modes) || modes.length > 128 || !modes.length)
@@ -163,11 +225,9 @@ export function photometry(f, values, now = performance.now()) {
       : get(k) / 255;
   };
   const wheel = currentMode(f)?.wheel;
-  const stop = wheel?.stops.find(
-    (s) => values[wheel.index] >= s.min && values[wheel.index] <= s.max,
-  );
+  const wheelColour = wheel && values.length ? wheelColourAt(f, wheel, values[wheel.index] ?? 0, now) : null;
   const rgb =
-    stop?.rgb ||
+    wheelColour?.rgb ||
     ["R", "G", "B"].map((c, i) =>
       Math.min(255, get(c) + get("W") + get("Amber") * [1, 0.48, 0.03][i]),
     );
@@ -205,21 +265,22 @@ export function photometry(f, values, now = performance.now()) {
     const look = values.look;
     if (look) {
       level = look.level;
-      colour = look.rgb;
+      // A laser with a colour wheel shows the wheel colour the simulation chose, never a mix.
+      colour = wheelColour?.rgb || look.rgb;
       pan = look.pan;
       tilt = look.tilt;
     } else if (values.length) {
-      const mode = at(/^(mode|control|laser on|on\s*\/\s*off)$/i);
+      const mode = at(/^(modes?|control|laser on|on\s*\/\s*off)$/i);
       level = (mode ?? Math.max(0, ...values)) > 0 ? level : 0;
-      if (!colour.some((c) => c > 0)) {
-        const c = at(/^colou?r$/i) ?? 0;
+      if (!wheelColour && !colour.some((c) => c > 0)) {
+        const c = at(/^colou?rs?$/i) ?? 0;
         colour = c < 16 ? [255, 255, 255] : LASER_COLOURS[Math.floor((c - 16) / 34) % LASER_COLOURS.length];
       }
       const offset = (re) => { const v = at(re); return v == null ? 0.5 : v / 255; };
-      pan = offset(/^offset\s*x$/i);
-      tilt = offset(/^offset\s*y$/i);
+      pan = offset(/^offset\s*x(\s*-?\s*axis)?$/i);
+      tilt = offset(/^offset\s*y(\s*-?\s*axis)?$/i);
     }
-    const rotation = at(/^rotation\s*z$/i), size = at(/^size\s*x$/i);
+    const rotation = at(/^rotation\s*z(\s*-?\s*axis)?$/i), size = at(/^size\s*x(\s*-?\s*axis)?$/i);
     laser = {
       count: 9,
       width: size == null ? 40 : 12 + (size / 255) * 48,
@@ -232,6 +293,7 @@ export function photometry(f, values, now = performance.now()) {
   const pattern = goboPattern(at(/^gobo(\s*wheel)?(\s*1)?$/i));
   const gobo = pattern ? { pattern, angle: wheelSpin(at(/^gobo\s*(1\s*)?rot(ation)?(\s*speed)?$/i), now) } : null;
   return {
+    wheel: wheelColour && { name: wheelColour.name, cycle: wheelColour.cycle },
     prism,
     gobo,
     laser,

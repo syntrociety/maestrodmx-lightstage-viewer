@@ -293,3 +293,51 @@ assert.deepEqual(lookToSlots({ channels: ["R", "G", "B"] }, neutral, true), [160
   assert.equal(linked.fixtures[0].modes[0].name, "Tour Mode");
   assert.deepEqual(mergeStage(linked, { ...stage, fixtures: [] }).fixtures, []);
 }
+
+// Colour wheels: a fixed wheel cannot mix, so the viewer shows the wheel colour Maestro can send.
+import { nearestWheelStop, wheelColourAt, wheelStops } from "./web/fixture.js";
+{
+  // A laser's wheel as the Maestro Stage gives it: single values, white as a 190–190 range.
+  const c = (name, r, g, b, extra) => ({ name, color: [{ r, g, b }], ...extra });
+  const colors = [c("Original Color", 0, 0, 0, { value: 0 }), c("Purple", 0.5, 0, 1, { value: 30 }), c("Red", 1, 0, 0, { value: 60 }),
+    c("Yellow", 1, 1, 0, { value: 80 }), c("Green", 0, 1, 0, { value: 110 }), c("Cyan", 0, 1, 1, { value: 130 }),
+    c("Blue", 0, 0, 1, { value: 160 }), c("white", 1, 1, 1, { lowValue: 190, highValue: 190 })];
+  const stops = wheelStops(colors);
+  assert.equal(stops.length, 8, "single values are kept");
+  assert.deepEqual(stops.map((s) => [s.min, s.max]), [[0, 15], [16, 45], [46, 70], [71, 95], [96, 120], [121, 145], [146, 175], [176, 255]]);
+  assert.equal(stops[7].value, 190);
+  const wheel = { index: 0, stops };
+  // Palette colours snap to the nearest wheel colour, at full brightness, with white folded in.
+  const snap = (rgb, white = 0) => nearestWheelStop(wheel, rgb, white)?.name;
+  assert.equal(snap([200, 220, 255], 128), "white", "a cool white");
+  assert.equal(snap([105, 60, 165], 20), "Purple", "lavender");
+  assert.equal(snap([5, 25, 90]), "Blue", "a dark navy is still blue");
+  assert.equal(snap([230, 150, 40]), "Yellow", "warm amber");
+  assert.equal(snap([255, 120, 25]), "Red", "orange-gold");
+  assert.equal(snap([0, 0, 0]), undefined, "black picks nothing");
+  // Art-Net in on the CS-1000: the manual's ranges, by name.
+  const laser = { name: "CS-1000RGB MK3", kind: "laser" };
+  const at = (v, t = 0) => wheelColourAt(laser, wheel, v, t);
+  assert.equal(at(30).name, "Purple");
+  assert.equal(at(49).name, "Purple", "25–49 purple, after the manual");
+  assert.equal(at(50).name, "Red");
+  assert.deepEqual(at(190).rgb, [255, 255, 255]);
+  assert.equal(at(190).cycle, false);
+  assert.equal(at(10).name, "Original colour");
+  assert.ok(at(10).cycle && at(210).cycle && at(210).name === "Automatic effect", "no single colour: a cycle");
+  assert.notDeepEqual(at(10, 0).rgb, at(10, 1600).rgb, "the cycle moves on slowly");
+  // Any other fixture: the Stage's own stops.
+  const spot = { name: "Spot 1", kind: "moving" };
+  assert.equal(wheelColourAt(spot, wheel, 44).name, "Purple");
+  assert.equal(wheelColourAt(spot, wheel, 46).name, "Red");
+  // The simulation writes the wheel value of the nearest colour, and photometry shows that colour.
+  const fixture = { ...laser, channels: ["Mode", "Colour"], labels: ["Mode", "Color"], modes: [{ name: "13ch", channels: ["Mode", "Colour"], wheel: { index: 1, stops } }], mode: "13ch", position: { x: 0, y: 0, z: 2 } };
+  const look = { level: 1, rgb: [255, 120, 25], pan: 0.5, tilt: 0.5 };
+  const slots = lookToSlots(fixture, look);
+  assert.equal(slots[1], 60, "red's value");
+  slots.look = look;
+  const state = photometry(fixture, slots, 0);
+  assert.deepEqual(state.rgb, [255, 0, 0], "drawn in red, not orange-gold");
+  assert.deepEqual(state.wheel, { name: "Red", cycle: false });
+}
+console.log("colour wheel ok");

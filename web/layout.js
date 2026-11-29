@@ -111,6 +111,42 @@ export function wrapHeading(deg) {
   const d = ((((deg + 180) % 360) + 360) % 360) - 180;
   return Math.round(d * 10) / 10;
 }
+// A laser's downward tilt in degrees (negative is up): set per fixture, or by default over the
+// audience, so the fan passes LASER_CLEARANCE metres above the middle of the dance floor and
+// keeps rising beyond it. Limited to 15° up and 5° down. A laser on its own tripod stands
+// LASER_HEIGHT metres high (its lens) unless placed otherwise.
+export const LASER_CLEARANCE = 2.6;
+export const LASER_HEIGHT = 2.2;
+export function laserPitch(rig, f) {
+  if (Number.isFinite(f.position.pitch)) return f.position.pitch;
+  const w = world(rig, f);
+  const floor = rig.structures.find((s) => s.type === "floor");
+  const a = ((f.position.yaw ?? 0) * Math.PI) / 180;
+  const ahead = floor ? (floor.x - w.x) * Math.sin(a) + (floor.y - w.y) * Math.cos(a) : 6;
+  const angle = (Math.atan2(w.z - LASER_CLEARANCE, Math.max(1, ahead)) * 180) / Math.PI;
+  return Math.round(Math.max(-15, Math.min(5, angle)) * 10) / 10;
+}
+// A rig file can move a fixture past the layout saved in the browser: give its position a higher
+// "revision" (1, 2, ...). The saved layout then takes the file's position once, for that fixture
+// only, and keeps everything else. Matched by Maestro ID, else a unique name, else a unique
+// address. Returns the fixtures that changed.
+export function applyFileRevisions(target, file) {
+  const changed = [];
+  for (const src of file?.fixtures || []) {
+    const rev = src.position?.revision;
+    if (!Number.isInteger(rev) || rev < 1) continue;
+    const pick = (match) => {
+      const hits = target.fixtures.filter(match);
+      return hits.length === 1 ? hits[0] : null;
+    };
+    const f = (src.maestroId && pick((g) => g.maestroId === src.maestroId)) || pick((g) => g.name === src.name) ||
+      pick((g) => g.kind === src.kind && g.address === src.address);
+    if (!f || (f.position.revision ?? 0) >= rev) continue;
+    f.position = structuredClone(src.position);
+    changed.push(f);
+  }
+  return changed;
+}
 export function world(rig, f) {
   const p = f.position;
   const s = p.mount && rig.structures.find((s) => s.id === p.mount);
@@ -158,6 +194,8 @@ export function camera(rig, top) {
       ox + x * scale,
       oy + (depth * y - elevation * z) * scale,
     ],
+    // The floor point under a screen point; only exact in Floor plan, which looks straight down.
+    floor: top ? (sx, sy) => [(sx - ox) / scale, (sy - oy) / (depth * scale)] : null,
   };
 }
 function path(ctx, points, fill, stroke, close = true) {

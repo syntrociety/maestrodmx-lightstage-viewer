@@ -1,6 +1,6 @@
 import { optics } from "./fixture.js";
 import { fromMaestro } from "./stagelink.js";
-import { types, world, headingToFloor, inwardSign, wrapHeading } from "./layout.js";
+import { types, world, headingToFloor, inwardSign, laserPitch, wrapHeading } from "./layout.js";
 
 const el = (id) => document.getElementById(id);
 const round = (n) => Math.round(n * 100) / 100;
@@ -85,7 +85,9 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
       ? "Name, DMX address and fixture group come from the Maestro Stage. Change them on Maestro. This layout keeps only position and beam settings."
       : "";
     el("opticsPanel").hidden =
-      !f || !["moving", "par", "flood"].includes(f.kind);
+      !f || !["moving", "par", "flood", "laser"].includes(f.kind);
+    // A laser has a tilt (default: over the audience, see laserPitch) but no beam angle of its own.
+    el("spreadField").hidden = f?.kind === "laser";
     el("panField").hidden = el("tiltField").hidden = el("mountingField").hidden = f?.kind !== "moving";
     if (f?.kind === "moving") el("mounting").value = f.position.orientation === "side" ? "side" : "upright";
     if (f) {
@@ -96,8 +98,25 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
       el("group").value = f.group || "";
       el("groupMove").disabled = el("groupRename").disabled = !f.group;
       for (const [key, n] of Object.entries(optics(f))) el(key).value = n;
+      if (f.kind === "laser") el("pitch").value = laserPitch(getRig(), f);
     }
-    el("aimField").hidden = !f || ["monitor", "laser"].includes(f.kind);
+    el("aimField").hidden = !f || f.kind === "monitor";
+    // Aim: what it means for this type of fixture, and the target it keeps.
+    const aimable = !!f && ["par", "flood", "moving", "laser"].includes(f.kind);
+    el("aimPanel").hidden = !aimable;
+    if (aimable) {
+      el("aimMeaning").textContent = {
+        moving: "Sets the head's home direction. DMX pan and tilt move it from there.",
+        laser: "Sets where the laser points. The fan and its movement from the zone or Art-Net follow from there.",
+      }[f.kind] || "Sets this light's fixed direction.";
+      el("aimTarget").value = f.position.aim?.target || "";
+      el("aimGroup").disabled = !f.group;
+      if (!f.group) {
+        el("aimGroup").setAttribute("aria-pressed", "false");
+        el("aimOne").setAttribute("aria-pressed", "true");
+      }
+      el("aimGroupMode").hidden = el("aimGroup").getAttribute("aria-pressed") !== "true";
+    }
     el("pz").disabled = s?.type === "floor";
     el("pz").min = f?.position.mount ? -30 : 0; // mounted: height relative to the truss or stand top
     if (s) {
@@ -275,6 +294,8 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
         v = input.valueAsNumber,
         s = structure();
       p[k] = v;
+      // A heading or tilt typed in by hand replaces an aim target.
+      if (k === "yaw" || k === "pitch") delete p.aim;
       update();
     };
   }
@@ -350,7 +371,10 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     const turn = inputs[3].valueAsNumber;
     members.forEach((f, i) => {
       axes.forEach((k, j) => (f.position[k] = next[i][j]));
-      if (turn) f.position.yaw = wrapHeading((f.position.yaw || 0) + inwardSign(getRig(), f) * turn);
+      if (turn) {
+        f.position.yaw = wrapHeading((f.position.yaw || 0) + inwardSign(getRig(), f) * turn);
+        delete f.position.aim;
+      }
     });
     inputs.forEach((e) => (e.value = "0"));
     update();
@@ -360,7 +384,10 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     if (!group) return;
     const rig = getRig();
     for (const f of rig.fixtures)
-      if (f.group === group && f.position.placed !== false) f.position.yaw = headingToFloor(rig, f);
+      if (f.group === group && f.position.placed !== false) {
+        f.position.yaw = headingToFloor(rig, f);
+        delete f.position.aim;
+      }
     update();
   };
   el("groupAdd").onclick = () => changeGroup(true);

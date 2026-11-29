@@ -1,4 +1,4 @@
-import { basePitch, mountAxes } from "./fixture.js";
+import { basePitch, currentMode, mountAxes, nearestWheelStop } from "./fixture.js";
 // Offline approximation of a Maestro cue: each zone's Pattern, Colour Palette and sliders.
 // Maestro itself reacts to live audio; this simulation uses a steady 124 BPM pulse instead.
 const BPM = 124;
@@ -91,8 +91,11 @@ export function lookToSlots(f, look, upmixWhite = false) {
     values[axis] = wide >> 8;
     values[axis + "Fine"] = wide & 255;
   }
+  // A colour wheel cannot mix: it gets the DMX value of the nearest wheel colour (see nearestWheelStop).
+  const wheel = currentMode(f)?.wheel;
+  const stop = wheel && statics[wheel.index] == null ? nearestWheelStop(wheel, look.rgb, white) : null;
   return f.channels.map((c, i) =>
-    Math.round(Math.max(0, Math.min(255, statics[i] != null ? statics[i] : values[c] ?? 0))),
+    Math.round(Math.max(0, Math.min(255, statics[i] != null ? statics[i] : stop && i === wheel.index ? stop.value ?? Math.round((stop.min + stop.max) / 2) : values[c] ?? 0))),
   );
 }
 

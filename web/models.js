@@ -6,7 +6,12 @@ export const MODELS = {
   compar: { output: 0.55, label: "Ayra Compar 50", note: "Compact LED PAR · 5 RGBAW + UV modules" },
   bbp94: { output: 0.6, label: "BeamZ BBP94", note: "Battery uplight · 4 × 10 W RGBAW + UV on an adjustable foot" },
   nano: { output: 0.5, label: "lightmaXX Nano Spot ARC", note: "Compact RGBW spot · 6 LEDs" },
-  laser: { label: "Laserworld CS-1000RGB MK3", note: "RGB show laser" },
+  // Colour change channel after the manual (see fixture-catalog.json): a fixed wheel, no mixing.
+  laser: {
+    label: "Laserworld CS-1000RGB MK3", note: "RGB show laser",
+    wheel: [[0, 24, "Original colour"], [25, 49, "Purple"], [50, 74, "Red"], [75, 99, "Yellow"], [100, 124, "Green"],
+      [125, 149, "Cyan"], [150, 174, "Blue"], [175, 199, "White"], [200, 224, "Automatic effect"], [225, 255, "See manual"]],
+  },
   fog: { label: "ZR25 fog machine", note: "Fog output" },
   decoder: { label: "LED decoder", note: "RGBW strip driver" },
 };

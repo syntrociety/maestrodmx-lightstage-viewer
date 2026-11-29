@@ -1,5 +1,5 @@
-import { viewpoint, draw3D, moveCamera, beamRay, lensEffect, headPoint, prismFacets, cinematicShots, cinematicPose } from "./scene3d.js";
-import { validateModes, currentMode, photometry, optics, lightOf } from "./fixture.js";
+import { viewpoint, draw3D, moveCamera, beamRay, lensEffect, headPoint, prismFacets, cinematicShots, cinematicPose, AIM_TARGETS, aimMembers, applyAims, lensOf, mirrorAim, pickRay, projectPoint, rayExit, restoreAim, roomOf, setAim } from "./scene3d.js";
+import { validateModes, currentMode, photometry, optics, lightOf, wheelColourAt } from "./fixture.js";
 import { modeControls } from "./modes.js";
 import "./ui.js";
 import "./showlink.js";
@@ -21,6 +21,8 @@ import {
   headingToFloor,
   inwardSign,
   wrapHeading,
+  applyFileRevisions,
+  LASER_HEIGHT,
 } from "./layout.js";
 import { createEditor } from "./editor.js";
 const el = (id) => document.getElementById(id);
@@ -299,7 +301,10 @@ function draftKey(data) {
     hash = Math.imul(hash ^ identity.charCodeAt(i), 16777619);
   return "lightstage/layout/" + (hash >>> 0).toString(16);
 }
+// The layout the server was started with (--rig), for rig-file position revisions.
+let serverRig = null;
 function install(data, restore = false) {
+  if (restore) serverRig = structuredClone(data);
   const legacy = structuredClone(data);
   if (!legacy.structures) legacy.structures = [];
   for (const f of legacy.fixtures || [])
@@ -353,6 +358,9 @@ function install(data, restore = false) {
           });
         }
         rig = validate(draft);
+        // A fixture the rig file moved on purpose (a higher position revision) takes the file's
+        // place. It is saved with the next layout change, revision and all, so it applies once.
+        applyFileRevisions(rig, data);
         if (fromMaestro(rig)) storageKey = stageLayoutKey(rig.source);
       }
     } catch {
@@ -431,6 +439,7 @@ async function adoptMaestroStage(manual = false, useCurrentLayout = false) {
       } catch {
         // An unavailable or invalid saved layout cannot prevent importing a Stage.
       }
+      if (savedLayout && serverRig) applyFileRevisions(savedLayout, serverRig);
       base = savedLayout || (fromMaestro(rig)
         ? { name: stage.name, structures: [], fixtures: [], groups: [] }
         : rig);
@@ -705,7 +714,9 @@ function demoValues(f, i, t) {
           );
   const lookValues = { level: 1, rgb: palette, pan: 0.5, tilt: 0.5 };
   if (f.kind === "moving") Object.assign(lookValues, aimMover(f, i, t, 0.7, 0.2));
-  return lookToSlots(f, lookValues, el("upmixWhite").checked);
+  const slots = lookToSlots(f, lookValues, el("upmixWhite").checked);
+  if (f.kind === "laser") slots.look = lookValues;
+  return slots;
 }
 
 function values(f, i) {
@@ -860,6 +871,8 @@ function paint(ms) {
   ctx.setTransform(scale, 0, 0, scale, x, y);
   hitAreas = [];
   structureHits = [];
+  // Fixtures with an aim target keep pointing at it as stands, totems or targets move.
+  if (rig) applyAims(rig);
   if (rig && perspective) {
     cinematicFrame(ms);
     const view = draw3D(ctx, rig, pose, values, selected, scenery, haze, darkRoom, walls);
@@ -908,6 +921,7 @@ function paint(ms) {
       lastPanel = ms;
     }
   }
+  if (rig) drawAimPreview();
 }
 function updatePanel() {
   const f = rig.fixtures[selected];
@@ -915,13 +929,17 @@ function updatePanel() {
   const v = values(f, selected),
     panel = el("channels"),
     shark = modelOf(f) === "shark";
+  // A colour wheel channel shows the wheel colour by name.
+  const wheel = currentMode(f)?.wheel;
+  const wheelColour = wheel && v.length ? wheelColourAt(f, wheel, v[wheel.index] ?? 0) : null;
+  const wheelMeaning = wheelColour ? wheelColour.name + (wheelColour.cycle ? " · colour cycle" : "") : "";
   const rows = f.channels.map((name, i) => {
     const row = document.createElement("div");
     row.className = "channel";
     row.setAttribute("role", "listitem");
     row.style.setProperty("--dmx-progress", ((v[i] || 0) * 100) / 255 + "%");
     const label = f.labels?.[i] || name;
-    const meaning = shark ? sharkMeaning(label, v[i]) || sharkMeaning(name, v[i]) : "";
+    const meaning = shark ? sharkMeaning(label, v[i]) || sharkMeaning(name, v[i]) : i === wheel?.index ? wheelMeaning : "";
     const cells = [f.address + i, label, v[i] ?? "—"].map((value) => {
       const s = document.createElement("span");
       s.textContent = value;
@@ -980,6 +998,122 @@ function changeView(top, three = false) {
       : "Front view from the audience";
   canvas.classList.toggle("editing", editing && top);
 }
+// ---- Aim (Edit layout): a named target, or click where the light should land ----
+let aimPicking = null, // { f, hover: [x, y, z] | null } while choosing a point
+  lastAimUndo = null;
+const pressed = (id) => el(id).getAttribute("aria-pressed") === "true";
+const aimOptions = () => ({ wholeGroup: pressed("aimGroup"), mode: pressed("aimPoint") ? "point" : "parallel" });
+function aimFixture() {
+  const f = rig?.fixtures[selected];
+  return editing && f && ["par", "flood", "moving", "laser"].includes(f.kind) ? f : null;
+}
+function aimDone(undo, text) {
+  lastAimUndo = undo?.length ? undo : null;
+  el("aimUndo").disabled = !lastAimUndo;
+  el("aimStatus").textContent = text;
+  saveLayout();
+  editor.sync();
+}
+function aimSummary(f, target) {
+  const members = aimMembers(rig, f, aimOptions().wholeGroup);
+  const group = rig.groups.find((g) => g.id === f.group)?.name;
+  const who = members.length > 1 ? members.length + " fixtures in " + (group || "the group") : f.name;
+  const how = members.length > 1 ? (aimOptions().mode === "point" ? " (each at the point)" : " (parallel)") : "";
+  const where = target === "custom" ? "the point you clicked" : AIM_TARGETS[target]?.toLowerCase();
+  return target ? "Aimed " + who + " at " + where + how + "." : "Aim target cleared for " + who + "; heading and tilt stay as they are.";
+}
+function cancelAimPick(text = "") {
+  aimPicking = null;
+  el("aimPick").setAttribute("aria-pressed", "false");
+  canvas.classList.remove("aiming");
+  if (text) el("aimStatus").textContent = text;
+}
+function startAimPick() {
+  const f = aimFixture();
+  if (!f) return;
+  if (!perspective && !overhead) changeView(true);
+  aimPicking = { f, hover: null };
+  el("aimPick").setAttribute("aria-pressed", "true");
+  canvas.classList.add("aiming");
+  el("aimStatus").textContent = "Click where the light should land, on the floor or a wall (Floor plan or 3D). Esc cancels.";
+}
+// The floor or wall point under the pointer: in 3D along the view ray, in Floor plan straight down.
+function aimPointAt(pt) {
+  if (perspective && pose) return rayExit(pickRay(pose, pt.x, pt.y).p, pickRay(pose, pt.x, pt.y).d, roomOf(rig), walls)?.point ?? null;
+  if (overhead && cam?.floor) return [...cam.floor(pt.x, pt.y), 0];
+  return null;
+}
+function aimAtPoint(point) {
+  const f = aimPicking.f;
+  cancelAimPick();
+  const undo = setAim(rig, f, "custom", { ...aimOptions(), point });
+  aimDone(undo, aimSummary(f, "custom") + " Undo aim puts it back.");
+}
+// The preview while choosing: a dashed line from each lens to where it will land.
+function drawAimPreview() {
+  if (!aimPicking?.hover) return;
+  const { wholeGroup, mode } = aimOptions();
+  const members = aimMembers(rig, aimPicking.f, wholeGroup);
+  const lenses = members.map((m) => lensOf(rig, m));
+  const middle = [0, 1, 2].map((k) => lenses.reduce((s, l) => s + l[k], 0) / lenses.length);
+  const parallel = members.length > 1 && mode === "parallel";
+  const at = (q) => (perspective ? projectPoint(pose, q) : cam.point(q[0], q[1], q[2]));
+  const hover = aimPicking.hover;
+  ctx.save();
+  ctx.strokeStyle = "#d7ff3c";
+  ctx.fillStyle = "rgba(215,255,60,.25)";
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([6, 5]);
+  for (const lens of lenses) {
+    const end = parallel ? lens.map((n, k) => n + hover[k] - middle[k]) : hover;
+    const a = at(lens), b = at(end);
+    if (!a || !b) continue;
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.stroke();
+  }
+  const c = at(hover);
+  if (c) {
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(c[0], c[1], 7, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+el("aimPick").onclick = () => (aimPicking ? cancelAimPick("Aiming cancelled.") : startAimPick());
+el("aimTarget").onchange = (e) => {
+  const f = aimFixture();
+  if (!f) return;
+  const target = e.target.value;
+  if (target === "custom" && !f.position.aim?.point) return startAimPick();
+  const point = target === "custom" ? f.position.aim.point : null;
+  aimDone(setAim(rig, f, target || null, { ...aimOptions(), point }), aimSummary(f, target || null));
+};
+for (const [on, off] of [["aimOne", "aimGroup"], ["aimGroup", "aimOne"], ["aimParallel", "aimPoint"], ["aimPoint", "aimParallel"]])
+  el(on).onclick = () => {
+    el(on).setAttribute("aria-pressed", "true");
+    el(off).setAttribute("aria-pressed", "false");
+    el("aimGroupMode").hidden = !pressed("aimGroup");
+  };
+el("aimMirror").onclick = () => {
+  const f = aimFixture();
+  if (!f) return;
+  const { undo, count } = mirrorAim(rig, f, { wholeGroup: pressed("aimGroup") });
+  aimDone(undo, count
+    ? "Mirrored to " + count + (count === 1 ? " fixture" : " fixtures") + " on the other side. Undo aim puts it back."
+    : "No matching fixture on the other side: none at the mirrored position, and no Left/Right (Links/Rechts) name to pair with.");
+};
+el("aimUndo").onclick = () => {
+  restoreAim(lastAimUndo);
+  aimDone(null, "Aim undone.");
+};
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && aimPicking) cancelAimPick("Aiming cancelled.");
+});
+
 // Cinematic camera: eased moves between shots (cinematicShots), holds between them, and a cut
 // to the next shot when Maestro's cue changes. Any touch of the camera hands it back.
 let cinematic = null;
@@ -1053,6 +1187,7 @@ el("front").onclick = () => changeView(false);
 el("top").onclick = () => changeView(true);
 el("edit").onclick = () => {
   if (!rig) return;
+  cancelAimPick();
   editing = !editing;
   el("editor").hidden = !editing;
   el("inspector").hidden = editing || !rig.fixtures.length;
@@ -1111,6 +1246,13 @@ function pointer(e) {
 canvas.onpointerdown = (e) => {
   if (!rig || e.button !== 0 || drag) return;
   const pt = pointer(e);
+  if (aimPicking) {
+    // Choosing a point to aim at: the click sets it, and never moves or selects anything.
+    const point = aimPointAt(pt);
+    if (point) aimAtPoint(point);
+    else el("aimStatus").textContent = "That is not on the floor or a wall. Click on the floor or a wall, or press Esc.";
+    return;
+  }
   if (perspective) {
     canvas.focus();
     setCinematic(false);
@@ -1153,6 +1295,7 @@ canvas.onpointerdown = (e) => {
   }
 };
 canvas.onpointermove = (e) => {
+  if (aimPicking) aimPicking.hover = aimPointAt(pointer(e));
   if (perspective && lookDrag?.id === e.pointerId) {
     const pt = pointer(e);
     pose.yaw = lookDrag.yaw - (pt.x - lookDrag.pt.x) * 0.004;
@@ -1170,7 +1313,10 @@ canvas.onpointermove = (e) => {
     if (Math.hypot(pt.x - drag.at.x, pt.y - drag.at.y) < 8) return;
     const heading = Math.round((Math.atan2(pt.x - drag.at.x, pt.y - drag.at.y) * 180) / Math.PI);
     const delta = heading - drag.start;
-    for (const [g, yaw, side] of drag.members) g.position.yaw = wrapHeading(yaw + side * delta);
+    for (const [g, yaw, side] of drag.members) {
+      g.position.yaw = wrapHeading(yaw + side * delta);
+      delete g.position.aim; // turned by hand: no longer kept on an aim target
+    }
     drag.moved = true;
     editor.sync();
     return;
@@ -1202,7 +1348,7 @@ function dragFromList(i, e, source) {
   const before = { ...f.position };
   const start = { x: e.clientX, y: e.clientY };
   let ghost = null, over = false;
-  const kindHeight = f.kind === "moving" ? 2 : f.kind === "flood" ? 0.3 : 2.5;
+  const kindHeight = f.kind === "moving" ? 2 : f.kind === "flood" ? 0.3 : f.kind === "laser" ? LASER_HEIGHT : 2.5;
   const restore = () => {
     for (const k of Object.keys(f.position)) delete f.position[k];
     Object.assign(f.position, before);
@@ -1324,7 +1470,10 @@ function aimAtFloor(group) {
   if (i < 0) return;
   const f = rig.fixtures[i];
   const members = group ? rig.fixtures.filter((g) => g.group === f.group && g.position.placed !== false) : [f];
-  for (const g of members) g.position.yaw = headingToFloor(rig, g);
+  for (const g of members) {
+    g.position.yaw = headingToFloor(rig, g);
+    delete g.position.aim; // a heading set by hand replaces an aim target
+  }
   saveLayout();
   select(i);
   if (editing) editor.select("f:" + i);
