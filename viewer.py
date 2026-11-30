@@ -44,7 +44,7 @@ ASSETS.update({"/" + name: (name, "text/javascript") for name in ("fixture.js", 
                                                                       "maestro.js", "cues.js", "models.js", "ui.js",
                                                                       "dj-grid.js", "rehearsal.js", "rehearsal-panel.js", "track-design.js",
                                                                       "track-design-panel.js", "coverage.js", "beatgrid.js", "capture.js",
-                                                                      "players.js")})
+                                                                      "players.js", "shell.js")})
 
 ASSETS.update({
     "/profiles": ("profiles.html", "text/html"),

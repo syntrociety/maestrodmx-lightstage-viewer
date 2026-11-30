@@ -41,7 +41,8 @@ function render({ players = [], error = "" }) {
 
 async function refresh() {
   clearTimeout(timer);
-  if (!section.open || !menu.open || document.hidden) return;
+  // The signal chain shows the deck count everywhere, so the list is kept current while visible.
+  if (document.hidden) return;
   try {
     const reply = await fetch("/api/players", { cache: "no-store" });
     render(await reply.json());

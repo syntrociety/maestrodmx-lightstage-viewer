@@ -58,12 +58,11 @@ function renderZones(pb) {
         : colours.length > 1
           ? "linear-gradient(" + colours.join(",") + ")"
           : colours[0];
-      if (!dark) swatch.style.boxShadow = "0 0 10px " + colours[0];
       const look =
         z.pattern === "All Black"
           ? "All Black"
           : z.pattern + " · Brightness " + percent(z.brightness);
-      button.title = z.palette ? "Colour Palette: " + z.palette.name : look;
+      button.title = fixtureCount(z.zone, z.name) + " · " + (z.palette ? "Colour Palette: " + z.palette.name : look);
       button.append(
         swatch,
         part("span", "zoneName", z.name),

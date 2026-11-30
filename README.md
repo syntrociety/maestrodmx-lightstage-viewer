@@ -2,7 +2,7 @@
 
 A stage visualizer, cue editor and show companion for the **MaestroDMX** lighting controller. It reads your fixtures from the Maestro Stage, shows the rig in Front, Floor plan and 3D, follows the show and cue Maestro is playing, and lets you edit cues with Maestro's own Preview. It runs locally, with Python only: no install, account or cloud.
 
-![Lightstage Viewer: 3D stage with zones now playing, fixture inspector and show dock](docs/screenshots/hud-3d.png)
+![Lightstage Viewer in Live: the 3D stage with the playing cue, the next cue and the zone colours, and the signal chain at the top](docs/screenshots/hud-3d.png)
 
 ## What it does
 
@@ -18,7 +18,7 @@ A stage visualizer, cue editor and show companion for the **MaestroDMX** lightin
 
 | Front | Cue editor |
 | --- | --- |
-| ![Front view from the audience](docs/screenshots/front-view.png) | ![Cue editor with palette picker](docs/screenshots/show-cue-editor.png) |
+| ![Front view from the audience](docs/screenshots/front-view.png) | ![Program: cue list, stage and cue editor above the track rehearsal](docs/screenshots/show-cue-editor.png) |
 
 ## Quick start
 
@@ -52,7 +52,7 @@ To add a fixture that is already in Maestro’s library, use **Stage → Patcher
 
 1. Put MaestroDMX and the computer on the same Ethernet network.
 2. On a copy of your Stage, add the computer's IP as a **manual unicast** Art-Net node and patch the fixtures to that output at the same addresses. Check the universe offset.
-3. In the viewer's signal menu, choose **Art-Net in** and the sender and universe. Missing slots show as a dash; after three seconds without frames the picture clears.
+3. In the viewer, open **Setup › Signal** and choose **Art-Net in** and the sender and universe. Missing slots show as a dash; after three seconds without frames the picture clears.
 
 On a shared lighting network, pass `--artnet-source <Maestro IPv4 address>` to accept frames from that sender only. Art-Net itself carries no sender authentication.
 

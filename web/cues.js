@@ -682,7 +682,8 @@ for (const id of ["front", "top", "three", "edit", "rehearse"])
   el(id).addEventListener(
     "click",
     async (event) => {
-      if (!open) return;
+      // In Program the camera and the rehearsal sit next to the cue editor.
+      if (!open || (id !== "edit" && document.body.classList.contains("mode-program"))) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (await closeWorkspace()) el(id).click();
