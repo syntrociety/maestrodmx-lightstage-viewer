@@ -13,6 +13,7 @@ Browser (web/)  ──HTTP 127.0.0.1──▶  viewer.py  ──MCP (JSON-RPC ov
 | File | Role |
 | --- | --- |
 | `viewer.py` | HTTP server bound to 127.0.0.1, Art-Net receiver on UDP 6454, static assets, API routing. |
+| `players.py` | Lists Engine DJ players from their StageLinq announcements on UDP 51337 (`/api/players`); on macOS it routes each link-local player over the interface it was heard on. |
 | `showlink.py` | `Maestro` (MCP client for the Stage, fixture mode names, playback and cue edits) and `Lexicon` (track search and tagging). |
 | `fixture_manual.py` | Extracts proposed DMX modes from PDF tables for review and JSON export. |
 | `tools/demo_maestro.py` | A fictional Maestro for demos, screenshots and development. |
@@ -28,6 +29,7 @@ The HTTP server accepts only the loopback host names `127.0.0.1:<port>` and `loc
 | `/api/capture-status`, `/api/capture?id=…` | GET | Capture status and the finished recording with monotonic offsets, sequences and base64 slots. |
 | `/api/rehearsal-files`, `/prepared/<index>/audio`, `/prepared/<index>/design` | GET | Prepared audio/design pairs explicitly supplied on the command line. The browser selects a fixed numeric index. |
 | `/rig.json` | GET | The layout passed with `--rig`. |
+| `/api/players` | GET | Engine DJ players heard on the network: address, model, board, firmware and web console link. |
 | `/api/stage` | GET | Reads patch records, channel order, mode names when available, and fixture groups from the active Maestro Stage. The browser expands fixture repeats. |
 | `/api/fixture-manual` | POST | Reads a PDF locally and returns a draft for review in `/profiles`. |
 | `/api/playback` | GET | Playing show and cue, status, preview flag and per-zone look with palette colours. |

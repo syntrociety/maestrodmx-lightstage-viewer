@@ -73,7 +73,7 @@ class BrowserBoundaryTests(unittest.TestCase):
         return handler
 
     def test_read_routes_require_local_browser_context(self):
-        for path in ("/", "/rig.json", "/frame", "/api/stage"):
+        for path in ("/", "/rig.json", "/frame", "/api/stage", "/api/players"):
             for host, site in (("other.example:8317", "same-origin"), ("localhost:8317", "cross-site")):
                 with self.subTest(path=path, host=host, site=site):
                     handler = self.handler(path, host, site)
@@ -89,6 +89,14 @@ class BrowserBoundaryTests(unittest.TestCase):
                 handler.do_GET()
                 handler.send_error.assert_called_once_with(404)
                 handler.server.lexicon.playlist_audio.assert_not_called()
+
+    def test_players_route_lists_the_finder_snapshot(self):
+        handler = self.handler("/api/players")
+        handler.server.players = Mock()
+        handler.server.players.snapshot.return_value = {"players": [{"address": "169.254.10.20"}], "error": ""}
+        handler.do_GET()
+        handler.send_response.assert_called_once_with(200)
+        self.assertIn(b'"169.254.10.20"', handler.wfile.getvalue())
 
     def test_viewer_returns_anti_framing_headers(self):
         handler = self.handler("/")

@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from fixture_manual import MAX_PDF_BYTES, extract_manual
+from players import PlayerFinder
 from showlink import IntegrationError, Lexicon, Maestro, show_id
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -42,7 +43,8 @@ ASSETS.update({"/" + name: (name, "text/javascript") for name in ("fixture.js", 
                                                                       "stagelink.js", "simulate.js", "state.js",
                                                                       "maestro.js", "cues.js", "models.js", "ui.js",
                                                                       "dj-grid.js", "rehearsal.js", "rehearsal-panel.js", "track-design.js",
-                                                                      "track-design-panel.js", "coverage.js", "beatgrid.js", "capture.js")})
+                                                                      "track-design-panel.js", "coverage.js", "beatgrid.js", "capture.js",
+                                                                      "players.js")})
 
 ASSETS.update({
     "/profiles": ("profiles.html", "text/html"),
@@ -177,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/rehearsal-files":
             pairs = getattr(self.server, "rehearsal_files", [])
             return self.integration(lambda: [{"name": a.name, "id": i} for i, (a, _) in enumerate(pairs)])
+        if url.path == "/api/players":
+            return self.integration(self.server.players.snapshot)
         if url.path == "/api/capture-status":
             return self.integration(lambda: self.server.receiver.capture_action("status", {}))
         if url.path == "/api/capture":
@@ -411,8 +415,10 @@ def main():
         server.lexicon = Lexicon(args.lexicon_port, args.lexicon_token_file)
         server.lexicon_playlist = args.lexicon_playlist
         threading.Thread(target=server.receiver.listen, daemon=True).start()
+        server.players = PlayerFinder()
+        threading.Thread(target=server.players.listen, daemon=True).start()
         address = f"http://127.0.0.1:{server.server_port}"
-        print(f"Lightstage Viewer  {address}  |  ArtDmx UDP 6454", flush=True)
+        print(f"Lightstage Viewer  {address}  |  ArtDmx UDP 6454  |  players UDP 51337", flush=True)
         if args.open:
             webbrowser.open(address)
         try:

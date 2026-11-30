@@ -5,6 +5,7 @@ import "./ui.js";
 import "./showlink.js";
 import { stepCue } from "./maestro.js";
 import "./cues.js";
+import "./players.js";
 import { mergeStage, fromMaestro, liveOutput, simulationEnabled, stageLayoutKey } from "./stagelink.js";
 import { cueLook, lookToSlots, stageArea, moverTarget, aimAt, withinLimits } from "./simulate.js";
 import { isCs1000Mk3, modelOf, draw2D, artSVG, MODELS, sharkMeaning, outputOf } from "./models.js";
