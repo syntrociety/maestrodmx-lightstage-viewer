@@ -37,9 +37,15 @@
         </div>
       </div>
 
+      <nav id="modeSwitch" class="switch glass modeSwitch" aria-label="Mode">
+        <button type="button" data-mode="live" aria-pressed="true" title="Live (L)">Live</button>
+        <button type="button" data-mode="program" aria-pressed="false" title="Program: cues and track rehearsal (P)">Program</button>
+        <button type="button" data-mode="setup" aria-pressed="false" title="Setup: signal, decks, Maestro and layout (S)">Setup<span id="setupDot" class="todoDot" hidden></span></button>
+      </nav>
+
       <div class="switch glass viewSwitch" role="group" aria-label="View">
         <button id="front" aria-pressed="true">Front</button>
-        <button id="top" aria-pressed="false">Floor plan</button>
+        <button id="top" aria-pressed="false">Plan</button>
         <button id="three" aria-pressed="false">3D</button>
         <span class="divider" aria-hidden="true"></span>
         <button id="showView" aria-pressed="false" hidden>Show</button>
@@ -47,6 +53,21 @@
       </div>
 
       <div class="topActions">
+        <div id="chain" class="chain glass" role="group" aria-label="Signal chain">
+          <button type="button" class="node" data-step="decks" id="chainDecks"><span class="lampDot" aria-hidden="true"></span><b>Decks</b><span class="val"></span></button>
+          <span class="link" aria-hidden="true"></span>
+          <button type="button" class="node" data-step="maestro" id="chainMaestro"><span class="lampDot" aria-hidden="true"></span><b>Maestro</b><span class="val"></span></button>
+          <span class="link" aria-hidden="true"></span>
+          <button type="button" class="node" data-step="signal" id="chainSignal"><span class="lampDot" aria-hidden="true"></span><b>Art-Net</b><span class="val"></span></button>
+        </div>
+        <button type="button" id="showViewButton" class="iconButton glass" title="Show view: fullscreen without controls (F)">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg>
+          <span class="srOnly">Show view</span>
+        </button>
+        <button type="button" id="paletteButton" class="iconButton glass" title="Search everything (⌘K)">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.8 3.8"/></svg>
+          <span class="srOnly">Search everything</span>
+        </button>
         <details id="signalMenu" class="popover">
           <summary class="glass chip liveChip" title="Live status: Maestro connection and signal source">
             <span id="maestroLamp" class="lamp" data-state="checking" title="Checking the Maestro connection" hidden>
@@ -158,6 +179,7 @@
     </section>
 
     <aside class="hudRight glass panel collapsible" data-panel="fixture" aria-labelledby="rightHeading">
+      <button type="button" id="closeInspector" class="iconButton small closeInspector" aria-label="Close fixture details" title="Close (Esc)">×</button>
       <h2 class="panelHeading"><button type="button" class="panelTitle" id="rightHeading" aria-expanded="true" aria-controls="rightBody"><span class="eyebrow" id="rightTitle">Fixture</span><svg class="chevron" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 5.5 3.5 3.5 3.5-3.5"/></svg></button></h2>
       <div class="panelBody" id="rightBody">
       <section id="editor" hidden>
@@ -305,11 +327,11 @@
             <button type="button" id="cuePlay" title="Start the show from this cue on Maestro">Play Cue</button>
           </div>
           <div class="cueTiming">
-            <label class="field">Duration Type<select id="cueDurationType"><option value="infinite">Infinite</option><option value="fixed">Fixed Duration</option></select></label>
+            <label class="field" title="Duration Type">Duration<select id="cueDurationType"><option value="infinite">Infinite</option><option value="fixed">Fixed Duration</option></select></label>
             <label class="field" id="cueDurationField" hidden>Duration (s)<input id="cueDuration" type="number" min="0.1" max="86400" step="0.1" /></label>
             <label class="field">Transition<select id="cueTransition"><option value="TRANSITION_TYPE_CROSSFADE">Crossfade</option><option value="TRANSITION_TYPE_FADE">Fade</option></select></label>
-            <label class="field">In Duration (s)<input id="cueIn" type="number" min="0" max="600" step="0.1" /></label>
-            <label class="field">Out Duration (s)<input id="cueOut" type="number" min="0" max="600" step="0.1" /></label>
+            <label class="field" title="In Duration (s)">Fade in (s)<input id="cueIn" type="number" min="0" max="600" step="0.1" /></label>
+            <label class="field" title="Out Duration (s)">Fade out (s)<input id="cueOut" type="number" min="0" max="600" step="0.1" /></label>
           </div>
         </div>
         <div id="cueZones" class="zoneGrid"></div>
@@ -329,6 +351,7 @@
     </section>
 
     <div class="hudCamera">
+      <div id="camSwitch" class="switch glass camSwitch" role="group" aria-label="Camera"></div>
       <details id="viewMenu" class="popover up start viewMenu">
         <summary class="glass chip viewChip" title="View settings: haze, and in 3D the camera and room">
           <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 10S5 4.5 10 4.5 18.2 10 18.2 10 15 15.5 10 15.5 1.8 10 1.8 10Z"/><circle cx="10" cy="10" r="2.6"/></svg>
@@ -429,6 +452,39 @@
       <canvas id="coverageMap" width="600" height="320" aria-label="Centre of each simulated beam sampled over the section"></canvas>
       <p id="coverageText"></p><ul id="coverageRows" aria-label="Coverage per fixture"></ul>
     </dialog>
+    <section id="nowStrip" class="nowStrip glass" aria-label="Now playing">
+      <div class="nowTop">
+        <div class="nowCue"><span id="nowEyebrow" class="nowEyebrow"></span><strong id="nowName" class="nowName"></strong></div>
+        <div id="nowNext" class="nowNext" hidden><span>Next</span><b id="nowNextName"></b></div>
+      </div>
+      <p id="nowHint" class="nowHint"></p>
+      <div id="nowZones" class="nowZones"></div>
+    </section>
+
+    <aside id="setupPanel" class="setupPanel glass" aria-labelledby="setupHeading" hidden>
+      <h2 id="setupHeading">Ready for the set?</h2>
+      <p id="setupSummary" class="hint"></p>
+      <ol class="checklist">
+        <li><details class="step" id="stepDecks" data-step="decks"><summary><span class="num"></span><span class="stepText"><b>Decks</b><span class="sub"></span></span></summary><div class="stepBody" id="setupDecks"></div></details></li>
+        <li><details class="step" id="stepMaestro" data-step="maestro"><summary><span class="num"></span><span class="stepText"><b>Maestro</b><span class="sub"></span></span></summary><div class="stepBody" id="setupMaestro"></div></details></li>
+        <li><details class="step" id="stepSignal" data-step="signal"><summary><span class="num"></span><span class="stepText"><b>Signal</b><span class="sub"></span></span></summary><div class="stepBody" id="setupSignal"></div></details></li>
+        <li><details class="step" id="stepLayout" data-step="layout"><summary><span class="num"></span><span class="stepText"><b>Place fixtures</b><span class="sub"></span></span></summary><div class="stepBody" id="setupLayout">
+          <p class="hint">Fixtures patched on Maestro appear in the layout editor on the right. Place them so the stage matches the room.</p>
+          <button type="button" id="setupEdit" class="primary">Edit layout</button>
+        </div></details></li>
+        <li><details class="step" id="stepMusic" data-step="music"><summary><span class="num"></span><span class="stepText"><b>Music to Maestro</b><span class="sub">Optional · when no deck plays</span></span></summary><div class="stepBody" id="setupMusic"></div></details></li>
+        <li><details class="step" id="stepFiles" data-step="files"><summary><span class="num"></span><span class="stepText"><b>Files and support</b><span class="sub">Layout file, profiles, captures</span></span></summary><div class="stepBody" id="setupFiles"></div></details></li>
+      </ol>
+    </aside>
+
+    <div id="palette" class="palette" hidden>
+      <div class="paletteBox glass" role="dialog" aria-label="Search everything">
+        <input id="paletteInput" placeholder="Search commands and fixtures…" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="paletteList" aria-label="Search" />
+        <ul id="paletteList" role="listbox"></ul>
+        <p class="paletteFoot mono"><span>↑↓ choose</span><span>↵ run</span><span>esc close</span></p>
+      </div>
+    </div>
+
     <footer class="hudDock glass">
       <section id="showTools" class="dockShow" aria-labelledby="showHeading">
         <h2 id="showHeading" class="srOnly">Show</h2>

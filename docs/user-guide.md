@@ -2,7 +2,7 @@
 
 Lightstage Viewer is a companion for the [MaestroDMX](https://maestrodmx.com) lighting controller. It shows your rig on a full-screen stage, follows the show and cue Maestro is playing, lets you edit cues with Maestro's own Preview, and places every fixture from your Maestro Stage in 2D and 3D.
 
-![Lightstage Viewer in 3D with zones, fixture inspector and dock](screenshots/hud-3d.png)
+![Lightstage Viewer in Live: the 3D stage with the playing cue and the zone colours](screenshots/hud-3d.png)
 
 - [Start](#start)
 - [The screen](#the-screen)
@@ -39,12 +39,26 @@ Enable MCP on Maestro first. No Maestro at hand? Run the demo controller from [T
 
 ## The screen
 
-- **Top bar**, in three parts. Left: the layout name and its Stage. Middle: the views (Front, Floor plan, 3D, Show, Rehearse). Right: the **live status** chip (the Maestro lamp, green when connected and red when Maestro stops answering, and the signal source, such as *Simulation · Doors*; click it for the signal menu), then **Edit layout**, **Hide panels**, **Fullscreen** and **More** (⋯). Every icon button names itself on hover and to screen readers.
-- **More** (⋯) holds what you need less often: **Open layout file…**, **Fixture profiles** (reviewing fixture manuals, in a new tab), **Open capture…** and **Review last capture** for Art-Net captures, and **Buy me a coffee** to support the project via PayPal.
-- **Zones · now playing** (left): each Maestro zone with the Pattern, Brightness and Colour Palette of the cue that is playing. Click a zone to select its first fixture.
-- **Fixture** (right): an illustration of the model whose lenses light up in the current colour, Brightness, and Pan and Tilt in degrees. **DMX mode** (the patch) and **DMX channels** (every channel with Maestro's own names) are folded sections; click one to open it. The heading shows the DMX range and the channel count while folded.
-- **View chip** (bottom left, above the dock): names the view, for example *Floor plan · audience at the bottom*, and the haze. Click it for the **View** popover: **Preview haze** in every view, and in 3D also **Dark room**, **Walls**, **Cinematic**, **View from**, **Eye height** and **Reset camera**.
-- **Dock** (bottom): the playing show and cue with Previous cue, Play/Pause and Next cue; the show picker (choose a show and **Load Show** in one control), Refresh shows and the Lexicon link; and **Music → Maestro**: Play/Pause next to the track name, which opens the player (position, another file, help).
+The viewer has three modes, chosen in the middle of the top bar or with **L**, **P** and **S**. The stage stays on screen in all three.
+
+- **Live** (the default): the stage fills the screen. A compact strip at the bottom left shows the show and cue Maestro is playing, the next cue and the zones. Each zone shows its Colour Palette as a colour bar, so the colour you see is the colour of the light. Click a light on the stage for its details (Brightness, Pan and Tilt, **DMX mode**, **DMX channels**). Close them with × or Esc. After four seconds without input the controls step back, and the cue stays readable. Cue steps only go to Maestro with the keyboard (← → and Page Up/Down), never with a stray click.
+- **Program**: the cue list on the left, the stage in the middle, the cue editor on the right and the track rehearsal underneath, with the waveform, markers, **Design track…** and **Floor coverage**. Without a Maestro the stage takes the whole width above the rehearsal.
+- **Setup**: a checklist from cable to layout. It has one step each for:
+  - **Decks**: the players on the network, with their web console;
+  - **Maestro**: choose and load a show, transport, and the Lexicon link;
+  - **Signal**: Simulation or Art-Net in, Record & Replay and diagnostics;
+  - **Place fixtures**: opens the layout editor on the right;
+  - **Music to Maestro**;
+  - **Files and support**: layout file, fixture profiles, captures, Buy me a coffee.
+
+  A step that needs attention is orange, and the **Setup** button carries an orange dot.
+
+Around the modes:
+
+- **Signal chain** (top right): **Decks → Maestro → Art-Net**. Each link is green when it works and orange where the signal stops, with the reason on hover. Click a link to open its step in Setup. Without Maestro the chain is grey and the last link names the source, such as *Simulation*.
+- **Show view** (the fullscreen icon, or **F**): fullscreen without controls. Esc or F leaves it.
+- **Search everything** (the magnifier, or **⌘K** / **Ctrl+K**): every command by name, such as modes, camera, source, captures, layout file, fixture profiles and every fixture. ↑↓ chooses and Enter runs. Single-key shortcuts can be turned off here.
+- **Camera** (bottom right): **Front**, **Plan** and **3D** (keys **1**, **2**, **3**), and the view chip with **Preview haze** and, in 3D, **Dark room**, **Walls**, **Cinematic**, **View from**, **Eye height** and **Reset camera**.
 
 Click a panel title to fold the panel away, or a section heading to fold that section. The viewer remembers both in this browser.
 
@@ -73,7 +87,7 @@ Lightstage uses the fixture profile to recognise models such as a CS-1000RGB MK3
 
 ### Place fixtures
 
-![Floor plan with the Fixtures from Maestro list](screenshots/floor-plan-layout.png)
+![Setup with the checklist, the floor plan and the Fixtures from Maestro list](screenshots/floor-plan-layout.png)
 
 1. A number on the **Edit layout** button shows how many fixtures still need a place.
 2. In **Fixtures from Maestro**, use **To place** for new or unplaced fixtures and **All** to find a fixture you have already placed. The list shows the zone and DMX address.
@@ -127,7 +141,7 @@ The catalog includes Ayra Compar 50, Showtec Shark Beam FX One, LightmaXX Nano S
 
 ## Show and cues
 
-![Cue editor with the palette picker open](screenshots/show-cue-editor.png)
+![Program: cue list, stage and cue editor above the track rehearsal](screenshots/show-cue-editor.png)
 
 ### Browse cues in fullscreen or with hidden panels
 
@@ -138,7 +152,7 @@ With **Fullscreen** or **Hide panels** on, move the mouse or touch the screen to
 - **←** / **→**, or **Page Up** / **Page Down** (what most presentation clickers send): previous / next cue.
 - **Home** / **End**: first / last cue of the show.
 
-These do exactly what the dock's **Previous cue** and **Next cue** do: the step goes to Maestro, which plays that cue. They never go past the first or last cue and never change the show (Home and End start that cue in the show that is loaded). In this mode ← → step cues instead of walking in 3D; ↑ ↓ still walk forward and back. Escape brings the panels back.
+These do exactly what **Previous cue** and **Next cue** in **Setup › Maestro** do: the step goes to Maestro, which plays that cue. They never go past the first or last cue and never change the show (Home and End start that cue in the show that is loaded). In this mode ← → step cues instead of walking in 3D; ↑ ↓ still walk forward and back. Escape brings the panels back.
 
 Choose **Show** in the top bar. Pick a show and a cue. Per zone you can change:
 
@@ -158,7 +172,7 @@ Strobe and blinder limits stay with Maestro.
 
 ## Simulation and Art-Net in
 
-Open the signal menu: click the live status chip in the top bar.
+Open **Setup › Signal**: press **S**, or click **Art-Net** (or **Source**) in the signal chain.
 
 - **Simulation** plays a cue without Art-Net: the one Maestro plays, any cue you choose, or the cue you are editing. Patterns, palettes and sliders come from Maestro; the movement is approximated with a steady 124 BPM pulse. Moving heads always aim at the dance floor in front of the booth, within Mover Range and at Mover Speed.
 - The simulation keeps what Maestro holds fixed on the Stage (for example a fixed Dimmer or Shutter, a lens or prism channel at 0) and keeps moving heads inside the share of pan and tilt Maestro may use. FX snapshots from FX Palettes are not simulated.
@@ -167,7 +181,7 @@ Open the signal menu: click the live status chip in the top bar.
 
 ### Players on the network
 
-**Players on the network** in the signal menu lists the Engine DJ players this computer hears, with model, board, firmware and address, and a **Web console** link to each player's EngineX console (port 8080). Players announce themselves about once a second (StageLinq discovery, UDP 51337); the viewer only listens. Without a DHCP server on the network, players pick a new 169.254 address after a restart, and this list follows them. On a Mac that is on Wi-Fi and cabled to the players at the same time, macOS would send those addresses over Wi-Fi; the viewer sends one empty packet over the cable a player was heard on, so the link opens.
+**Players on the network** (**Setup › Decks**, or click **Decks** in the signal chain) lists the Engine DJ players this computer hears, with model, board, firmware and address, and a **Web console** link to each player's EngineX console (port 8080). Players announce themselves about once a second (StageLinq discovery, UDP 51337); the viewer only listens. Without a DHCP server on the network, players pick a new 169.254 address after a restart, and this list follows them. On a Mac that is on Wi-Fi and cabled to the players at the same time, macOS would send those addresses over Wi-Fi; the viewer sends one empty packet over the cable a player was heard on, so the link opens.
 
 ### How light is drawn
 
@@ -188,9 +202,11 @@ The manual gives no spread while the lenses rotate, so the viewer draws the turn
 
 ## Rehearse a track in 3D
 
-1. Choose **Rehearse → Open track…** and pick a local recording. You can select its Lightstage design file alongside it or drop both onto the stage. A previously saved timeline takes precedence. **Open prepared show…** appears when the viewer has a recording and design configured together.
+The track rehearsal sits at the bottom of **Program**. Section, show, cue, markers, Lexicon and navigation fold into a drawer above the waveform; it opens while the pointer or keyboard is in the panel, while you edit a marker, or always with **Keep tools open**.
+
+1. Choose **Program → Open track…** and pick a local recording. You can select its Lightstage design file alongside it or drop both onto the stage. A previously saved timeline takes precedence. **Open prepared show…** appears when the viewer has a recording and design configured together.
 2. Click the waveform or play to the start of a section. Choose **Section**, **Show**, and **Cue**, then click **Add at playhead**. Use **Studio cues** for a first rehearsal offline. When connected, the show menu also lists the shows saved on Maestro.
-3. Add markers for the build-up, break and drop. Play through them or scrub backwards. Each marker selects its cue from that point until the next marker. Before the first marker, the stage is dark. Place a marker at 0:00 for an opening look.
+3. Add markers for the build-up, break and drop. Play through them or scrub backwards. Each marker selects its cue from that point until the next marker. Before the first marker the stage is dark; with no track loaded it shows the cue in the editor. Place a marker at 0:00 for an opening look.
 4. Click a marker below the waveform to jump to it. **Update marker** saves its section and cue. **Move here** moves the selected marker to the playhead. **Delete** removes it.
 5. Check the estimated **BPM** and use **Set beat 1 here** on a downbeat to line up the grid and marker snapping. The lights respond to the recording itself.
 
@@ -211,7 +227,7 @@ Use **Prev** and **Next** to step between markers. Click the current cue name to
 
 The melodic design reserves broad moving heads for the releases. Breaks retain an environmental wash, builds open the PARs, and the strongest proposed return gets a colour accent. The progressive design uses a beat-driven PAR chase. **Cues from selected show** ranks the actual cues by their zone brightness, intensity and motion. These are starting points for your review. A shared track design opens locally and can also carry entirely new cue snapshots.
 
-Open the signal menu and expand **Signal diagnostics** to check the Stage, controller, input, selected fixture and placement. In **Art-Net in**, the frame age measures time since the receiver accepted a packet for the chosen stream. Fullscreen keeps the active Stage, signal and controller Preview visible. The fixture placement list includes the reported mode and DMX address range.
+Open **Setup › Signal** and expand **Signal diagnostics** to check the Stage, controller, input, selected fixture and placement. In **Art-Net in**, the frame age measures time since the receiver accepted a packet for the chosen stream. Fullscreen keeps the active Stage, signal and controller Preview visible. The fixture placement list includes the reported mode and DMX address range.
 
 During rehearsal, fixtures with **Audio Reactivity** enabled respond to measured bass transients and sustained energy from the recording. **Beam**, **Dance** and other rhythmic patterns emphasize the kick. Softer washes follow the slower energy envelope. Scrubbing or looping the same passage replays the same accents. This is a preview of the lighting response. Use **Art-Net in** to see the frames Maestro actually sends.
 
@@ -219,31 +235,35 @@ During rehearsal, fixtures with **Audio Reactivity** enabled respond to measured
 
 **From a Lexicon playlist.** With Lexicon connected, Rehearse shows a **Lexicon · Lightstage…** menu next to **Open track…**. It lists the tracks of the playlist named by `--lexicon-playlist` (default *Lightstage*); make that playlist in Lexicon and drag the tracks you want to light into it. Choose a track: the viewer reads its audio file from disk and loads Lexicon's beatgrid and hot cues straight away. The menu searches as you type. Under **Switch playlist** at the bottom you can choose any other playlist or smartlist; this browser remembers it. A track whose file is not on this computer is greyed out, and the menu names the drive that is not connected. The viewer only serves audio files of tracks in the chosen playlist.
 
-**The music plays in Lexicon.** A track you choose from that menu is loaded into Lexicon's own player, so you hear it where you always do, and Maestro can hear the same output. The label **Playing in Lexicon** shows this. Rehearse follows Lexicon's position (within about a tenth of a second) and drives the timeline and the lights from it; the viewer keeps the file loaded only for the waveform and its analysis, with its own sound off. Play and pause in Rehearse or the dock, seeking on the waveform, hot cue pads and the transition loop all steer Lexicon's player; play, pause or seek in Lexicon and Rehearse follows. If Lexicon loads another track, Rehearse stops following and says so; choose the track again to follow it. Leaving Rehearse pauses Lexicon. A file you open with **Open track…** still plays in the viewer itself.
+**The music plays in Lexicon.** A track you choose from that menu is loaded into Lexicon's own player, so you hear it where you always do, and Maestro can hear the same output. The label **Playing in Lexicon** shows this. Rehearse follows Lexicon's position (within about a tenth of a second) and drives the timeline and the lights from it; the viewer keeps the file loaded only for the waveform and its analysis, with its own sound off. Play and pause in Rehearse or **Setup › Maestro**, seeking on the waveform, hot cue pads and the transition loop all steer Lexicon's player; play, pause or seek in Lexicon and Rehearse follows. If Lexicon loads another track, Rehearse stops following and says so; choose the track again to follow it. Leaving Rehearse pauses Lexicon. A file you open with **Open track…** still plays in the viewer itself.
 
 **A file you open yourself.** Open the audio in Rehearse, select that recording in Lexicon, and choose **Use Lexicon grid & hot cues**. The viewer checks filename, file size when supplied and duration. The source label shows **Incoming** for a record still in Lexicon’s preparation queue. **Refresh from Lexicon** reads the same record after pad or grid edits. Imported pads jump straight to their position while retaining play or pause. Their letters appear on the waveform alongside your lighting markers. Imported tempo changes drive the grid, beat snapping and the two-bar transition loop. Editing BPM or choosing **Set beat 1 here** switches to a manual grid. Refresh to use Lexicon again. Exporting a track design includes its library preparation for offline rehearsal.
 
 ### Record and replay a Maestro passage
 
-In the signal menu (the live status chip), select **Art-Net in**, choose the sender and universe, then open **Art-Net Record & Replay**. **Record this stream** records the received frames at packet arrival. Press **Stop recording → Review capture** to replay, pause or seek and inspect the fixtures in 3D. **Save capture** downloads it for another session. **Open capture…** requires the same Stage and channel patch. **More** (⋯) has **Open capture…** and **Review last capture** too; both open the signal menu afterwards, where you play, seek and save. You can change the camera and the placement. Recording stops at ten minutes or 30,000 frames. Replay has its own clock and indicates a signal gap once a stream has been silent for three seconds. Captures contain lighting data.
+In **Setup › Signal** (or click **Art-Net** in the signal chain), select **Art-Net in**, choose the sender and universe, then open **Art-Net Record & Replay**. **Record this stream** records the received frames at packet arrival. Press **Stop recording → Review capture** to replay, pause or seek and inspect the fixtures in 3D. **Save capture** downloads it for another session. **Open capture…** requires the same Stage and channel patch. **Setup › Files and support** and **⌘K** have **Open capture…** and **Review last capture** too; you play, seek and save under **Setup › Signal**. You can change the camera and the placement. Recording stops at ten minutes or 30,000 frames. Replay has its own clock and indicates a signal gap once a stream has been silent for three seconds. Captures contain lighting data.
 
 ## Music, Lexicon and haze
 
-- **Music → Maestro** in the dock plays a local file through this computer's output. The play button chooses a file the first time; click the track name for its position and to choose another file. Patch that output to Maestro's Line In for audio-reactive cues.
-- The **link** button next to Load Show assigns the chosen show to a Lexicon track: connect Lexicon, search or use the selected track, then **Assign show to track**. The viewer writes a `[licht:…]` marker in the track comment and a tag in the MaestroDMX category.
-- **Preview haze** (in the View popover, the chip at the bottom left of the stage) only changes how visible the beams are in the viewer. It does not control a fog machine (Maestro calls that Fog).
+- **Music to Maestro** (in Setup) plays a local file through this computer's output. The play button chooses a file the first time; click the track name for its position and to choose another file. Patch that output to Maestro's Line In for audio-reactive cues.
+- The **link** button next to Load Show (in **Setup › Maestro**) assigns the chosen show to a Lexicon track: connect Lexicon, search or use the selected track, then **Assign show to track**. The viewer writes a `[licht:…]` marker in the track comment and a tag in the MaestroDMX category.
+- **Preview haze** (in the View popover, the chip at the bottom right of the stage) only changes how visible the beams are in the viewer. It does not control a fog machine (Maestro calls that Fog).
 
 ## Keyboard and mouse
 
 | Action | How |
 | --- | --- |
+| Live, Program, Setup | L, P, S |
+| Front, Plan, 3D | 1, 2, 3 |
+| Show view (fullscreen without controls) | F; Esc leaves it |
+| Search everything | ⌘K / Ctrl+K |
 | Context menu on the selected fixture | Right-click, or ⇧F10 / the context-menu key with the stage focused |
 | Walk in 3D | Arrow keys with the stage focused (in fullscreen or with hidden panels, ← → step cues; ↑ ↓ still walk) |
 | Previous / next cue in fullscreen or with hidden panels | ← / →, or Page Up / Page Down (presentation clicker); Home / End for the first / last cue |
 | Dropdown lists | Space, Enter or ↓ to open; arrows, Enter, Escape; type to jump |
 | Palette picker | Type to search; ↑↓ by row, ←→ by card, Enter to choose |
 | Close a menu or popover | Escape or click outside |
-| Open the signal menu, View popover or More menu | Tab to the chip or button, then Enter or Space |
+| Open a Setup step or the View popover | Tab to it, then Enter or Space |
 | Bring hidden panels back | Escape |
 | Place without snapping | Hold ⌥ Option (Alt) while dragging |
 | Turn a fixture / its group | Shift-drag / Shift+⌥-drag on the floor plan in Edit layout |

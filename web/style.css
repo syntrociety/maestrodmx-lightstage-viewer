@@ -68,7 +68,6 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: defaul
 .load input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 button.primary {
   background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700;
-  box-shadow: 0 0 22px rgba(215, 255, 60, 0.28);
 }
 button.primary:hover:not(:disabled) { background: #e6ff86; }
 .iconButton {
@@ -130,7 +129,7 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
   font: 600 12px var(--mono); letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap;
 }
 #status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
-#status::before { content: ""; display: inline-block; vertical-align: 1px; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
+#status::before { content: ""; display: inline-block; vertical-align: 1px; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; } /* unslop-ignore: signal lamp */
 #status[data-state="live"] { color: var(--accent); }
 #status[data-state="waiting"] { color: var(--warn); }
 #status[data-state="demo"] { color: #8fd3ff; }
@@ -229,15 +228,15 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
 .crossY { top: 50%; left: 0; right: 0; height: 1px; }
 .aimDot {
   position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; transform: translate(-50%, -50%);
-  border-radius: 50%; border: 2px solid var(--accent); box-shadow: 0 0 12px var(--accent);
+  border-radius: 50%; border: 2px solid var(--accent); box-shadow: 0 0 12px var(--accent); /* unslop-ignore: aim target over the stage */
 }
 .aimText { position: absolute; left: 8px; bottom: 6px; font: 10.5px var(--mono); color: var(--muted); }
 .outputTile {
   display: flex; flex-direction: column; justify-content: space-between; padding: 12px; border-radius: 12px;
   background: #1a2024; border: 1px solid var(--line); transition: background 0.2s, box-shadow 0.2s;
 }
-.outputTile .eyebrow { color: rgba(255, 255, 255, 0.9); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
-.outputTile strong { font-size: 28px; line-height: 1; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.outputTile .eyebrow { color: rgba(255, 255, 255, 0.9); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); } /* unslop-ignore: legible over the stage */
+.outputTile strong { font-size: 28px; line-height: 1; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); } /* unslop-ignore: legible over the stage */
 #patchInfo { white-space: pre-line; }
 #channels {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px;
@@ -467,8 +466,8 @@ canvas.editing:active, canvas.perspective:active { cursor: grabbing; }
 
 /* Maestro connection lamp */
 .lampDot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
-.lamp[data-state="on"] .lampDot { background: #46e08a; box-shadow: 0 0 6px #46e08a, 0 0 14px rgba(70, 224, 138, 0.6); }
-.lamp[data-state="off"] .lampDot { background: #ff5b4f; box-shadow: 0 0 10px rgba(255, 91, 79, 0.7); }
+.lamp[data-state="on"] .lampDot { background: #46e08a; box-shadow: 0 0 6px #46e08a, 0 0 14px rgba(70, 224, 138, 0.6); } /* unslop-ignore: signal lamp */
+.lamp[data-state="off"] .lampDot { background: #ff5b4f; box-shadow: 0 0 10px rgba(255, 91, 79, 0.7); } /* unslop-ignore: signal lamp */
 .lamp[data-state="checking"] .lampDot { animation: lampPulse 1.2s ease-in-out infinite; }
 @keyframes lampPulse { 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .lamp[data-state="checking"] .lampDot { animation: none; } }
@@ -583,8 +582,8 @@ input, textarea { caret-color: var(--accent); }
 @keyframes fadeIn { from { opacity: 0; } }
 @keyframes toastIn { from { opacity: 0; transform: translate(-50%, -10px); } }
 @keyframes dialogIn { from { opacity: 0; transform: translateY(8px) scale(0.97); } }
-@keyframes breathe { 50% { box-shadow: 0 0 4px #46e08a, 0 0 18px rgba(70, 224, 138, 0.85); } }
-@keyframes livePulse { 0%, 100% { box-shadow: 0 0 10px currentColor; } 50% { box-shadow: 0 0 2px currentColor; } }
+@keyframes breathe { 50% { box-shadow: 0 0 4px #46e08a, 0 0 18px rgba(70, 224, 138, 0.85); } } /* unslop-ignore: signal lamp */
+@keyframes livePulse { 0%, 100% { box-shadow: 0 0 10px currentColor; } 50% { box-shadow: 0 0 2px currentColor; } } /* unslop-ignore: live signal */
 
 /* Every control eases its colours; buttons give a little under the finger. */
 button, select, summary, .load, .iconButton, input[type="checkbox"], .zoneButton, .cueItem, .tag, .chip {
@@ -592,8 +591,6 @@ button, select, summary, .load, .iconButton, input[type="checkbox"], .zoneButton
     box-shadow 0.2s var(--ease), transform 0.12s var(--ease), opacity 0.16s var(--ease);
 }
 button:active:not(:disabled), .load:active, summary:active, .zoneButton:active { transform: scale(0.97); }
-button.primary:hover:not(:disabled) { box-shadow: 0 0 30px rgba(215, 255, 60, 0.42); }
-.switch button[aria-pressed="true"] { box-shadow: 0 0 18px rgba(215, 255, 60, 0.25); }
 
 /* Popovers, toasts and the confirm dialog arrive softly. */
 details.popover[open] > .popPanel { animation: popIn 0.18s var(--ease-out); transform-origin: top right; }
@@ -618,7 +615,6 @@ details.popover.up[open] > .popPanel { animation-name: popUp; transform-origin: 
 
 /* Lists respond to the pointer. */
 .zoneButton:hover:not(:disabled) { transform: translateX(2px); }
-.zoneButton[aria-pressed="true"] { box-shadow: 0 0 20px rgba(215, 255, 60, 0.12); }
 .zoneSwatch { transition: background 0.4s var(--ease), box-shadow 0.4s var(--ease); }
 .cueItem:hover:not(:disabled) { background-color: rgba(255, 255, 255, 0.05); transform: translateX(2px); }
 .cueItem .playing { display: inline-block; animation: livePulse 1.6s ease-in-out infinite; color: var(--accent); border-radius: 50%; }
@@ -1067,7 +1063,7 @@ details.placement[open] { padding-bottom: 14px; }
 .lexiconListening { flex: none; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(215, 255, 60, 0.4); color: var(--accent); background: var(--accent-wash); font: 600 11px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; }
 
 /* Players on the network (signal menu) */
-.playerCount:not(:empty) { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--accent-wash); color: var(--accent); font: 600 11px var(--mono); }
+.playerCount:not(:empty) { margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: var(--accent-wash); color: var(--accent); font: 600 11px var(--mono); }
 .playerList { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 .playerList li { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 2px 10px; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,.04); }
 .playerList li b { font-weight: 600; }
@@ -1076,3 +1072,158 @@ details.placement[open] { padding-bottom: 14px; }
 .playerList a { grid-column: 3; grid-row: 1 / 3; align-self: center; font-size: 12.5px; color: var(--accent); }
 .playerList li.other { opacity: .7; }
 #playerHint { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+
+/* ===== Shell: Live, Program and Setup over one stage =====
+   Lime marks live signal, what plays and the one primary action; glow only where light or
+   signal is live. The stage stays the brightest thing on the screen. */
+.shell .viewSwitch, .shell #signalMenu, .shell #edit, .shell #togglePanels, .shell #stageFullscreen,
+.shell #moreMenu, .shell .hudDock, .shell .hudLeft, .shell .cueOverlayStep { display: none !important; }
+.shell .eyebrow { font: 600 12px/1.3 var(--sans); letter-spacing: 0; text-transform: none; }
+
+/* Top bar: brand · modes · signal chain */
+.shell .hudTop { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; transition: opacity 0.5s; }
+.shell .hudTop > .modeSwitch { justify-self: center; }
+.shell .hudTop > .brand { justify-self: start; }
+.shell .topActions { justify-self: end; }
+.modeSwitch { height: var(--bar); }
+.modeSwitch button { height: 40px; min-height: 40px; padding: 0 18px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; }
+body.shell .hudTop #modeSwitch.modeSwitch button[aria-pressed="true"] { background: var(--ink); color: #0b0e10; font-weight: 600; box-shadow: none; }
+.todoDot { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); flex: none; }
+.chain { display: flex; align-items: center; height: var(--bar); padding: 0 5px; border-radius: 14px; }
+.chain .node { display: flex; align-items: center; gap: 8px; height: 40px; min-height: 40px; padding: 0 11px; border-color: transparent; background: transparent; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.chain .node:hover { background: var(--control-hover); }
+.chain .node b { color: var(--ink); font-weight: 600; }
+.chain .node .val { font: 11.5px var(--mono); max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+.chain .lampDot { width: 8px; height: 8px; border-radius: 50%; background: #48504d; flex: none; }
+.chain .node[data-tone="on"] .lampDot { background: var(--accent); box-shadow: 0 0 9px var(--accent); }
+.chain .node[data-tone="warn"] { background: var(--warn-wash); color: var(--warn); }
+.chain .node[data-tone="warn"] b { color: var(--warn); }
+.chain .node[data-tone="warn"] .lampDot { background: var(--warn); box-shadow: 0 0 9px var(--warn); }
+.chain .link { width: 12px; height: 1px; flex: none; background: repeating-linear-gradient(90deg, #48504d 0 3px, transparent 3px 6px); }
+.chain .link[data-tone="on"] { background: rgba(215, 255, 60, 0.45); }
+.chain .link[data-tone="warn"] { background: repeating-linear-gradient(90deg, var(--warn) 0 3px, transparent 3px 6px); }
+@media (max-width: 1500px) { .shell .brand > strong, .shell .brand > .divider, .shell #stageSource { display: none; } }
+
+/* Live: a compact strip at the bottom left, off the dance floor */
+.nowStrip { position: fixed; z-index: 5; left: var(--gap); bottom: var(--gap); width: min(600px, calc(100vw - 520px)); padding: 12px 16px; border-radius: 16px; display: grid; gap: 8px; background: var(--glass-strong); transition: opacity 0.5s, background 0.5s; }
+.shell:not(.mode-live) .nowStrip, :is(.panelsHidden, .stageFullscreenFallback) .nowStrip { display: none; }
+.nowTop { display: flex; align-items: flex-end; gap: 16px; min-width: 0; }
+.nowCue { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.nowEyebrow { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nowName { font-size: 38px; line-height: 1; letter-spacing: -0.035em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nowName.enter { animation: nowIn 0.45s var(--ease-out); }
+@keyframes nowIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.nowNext { text-align: right; flex: none; display: grid; gap: 2px; padding-bottom: 3px; font-size: 12px; color: var(--muted); }
+.nowNext b { font-size: 15px; color: var(--soft); }
+.nowHint { font-size: 12.5px; color: var(--muted); }
+.nowHint:empty { display: none; }
+.nowZones .zoneList { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+.nowZones .zoneButton { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 8px auto; gap: 4px 6px; min-height: 0; height: auto; padding: 0; border: 0; background: transparent; }
+.nowZones .zoneButton:hover:not(:disabled), .nowZones .zoneButton[aria-pressed="true"] { background: transparent; box-shadow: none; }
+.nowZones .zoneButton[aria-pressed="true"] .zoneName { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.nowZones .zoneName { grid-row: 1; grid-column: 1 / -1; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nowZones .zoneCount { display: none; }
+.nowZones .zoneSwatch { grid-row: 2; grid-column: 1 / -1; width: 100%; height: 8px; border-radius: 2px; box-shadow: none !important; }
+.nowZones .zoneLook { grid-row: 3; grid-column: 1 / -1; font: 11px var(--sans); color: var(--muted); }
+
+.shell .hudCamera { left: auto; right: var(--gap); bottom: var(--gap); max-width: none; flex-wrap: nowrap; transition: opacity 0.5s; }
+.camSwitch { height: 48px; padding: 4px; }
+.camSwitch button { height: 38px; min-height: 38px; padding: 0 13px; font-size: 13px; }
+.shell .camSwitch button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.14); color: var(--ink); font-weight: 600; }
+.shell .viewChip { height: 48px; }
+.shell.mode-live.idle .hudTop, .shell.mode-live.idle .hudCamera { opacity: 0; }
+/* The camera sits bottom right in Live and Setup, so its view settings open towards the left. */
+.shell:not(.mode-program) .viewMenu .popPanel { left: auto; right: 0; }
+.shell:not(.mode-program) details.viewMenu[open] > .popPanel { transform-origin: bottom right; }
+.shell.mode-live.idle .nowStrip { opacity: 0.72; background: rgba(8, 10, 12, 0.45); }
+.shell.mode-live .hudRight, .shell.mode-setup .hudRight { display: none; }
+.shell.mode-live:not(.inspecting) #landing { display: none !important; }
+.shell.mode-live.inspecting .hudRight, .shell.mode-setup.layoutEditing .hudRight { display: block; }
+.closeInspector { display: none; }
+.shell.mode-live .closeInspector { display: inline-grid; position: absolute; top: 12px; right: 12px; z-index: 2; width: 32px; height: 32px; min-height: 32px; font-size: 18px; }
+.shell.mode-live .hudRight .panelHeading { padding-right: 40px; }
+/* Without the dock the fixture and layout panels reach down to the camera buttons. */
+.shell:is(.mode-live, .mode-setup) .hudRight { max-height: calc(100dvh - var(--top) - var(--gap) - 60px); }
+
+/* Program: cue list · stage · cue editor, the track rehearsal underneath */
+.shell.mode-program .cueWorkspace { grid-template-columns: 300px minmax(0, 1fr) 420px; bottom: calc(var(--rehearsal-height, 200px) + 2 * var(--gap)); pointer-events: none; }
+.shell.mode-program .cueWorkspace > * { pointer-events: auto; }
+.shell.mode-program .cueEditor { grid-column: 3; }
+.shell.mode-program .stageViewport::after { opacity: 0; }
+.shell.mode-program.cueMode .stageViewport { top: var(--top); left: calc(300px + 2 * var(--gap)); right: calc(420px + 2 * var(--gap)); bottom: calc(var(--rehearsal-height, 200px) + 2 * var(--gap)); border-radius: 16px; overflow: hidden; border: 1px solid var(--line); }
+.shell.mode-program .hudCamera { display: flex; right: auto; left: calc(var(--gap) + 12px); bottom: calc(var(--rehearsal-height, 200px) + 2 * var(--gap) + 12px); }
+.shell.mode-program.cueMode .hudCamera { left: calc(300px + 2 * var(--gap) + 12px); }
+.shell.mode-program .cueEditor .zoneGrid { grid-template-columns: 1fr; }
+
+/* Setup: a checklist from cable to layout */
+.setupPanel { position: fixed; z-index: 5; top: var(--top); left: var(--gap); bottom: var(--gap); width: 400px; padding: 20px; overflow: auto; display: grid; gap: 10px; align-content: start; background: var(--glass-strong); }
+.setupPanel h2 { font-size: 26px; letter-spacing: -0.03em; }
+.checklist { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.step { border: 1px solid var(--line); border-radius: 13px; background: rgba(255, 255, 255, 0.025); }
+.step > summary { display: grid; grid-template-columns: 28px 1fr; align-items: center; gap: 12px; padding: 11px 13px; list-style: none; }
+.step > summary::-webkit-details-marker { display: none; }
+.step > summary::before { content: none !important; }
+.step .num { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font: 700 12px var(--mono); color: var(--muted); border: 1px solid var(--line-strong); }
+.step[data-state="done"] .num { border-color: transparent; background: rgba(215, 255, 60, 0.16); color: var(--accent); }
+.step[data-state="todo"] .num { border-color: var(--warn); color: var(--warn); }
+.stepText { display: grid; gap: 2px; min-width: 0; }
+.stepText b { font-size: 15px; }
+.stepText .sub { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step[data-state="todo"] .sub { color: var(--warn); }
+.stepBody { display: grid; gap: 10px; padding: 0 13px 14px 53px; min-width: 0; }
+.stepBody > * { min-width: 0; }
+#setupDecks > #playersOnNetwork > summary { display: none; }
+.setupPanel .popover.inline > summary { display: inline-flex; }
+.setupPanel .popover.inline { min-width: 0; max-width: 100%; }
+.setupPanel .popover.inline[open] { flex: 1 1 100%; }
+.setupPanel .popover.inline > .popPanel { position: static; width: auto; max-width: 100%; margin-top: 8px; box-shadow: none; }
+.setupPanel .controlRow { flex-wrap: wrap; height: auto; }
+.setupPanel .dockGroup { grid-template-rows: auto auto; }
+.setupPanel .joined { flex: 1 1 100%; width: 100%; }
+.setupPanel .joined > select, .setupPanel #maestroShow { flex: 1 1 auto; width: auto; min-width: 0; }
+.setupPanel .joined > :not(select) { flex: none; }
+.setupPanel .menuItem { width: 100%; }
+
+/* ⌘K */
+.palette { position: fixed; inset: 0; z-index: 40; display: grid; justify-items: center; align-items: start; padding-top: 14vh; background: rgba(0, 0, 0, 0.45); }
+.paletteBox { width: min(620px, calc(100vw - 32px)); padding: 0; border-radius: 18px; overflow: hidden; background: var(--glass-strong); box-shadow: 0 40px 120px rgba(0, 0, 0, 0.7); }
+#paletteInput { width: 100%; min-height: 0; padding: 18px 20px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; font-size: 17px; }
+#paletteInput:focus-visible { outline: none; }
+#paletteList { list-style: none; margin: 0; padding: 8px; max-height: 46vh; overflow: auto; }
+#paletteList li { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 9px; cursor: pointer; }
+#paletteList li .group { width: 72px; flex: none; font-size: 12px; color: var(--muted); }
+#paletteList li kbd { margin-left: auto; font: 600 11px var(--mono); padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line-strong); color: var(--soft); }
+#paletteList li[aria-selected="true"] { background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 0 0 1px var(--line-strong); }
+#paletteList li.empty { color: var(--muted); cursor: default; }
+.paletteFoot { display: flex; gap: 18px; padding: 9px 18px; border-top: 1px solid var(--line); color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .nowName.enter { animation: none; } .nowStrip, .shell .hudTop, .shell .hudCamera { transition: none; } }
+
+/* Program: the rehearsal tools fold into a drawer above the waveform */
+.rehearsalMore { display: grid; gap: 10px; min-width: 0; }
+.rehearsalPin { display: none; }
+.shell.mode-program .rehearsalPin { display: inline-flex; align-items: center; margin-left: auto; flex: none; white-space: nowrap; }
+.shell.mode-program .rehearsalPin[aria-pressed="true"] { color: var(--ink); border-color: var(--line-strong); }
+.shell.mode-program:not(.rehearsalPinned) .rehearsalMore {
+  position: absolute; left: 0; right: 0; bottom: 100%; padding: 12px 18px;
+  border-bottom: 8px solid transparent; background-clip: padding-box; border-radius: 18px;
+  background-color: var(--glass-strong); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.45);
+  opacity: 0; transform: translateY(6px); pointer-events: none; transition: opacity 0.18s, transform 0.18s var(--ease-out);
+}
+.shell.mode-program:not(.rehearsalPinned) .rehearsalPanel:is(:hover, :focus-within, .showMore) .rehearsalMore { opacity: 1; transform: none; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .shell.mode-program .rehearsalMore { transition: none; } }
+/* Program: a compact cue head, so the zones get the room */
+.shell.mode-program .cueEditor { gap: 12px; padding: 14px 16px; }
+.shell.mode-program .cueHead { gap: 10px; }
+.shell.mode-program .cueTitle { width: 100%; }
+.shell.mode-program .cueNameField { flex: 1; }
+.shell.mode-program .cueTitle button { min-height: 40px; height: 40px; }
+.shell.mode-program .cueNameField input { height: 40px; }
+.shell.mode-program .cueTiming { display: grid; grid-template-columns: 1.15fr 1fr 0.8fr 0.8fr; gap: 6px; width: 100%; }
+.shell.mode-program .cueTiming .field { font-size: 11.5px; min-width: 0; }
+.shell.mode-program .cueTiming select, .shell.mode-program .cueTiming input { width: 100%; height: 36px; min-height: 36px; padding: 0 8px; font-size: 13px; line-height: 34px; }
+.shell.mode-program .cueTiming #cueDurationField:not([hidden]) { grid-column: span 1; }
+/* Show view: only the stage, the Stage summary and the way back */
+.shell:is(.panelsHidden, .stageFullscreenFallback) :is(#chain, #paletteButton, #modeSwitch) { display: none !important; }
+.shell:is(.panelsHidden, .stageFullscreenFallback).idle #showViewButton { opacity: 0; }
+.shell #showViewButton { transition: opacity 0.5s; }

@@ -128,3 +128,41 @@ class BrowserBoundaryTests(unittest.TestCase):
         handler.headers["Content-Length"] = str(13 * 1024 * 1024)
         handler.do_POST()
         handler.send_error.assert_called_once_with(413)
+
+
+class ShellTests(unittest.TestCase):
+    """The modes shell moves existing controls; a missing file or id breaks the page silently."""
+
+    def test_every_module_the_page_imports_is_served(self):
+        import re
+        from pathlib import Path
+        import viewer
+        web = Path(__file__).with_name("web")
+        pending, seen = ["app.js"], set()
+        while pending:
+            name = pending.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            self.assertIn("/" + name, viewer.ASSETS, name + " is imported but not served")
+            for a, b in re.findall(r'from "\./([\w.-]+\.js)"|import "\./([\w.-]+\.js)"', (web / name).read_text()):
+                pending.append(a or b)
+        self.assertIn("shell.js", seen)
+
+    def test_shell_finds_every_element_it_uses(self):
+        import re
+        from pathlib import Path
+        web = Path(__file__).with_name("web")
+        ids = set(re.findall(r'id="([\w-]+)"', (web / "index.html").read_text()))
+        used = set(re.findall(r'el\("([\w-]+)"\)', (web / "shell.js").read_text()))
+        self.assertFalse(used - ids, "shell.js uses ids missing from index.html")
+
+    def test_signal_chain_opens_existing_setup_steps(self):
+        import re
+        from pathlib import Path
+        page = (Path(__file__).with_name("web") / "index.html").read_text()
+        chain = re.search(r'<div id="chain".*?</div>', page, re.S).group(0)
+        targets = set(re.findall(r'data-step="([\w-]+)"', chain))
+        steps = set(re.findall(r'<details class="step"[^>]*data-step="([\w-]+)"', page))
+        self.assertTrue(targets)
+        self.assertFalse(targets - steps, "a chain node opens a Setup step that does not exist")

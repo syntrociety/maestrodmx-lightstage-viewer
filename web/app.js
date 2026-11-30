@@ -6,6 +6,7 @@ import "./showlink.js";
 import { stepCue } from "./maestro.js";
 import "./cues.js";
 import "./players.js";
+import "./shell.js";
 import { mergeStage, fromMaestro, liveOutput, simulationEnabled, stageLayoutKey } from "./stagelink.js";
 import { cueLook, lookToSlots, stageArea, moverTarget, aimAt, withinLimits } from "./simulate.js";
 import { isCs1000Mk3, modelOf, draw2D, artSVG, MODELS, sharkMeaning, outputOf } from "./models.js";
@@ -1101,6 +1102,8 @@ function simulationSource() {
   }
   return null;
 }
+// Program with the cue editor open and no rehearsal track playing a marker.
+const programIdle = () => mode === "rehearsal" && !rehearsalFrame?.cue && !!shared.editing && document.body.classList.contains("mode-program");
 function simulationLabel() {
   const source = simulationSource();
   return "Simulation" + (source ? " · " + source.label : "");
@@ -1150,8 +1153,10 @@ function demoValues(f, i, t, source = simulationSource(), rhythm = null) {
 function values(f, i) {
   if (f.enabled === false) return [];
   if (mode === "rehearsal") {
-    if (!rehearsalFrame?.cue || !simulationEnabled(rig, f)) return [];
-    return demoValues(f, i, rehearsalFrame.elapsed, rehearsalFrame.cue, rehearsalFrame);
+    if (!simulationEnabled(rig, f)) return [];
+    if (rehearsalFrame?.cue) return demoValues(f, i, rehearsalFrame.elapsed, rehearsalFrame.cue, rehearsalFrame);
+    // In Program without a track the stage shows the cue in the editor, as Show did before.
+    return programIdle() ? demoValues(f, i, demoTime) : [];
   }
   if (mode === "demo") return simulationEnabled(rig, f) ? demoValues(f, i, demoTime) : [];
   if (fromMaestro(rig) && (f.universe !== frameUniverse || f.output !== frameOutput)) return [];
@@ -1286,12 +1291,12 @@ function paint(ms) {
     frame = recorded?.slots || []; frameUniverse = recorded?.universe ?? null;
     frameOutput = liveOutput(rig, frameUniverse); fresh = !!recorded?.slots && frameOutput !== null;
   }
-  if (!paused && mode === "demo")
+  if (!paused && (mode === "demo" || programIdle()))
     demoTime += Math.min(0.08, (ms - lastTick) / 1000);
   lastTick = ms;
   // Behind the Show workspace the stage is dimmed and mostly covered: about 12 frames a second is
   // enough there, and leaves the editor responsive. The clocks above keep running at full rate.
-  if (document.body.classList.contains("cueMode") && ms - lastStageDraw < 80) return;
+  if (document.body.classList.contains("cueMode") && !document.body.classList.contains("mode-program") && ms - lastStageDraw < 80) return;
   lastStageDraw = ms;
   const rect = canvas.getBoundingClientRect(),
     dpr = Math.min(2, devicePixelRatio || 1);
@@ -1706,7 +1711,7 @@ function measureInsets() {
       ? node.getBoundingClientRect()
       : null;
   };
-  const left = box(".hudLeft"), right = box(".hudRight"), top = box(".hudTop"), dock = box(".hudDock");
+  const left = box(".hudLeft") || box("#setupPanel"), right = box(".hudRight"), top = box(".hudTop"), dock = box(".hudDock") || box("#nowStrip");
   return {
     l: left ? Math.max(0, left.right - c.left + 12) : 0,
     r: right ? Math.max(0, c.right - right.left + 12) : 0,
@@ -2028,7 +2033,8 @@ shared.events.addEventListener("zone-select", (event) => {
   if (i >= 0) select(i);
 });
 shared.events.addEventListener("cue-mode", (event) => {
-  if (event.detail && mode === "rehearsal") setMode(previousSignal);
+  // In Program the cue editor and the track rehearsal share the screen.
+  if (event.detail && mode === "rehearsal" && !document.body.classList.contains("mode-program")) setMode(previousSignal);
   document.body.classList.toggle("cueMode", event.detail);
 });
 try {
