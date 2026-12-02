@@ -1,8 +1,8 @@
 import { optics } from "./fixture.js";
 import { fromMaestro } from "./stagelink.js";
-import { types, world, headingToFloor, inwardSign, laserPitch, wrapHeading } from "./layout.js";
+import { releaseMounted, types, world, headingToFloor, inwardSign, laserPitch, wrapHeading } from "./layout.js";
 import { addTruss } from "./truss.js";
-import { drumRiser, stageDeck } from "./platform.js";
+import { addDefaultStage, drumRiser, stageDeck } from "./platform.js";
 
 const el = (id) => document.getElementById(id);
 const round = (n) => Math.round(n * 100) / 100;
@@ -434,6 +434,10 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     if (rig.structures.length >= 100) return;
     if (type === "truss" || type === "stage" || type === "riser") {
       const s = type === "stage" ? stageDeck(rig) : type === "riser" ? drumRiser(rig) : addTruss(rig);
+      if (!s) {
+        el("saved").textContent = "That piece does not fit in the layout.";
+        return;
+      }
       rig.structures.push(s);
       if (type === "truss") {
         rig.showScenery = true;
@@ -499,10 +503,22 @@ export function createEditor({ getRig, getSelected, selectFixture, save, refresh
     f.position.x = Math.min(100, f.position.x + 0.4);
     appendFixture(f);
   };
+  el("addDefaultStage").onclick = () => {
+    const rig = getRig();
+    if (!addDefaultStage(rig)) {
+      el("saved").textContent = "The default stage is already here, or it does not fit.";
+      return;
+    }
+    const scenery = el("showScenery");
+    scenery.checked = true;
+    scenery.dispatchEvent(new Event("change"));
+    save({ grab: false });
+  };
   el("remove").onclick = () => {
     const s = structure(),
       rig = getRig();
     if (!s) return;
+    releaseMounted(rig, s);
     rig.structures = rig.structures.filter((other) => other !== s);
     selectFixture(getSelected());
     save();

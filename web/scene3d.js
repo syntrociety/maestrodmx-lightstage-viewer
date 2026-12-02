@@ -1,6 +1,6 @@
 import { boothGear, laserPitch, standGeometry, TOTEM_PLATE, world } from "./layout.js";
 import { trussBox, trussFrame } from "./truss.js";
-import { platformBase } from "./platform.js";
+import { platformBase, platformTops } from "./platform.js";
 import { basePitch, lightOf, mountAxes, optics, photometry } from "./fixture.js";
 import { modelOf, outputOf, sharkBeam, sharkZoom } from "./models.js";
 
@@ -179,7 +179,7 @@ export function section(p, ends, plane) {
 }
 // The first floor or wall a ray from p along d meets: { t, point, plane }, or null when it
 // leaves the room (above the walls, out of the open front, or never comes down).
-export function rayExit(p, d, room, walls = true) {
+export function rayExit(p, d, room, walls = true, tops = []) {
   let best = null;
   for (const plane of [room.floor, ...(walls ? room.walls : [])]) {
     const along = dot(d, plane.n);
@@ -187,10 +187,26 @@ export function rayExit(p, d, room, walls = true) {
     const t = side(p, plane) / -along;
     if (t > 1e-9 && (!best || t < best.t)) best = { t, plane };
   }
-  if (!best) return null;
-  const point = plus(p, d, best.t);
-  if (best.plane.name !== "floor" && !onWall(point, room)) return null;
-  return { ...best, point };
+  if (best) {
+    const point = plus(p, d, best.t);
+    if (best.plane.name !== "floor" && !onWall(point, room)) return null;
+    best = { ...best, point };
+  }
+  for (const top of tops) {
+    const plane = {
+      name: top.type,
+      o: [(top.x0 + top.x1) / 2, (top.y0 + top.y1) / 2, top.z],
+      n: [0, 0, 1],
+    };
+    const along = dot(d, plane.n);
+    if (along > -1e-9) continue;
+    const t = side(p, plane) / -along;
+    if (!(t > 1e-4) || (best && t >= best.t)) continue;
+    const point = plus(p, d, t);
+    if (point[0] < top.x0 || point[0] > top.x1 || point[1] < top.y0 || point[1] > top.y1) continue;
+    best = { t, plane, point };
+  }
+  return best;
 }
 // A laser's fan: `count` beams spread evenly over `width` degrees around d, in the plane across
 // the beam turned by `roll` (0 is a flat, horizontal fan).
@@ -834,6 +850,7 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
   // The room the light lands in: always the floor, and walls when they are switched on.
   const room = roomOf(rig);
   const planes = walls ? room.walls : [];
+  const tops = platformTops(rig);
   const reachInRoom = (p) => {
     let far = 0;
     for (const x of [room.left, room.right]) for (const y of [room.back, room.front]) for (const z of [0, room.height])
@@ -1296,10 +1313,12 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
       result = !active
         ? "No visible light output"
         : hit
-          ? "Beam centre on floor · X " +
+          ? "Beam centre · X " +
             hit[0].toFixed(2) +
             " m · Y " +
             hit[1].toFixed(2) +
+            " m · Z " +
+            hit[2].toFixed(2) +
             " m"
           : "Beam centre above or parallel to the floor";
     const fx = lensEffect(f, { ...state, spread }, now);
@@ -1317,7 +1336,7 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
       const scatter = Math.min(4, (15 / spread) ** 0.85) * 1.8;
       const depth = camera(plus(p, d, Math.min(length, 3)))[2];
       // The visible throw: to the floor, or the full length for a beam that never lands.
-      const exit = rayExit(p, d, room, planes.length > 0);
+      const exit = rayExit(p, d, room, planes.length > 0, tops);
       const throw_ = exit ? Math.min(length, exit.t * 1.15) : length;
 
       // The floor cuts each cone at a different angle. Overlapping silhouettes, softened by
@@ -1373,6 +1392,16 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
             patch = clip(patch, (q) => extent - sign * q[axis]);
         for (const plane of cut) patch = clip(patch, (q) => side(q, plane));
         if (patch.length >= 3) pool(patch, d, ground * strength * focus, tint, room.floor, 0, gobo);
+        // The same footprint on a stage or riser top, drawn after the deck so the spot is visible.
+        for (const top of tops) {
+          const plane = { name: top.type, o: [(top.x0 + top.x1) / 2, (top.y0 + top.y1) / 2, top.z], n: [0, 0, 1] };
+          let on = section(p, ends, plane);
+          on = clip(on, (q) => q[0] - top.x0);
+          on = clip(on, (q) => top.x1 - q[0]);
+          on = clip(on, (q) => q[1] - top.y0);
+          on = clip(on, (q) => top.y1 - q[1]);
+          if (on.length >= 3) pool(on, d, ground * strength * focus, tint, plane, 2, gobo);
+        }
         // On a wall the same light lands where the beam reaches it, inside the wall's own edges.
         for (const plane of cut) {
           let onIt = clip(clip(section(p, ends, plane), (q) => q[2]), (q) => room.height - q[2]);
@@ -1453,7 +1482,7 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
       const white = "rgba(" + hot + "," + Math.min(1, 0.4 + light.power).toFixed(3) + ")";
       const { count, width, roll } = state.laser;
       for (const ray of laserFan(aim, count, width, roll)) {
-        const exit = rayExit(lens, ray, room, planes.length > 0);
+        const exit = rayExit(lens, ray, room, planes.length > 0, tops);
         const seg = segment(lens, exit ? exit.point : plus(lens, ray, reach));
         if (seg && air > 0.01) {
           // Bright at the lens; a beam that lands nowhere fades out in the haze.
@@ -1469,7 +1498,7 @@ export function draw3D(ctx, rig, pose, values, selected, showScenery, haze, show
         const c = camera(exit.point);
         if (c[2] <= near) continue;
         const [x, y] = screen(c);
-        queue.push({ dot: { x, y, r: Math.max(0.6, Math.min(2.4, 7 / c[2])), colour: spot, hot: white }, layer: exit.plane.name === "floor" ? 0 : -0.4, depth: c[2] });
+        queue.push({ dot: { x, y, r: Math.max(0.6, Math.min(2.4, 7 / c[2])), colour: spot, hot: white }, layer: exit.plane.name === "floor" ? 0 : exit.plane.name === "stage" || exit.plane.name === "riser" ? 2 : -0.4, depth: c[2] });
       }
     }
     const c = camera(p);

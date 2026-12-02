@@ -99,6 +99,52 @@ export function prepareLayout(rig) {
   }
   return rig;
 }
+
+// Load a saved layout without grabbing fixtures that were never hung.
+// prepareLayout stores a mounted fixture as world coordinates. Only fixtures that
+// were actually mounted are put back on their support; a measured position stays.
+export function reopenLayout(data) {
+  const mounts = (data.fixtures || []).map((f) => f?.position?.mount || null);
+  const rig = prepareLayout(data);
+  rig.fixtures.forEach((f, i) => {
+    if (mounts[i]) settleOnStand(rig, f);
+  });
+  return rig;
+}
+
+// Keep the previous draft when the edited layout would be rejected on the next open.
+export function commitLayout(previous, next) {
+  try {
+    prepareLayout(structuredClone(next));
+    return next;
+  } catch {
+    return previous;
+  }
+}
+
+// Drop a mount before its support is deleted, at the fixture's current place on stage.
+export function releaseMounted(rig, structure) {
+  const round = (n) => Math.round(n * 100) / 100;
+  for (const f of rig.fixtures || []) {
+    if (f.position?.mount !== structure?.id) continue;
+    const w = world(rig, f);
+    delete f.position.mount;
+    f.position.x = round(w.x);
+    f.position.y = round(w.y);
+    f.position.z = round(Math.max(0, w.z));
+  }
+}
+
+// World height under a truss at this plan position, or null when the point is not along a span.
+// A flood's own default is floor height, so a drop on the span has to take this height to hang.
+export function trussDropZ(rig, x, y) {
+  const s = (rig.structures || []).find((item) => {
+    if (item.type !== "truss") return false;
+    const box = trussBox(item);
+    return Math.abs(y - item.y) <= 0.35 && Math.abs(x - item.x) <= box.length / 2 + 0.15;
+  });
+  return s ? Math.round((s.z + hangOffset(s)) * 100) / 100 : null;
+}
 // The heading (yaw, degrees; 0 faces the audience, positive turns towards +X) that turns a
 // fixture towards the middle of the dance floor, as you would aim PARs on a side stand inwards.
 export function headingToFloor(rig, f) {
@@ -498,7 +544,9 @@ function settleOnTruss(rig, f, s) {
   if (p.mount !== s.id) {
     const w = world(rig, f);
     Object.assign(p, { mount: s.id, x: r(w.x - s.x), y: r(w.y - s.y), z: r(w.z - s.z) });
-  } else if (Math.abs(p.y) > 0.6 || Math.abs(p.x) > half + 0.4 || p.z < -(box.section + 0.55) || p.z > 0.45) {
+  } else if (Math.abs(p.y) > 0.6 || Math.abs(p.x) > half + 0.4) {
+    // Plan position left the span. A section resize only changes the local hang
+    // offset, so it must not be treated as the fixture being dragged off.
     const w = world(rig, f);
     delete p.mount;
     Object.assign(p, { x: r(w.x), y: r(w.y), z: r(Math.max(0, w.z)) });

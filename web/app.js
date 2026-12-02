@@ -10,7 +10,9 @@ import { cueLook, lookToSlots, stageArea, moverTarget, aimAt, withinLimits } fro
 import { isCs1000Mk3, modelOf, draw2D, artSVG, MODELS, sharkMeaning, outputOf } from "./models.js";
 import { shared, emit, paintRange, cueStep, CUE_KEYS, previewLabel, api } from "./state.js";
 import {
-  prepareLayout,
+  reopenLayout,
+  commitLayout,
+  trussDropZ,
   world,
   camera,
   drawGrid,
@@ -348,7 +350,7 @@ function validate(data) {
         throw Error("The channel order is missing from the fixture modes.");
     }
   }
-  return prepareLayout(data);
+  return reopenLayout(data);
 }
 let overhead = false,
   editing = false,
@@ -389,10 +391,17 @@ function updateUnplaced() {
   badge.textContent = String(n);
   el("edit").title = (editing ? "Done editing layout" : "Edit layout") + (n ? " · " + n + " fixtures to place" : "");
 }
-function saveLayout() {
-  // Never leave a fixture beside or behind its stand's T-bar.
-  if (rig.fixtures.map((f) => settleOnStand(rig, f)).some(Boolean)) editor.sync();
+function saveLayout({ grab = false } = {}) {
+  // A drag may hang a fixture that was dropped on a span. Other saves only keep
+  // fixtures that are already mounted, so a measured position is not pulled onto
+  // scenery that was added later.
+  const moved = rig.fixtures.some((f) => (grab || f.position?.mount) && settleOnStand(rig, f));
+  if (moved) editor.sync();
   updateUnplaced();
+  if (commitLayout(null, rig) !== rig) {
+    el("saved").textContent = "This layout is outside the supported range and was not saved.";
+    return;
+  }
   try {
     localStorage.setItem(storageKey, JSON.stringify(rig));
     if (fromMaestro(rig)) localStorage.setItem(localDraftKey + "/last-stage", storageKey);
@@ -476,14 +485,10 @@ function install(data, restore = false) {
         "The saved layout could not be loaded.";
     }
   }
-  // Settle stands after the draft key is set, so a corrected layout keeps finding its draft.
-  const settled = rig.fixtures.map((f) => settleOnStand(rig, f)).some(Boolean);
-  let seeded = ensureRearTruss(rig);
-  seeded = ensureStage(rig) || seeded;
-  seeded = ensureRiser(rig) || seeded;
-  seeded = ensureFrontTruss(rig) || seeded;
+  // An opened file or a saved draft keeps its measured positions. Default scenery
+  // is an explicit Edit layout action, not part of opening.
   refreshRig();
-  if (!restore || settled || seeded || fromMaestro(rig)) saveLayout();
+  if (!restore || fromMaestro(rig)) saveLayout();
 }
 function refreshRig(previous = null) {
   editor.reset();
@@ -545,6 +550,7 @@ async function adoptMaestroStage(manual = false, useCurrentLayout = false) {
       structure: editor.target().startsWith("s:") ? editor.target() : null,
     } : null;
     let base = rig;
+    let freshStage = false;
     if (stageKey !== storageKey && !(useCurrentLayout && !fromMaestro(rig))) {
       let savedLayout = null;
       try {
@@ -557,9 +563,16 @@ async function adoptMaestroStage(manual = false, useCurrentLayout = false) {
       base = savedLayout || (fromMaestro(rig)
         ? { name: stage.name, structures: [], fixtures: [], groups: [] }
         : rig);
+      freshStage = !savedLayout && fromMaestro(rig);
     }
     const known = new Set(base?.fixtures.map((f) => f.maestroId).filter(Boolean));
     rig = validate(mergeStage(base || { name: stage.name, structures: [], fixtures: [] }, stage));
+    if (freshStage) {
+      ensureRearTruss(rig);
+      ensureStage(rig);
+      ensureRiser(rig);
+      ensureFrontTruss(rig);
+    }
     stageSignature = signature;
     storageKey = stageKey;
     if (rig.source.dropped)
@@ -1831,6 +1844,10 @@ canvas.onpointermove = (e) => {
     pos.x = clamp(snap.x - m.x);
     pos.y = clamp(snap.y - m.y);
     if (snap.z !== undefined) pos.z = snap.z - m.z;
+    if (f.kind === "flood") {
+      const hang = trussDropZ(rig, pos.x + m.x, pos.y + m.y);
+      if (hang != null) pos.z = hang - m.z;
+    }
     drag.guides = snap.guides;
   }
   drag.moved = true;
@@ -1887,6 +1904,10 @@ function dragFromList(i, e, source) {
       if (snap.z !== undefined) z = snap.z - (mount?.z || 0);
       drag.guides = snap.guides;
     }
+    if (!ev.altKey && f.kind === "flood") {
+      const hang = trussDropZ(rig, x, y);
+      if (hang != null) z = hang - (mount?.z || 0);
+    }
     x -= mount?.x || 0;
     y -= mount?.y || 0;
     delete f.position.restore;
@@ -1905,7 +1926,7 @@ function dragFromList(i, e, source) {
     setTimeout(() => delete source.dataset.dragged, 0);
     drag = null;
     if (!over || ev.type === "pointercancel") restore();
-    else saveLayout();
+    else saveLayout({ grab: true });
     editor.select("f:" + i);
     editor.renderPlacement();
   };
@@ -2025,7 +2046,7 @@ canvas.onlostpointercapture = (e) => {
   if (lookDrag?.id === e.pointerId) lookDrag = null;
 
   if (drag?.id === e.pointerId) {
-    if (drag.moved) saveLayout();
+    if (drag.moved) saveLayout({ grab: !drag.turn });
     drag = null;
   }
 };

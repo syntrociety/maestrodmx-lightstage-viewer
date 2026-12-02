@@ -1,4 +1,5 @@
 import { lightOf, photometry } from "./fixture.js";
+import { platformTops } from "./platform.js";
 import { beamRay, rayExit, roomOf } from "./scene3d.js";
 import { simulationEnabled } from "./stagelink.js";
 
@@ -18,7 +19,7 @@ export function sampleCoverage(rig, start, end, momentAt, valuesAt) {
       const state = photometry(row.f, slots, seconds * 1000);
       if (lightOf(state).power <= 0.005) continue;
       row.lit++;
-      const ray = beamRay(rig, row.f, state), exit = rayExit(ray.p, ray.d, room);
+      const ray = beamRay(rig, row.f, state), exit = rayExit(ray.p, ray.d, room, true, platformTops(rig));
       const p = exit?.point;
       const onFloor = p && floor && exit.plane.name === "floor" &&
         Math.abs(p[0] - floor.x) <= floor.width / 2 && Math.abs(p[1] - floor.y) <= floor.depth / 2;

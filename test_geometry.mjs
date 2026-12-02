@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyFileRevisions, laserPitch, prepareLayout, settleOnStand, world } from "./web/layout.js";
+import { applyFileRevisions, commitLayout, laserPitch, prepareLayout, releaseMounted, reopenLayout, settleOnStand, trussDropZ, world } from "./web/layout.js";
 import { ensureFrontTruss, ensureRearTruss, frontTruss, rearTruss, trussBox } from "./web/truss.js";
-import { drumRiser, ensureRiser, ensureStage, platformBase, stageDeck } from "./web/platform.js";
+import { addDefaultStage, drumRiser, ensureRiser, ensureStage, platformBase, platformTops, stageDeck } from "./web/platform.js";
 import { laserOffset, laserRoll } from "./web/fixture.js";
 import { aimAngles, aimTargets, applyAims, mirrorAim, mirrorPartner, rebindAimSession, restoreAim, setAim, laserAim, beamRay, blendPose, CINEMATIC_HOLD, cinematicMove, cinematicPose, cinematicShots, goboShafts, headPoint, laserFan, lensEffect, prismFacets, rayExit, roomOf, section } from "./web/scene3d.js";
 import { goboPattern, GOBOS, prismFacetCount, wheelSpin } from "./web/models.js";
@@ -455,4 +455,119 @@ test("stage, drum riser and front truss are separate pieces", () => {
   assert.equal(ensureRiser(rig), false, "removing the riser sticks");
   assert.equal(frontTruss(rig, "front").name, "Front truss");
   assert.equal(drumRiser({ structures: [] }, "solo").name, "Drum riser");
+});
+
+test("removing a truss detaches hung fixtures and the layout reopens", () => {
+  const truss = { id: "t", name: "Back truss", type: "truss", x: 0, y: -1, z: 3.2, width: 6, depth: 0.29 };
+  const par = { kind: "par", name: "PAR", position: { x: 1, y: -1, z: 3 } };
+  const rig = { name: "rig", structures: [truss], fixtures: [par], groups: [] };
+  assert.equal(settleOnStand(rig, par), true);
+  const place = world(rig, par);
+  releaseMounted(rig, truss);
+  rig.structures = rig.structures.filter((s) => s !== truss);
+  assert.equal(par.position.mount, undefined);
+  assert.equal(par.position.x, place.x);
+  assert.equal(par.position.y, place.y);
+  assert.equal(par.position.z, place.z);
+  const opened = reopenLayout(JSON.parse(JSON.stringify(rig)));
+  assert.equal(opened.structures.length, 0);
+  assert.equal(opened.fixtures[0].position.mount, undefined);
+  assert.equal(opened.fixtures[0].position.z, place.z);
+});
+
+test("opening a measured rig saves and reopens without moving fixtures", () => {
+  const par = { kind: "par", name: "PAR", position: { x: 0, y: 0.35, z: 3, placed: true } };
+  const mark = { kind: "par", name: "Upstage", position: { x: 0, y: -2, z: 2, placed: true } };
+  const rig = { name: "Flourish", structures: [], fixtures: [mark, par], groups: [] };
+  const hazard = structuredClone(rig);
+  assert.equal(ensureRearTruss(hazard), true);
+  assert.equal(ensureStage(hazard), true);
+  assert.equal(ensureRiser(hazard), true);
+  assert.equal(ensureFrontTruss(hazard), true);
+  assert.equal(settleOnStand(hazard, hazard.fixtures[1]), true);
+  assert.notEqual(hazard.fixtures[1].position.z, 3, "this PAR would be pulled onto a generated front truss");
+
+  const opened = reopenLayout(structuredClone(rig));
+  assert.equal(opened.structures.length, 0);
+  assert.equal(opened.fixtures[1].position.y, 0.35);
+  assert.equal(opened.fixtures[1].position.z, 3);
+  const again = reopenLayout(JSON.parse(JSON.stringify(opened)));
+  assert.equal(again.fixtures[1].position.z, 3);
+
+  const added = structuredClone(rig);
+  assert.equal(addDefaultStage(added), true);
+  assert.equal(added.fixtures[1].position.z, 3);
+  assert.equal(added.fixtures[1].position.mount, undefined);
+  const kept = reopenLayout(JSON.parse(JSON.stringify(added)));
+  assert.ok(kept.structures.some((s) => s.type === "truss"));
+  assert.equal(kept.fixtures[1].position.z, 3);
+  assert.equal(kept.fixtures[1].position.mount, undefined);
+});
+
+test("generated scenery stays inside the layout and an invalid draft is not kept", () => {
+  const rig = {
+    name: "edge",
+    structures: [],
+    groups: [],
+    fixtures: [{ kind: "par", name: "PAR", position: { x: 0, y: -100, z: 2, placed: true } }],
+  };
+  assert.equal(rearTruss(rig, "back"), null);
+  assert.equal(ensureRearTruss(rig), false);
+  assert.equal(rig.structures.length, 0);
+  const opened = reopenLayout(JSON.parse(JSON.stringify(rig)));
+  assert.equal(opened.fixtures[0].position.y, -100);
+  assert.equal(drumRiser({ structures: [{ id: "s", name: "Stage", type: "stage", x: 0, y: 0, z: 30, width: 6, depth: 3 }] }, "r"), null);
+  assert.equal(stageDeck({ structures: [{ id: "t", name: "Truss", type: "truss", x: 0, y: 99, z: 3.2, width: 6, depth: 0.29 }] }, "deck"), null);
+
+  const previous = reopenLayout({
+    name: "ok",
+    structures: [],
+    groups: [],
+    fixtures: [{ kind: "par", name: "PAR", position: { x: 0, y: 0, z: 2 } }],
+  });
+  const bad = structuredClone(previous);
+  bad.structures.push({ id: "bad", name: "Back truss", type: "truss", x: 0, y: -100.8, z: 3.2, width: 6, depth: 0.29 });
+  assert.equal(commitLayout(previous, bad), previous);
+  assert.doesNotThrow(() => reopenLayout(structuredClone(previous)));
+});
+
+test("a flood dropped on a truss takes the hang height and a resized truss keeps its PAR", () => {
+  const truss = { id: "t", name: "Truss", type: "truss", x: 0, y: 0, z: 3.2, width: 6, depth: 0.29 };
+  const flood = { kind: "flood", name: "Flood", position: { x: 0.4, y: 0.1, z: 0.3 } };
+  const rig = { name: "rig", structures: [truss], fixtures: [flood], groups: [] };
+  const hang = trussDropZ(rig, flood.position.x, flood.position.y);
+  assert.ok(hang > 2);
+  flood.position.z = hang;
+  assert.equal(settleOnStand(rig, flood), true);
+  assert.equal(flood.position.mount, "t");
+  const away = { kind: "flood", name: "Uplight", position: { x: 0, y: 3, z: 0.3 } };
+  assert.equal(trussDropZ(rig, away.position.x, away.position.y), null);
+  assert.equal(settleOnStand(rig, away), false);
+  assert.equal(away.position.z, 0.3);
+
+  const wide = { id: "w", name: "Truss", type: "truss", x: 0, y: 0, z: 3.2, width: 6, depth: 1 };
+  const par = { kind: "par", name: "PAR", position: { x: 0, y: 0, z: 2.2 } };
+  const sized = { name: "rig", structures: [wide], fixtures: [par], groups: [] };
+  assert.equal(settleOnStand(sized, par), true);
+  wide.depth = 0.29;
+  assert.equal(settleOnStand(sized, par), true);
+  assert.equal(par.position.mount, "w");
+  assert.ok(Math.abs(world(sized, par).z - (3.2 - 0.31)) < 1e-9);
+});
+
+test("a downward beam lands on a raised stage", () => {
+  const rig = {
+    structures: [{ id: "s", name: "Stage", type: "stage", x: 0, y: 0, z: 0.6, width: 6, depth: 3 }],
+    fixtures: [],
+  };
+  const room = roomOf(rig);
+  const tops = platformTops(rig);
+  const hit = rayExit([0, 0, 2], [0, 0, -1], room, false, tops);
+  assert.equal(hit.plane.name, "stage");
+  assert.ok(Math.abs(hit.point[2] - 0.6) < 1e-9);
+  const beside = rayExit([10, 0, 2], [0, 0, -1], room, false, tops);
+  assert.equal(beside.plane.name, "floor");
+  assert.equal(beside.point[2], 0);
+  const patch = section([0, 0, 2], [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], { o: [0, 0, 0.6], n: [0, 0, 1] });
+  assert.ok(patch.length >= 3 && patch.every((p) => Math.abs(p[2] - 0.6) < 1e-9));
 });
